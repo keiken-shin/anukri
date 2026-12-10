@@ -1,12 +1,17 @@
 import { useEffect } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import type { ThemeSetting } from '@/types';
+import type { AccentSetting, ThemeSetting } from '@/types';
 
 /**
  * Applies the theme setting: the `dark` class on <html> for the app, and the
  * window theme for the native title bar. "system" follows the OS, live.
+ * The accent goes on <html> as `data-accent`; index.css maps it to colors.
  */
-export function useApplyTheme(theme: ThemeSetting) {
+export function useApplyTheme(theme: ThemeSetting, accent: AccentSetting) {
+  useEffect(() => {
+    document.documentElement.dataset.accent = accent;
+  }, [accent]);
+
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)');
     const apply = () => {

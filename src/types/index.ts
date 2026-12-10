@@ -244,12 +244,16 @@ export interface AppSettings {
   show_graph_panel: boolean;
   anonymous_telemetry: boolean;
   theme: ThemeSetting;
+  accent: AccentSetting;
   extraction_model: string;
   default_persona_id: string;
 }
 
 /** "system" follows the operating system's light or dark mode. */
 export type ThemeSetting = 'system' | 'light' | 'dark';
+
+/** The accent color. Neel (indigo) is the brand color and the default. */
+export type AccentSetting = 'neel' | 'peacock' | 'graphite';
 
 export type SessionTag ='RESEARCH' | 'WRITING' | 'READING' | 'DESIGN' | 'CODING' | 'OTHER';
 

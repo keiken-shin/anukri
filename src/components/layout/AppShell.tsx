@@ -12,7 +12,10 @@ import { useApplyTheme } from '@/hooks/useTheme';
 
 export function AppShell() {
   const { sidebarCollapsed, toggleSidebar } = useUiStore();
-  useApplyTheme(useSettingsStore((s) => s.settings.theme));
+  useApplyTheme(
+    useSettingsStore((s) => s.settings.theme),
+    useSettingsStore((s) => s.settings.accent),
+  );
   const location = useLocation();
 
   // Only show the graph panel when on a chat route (the workspace has its own graph tab)

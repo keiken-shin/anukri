@@ -10,9 +10,10 @@
 /*
  * Anukri design tokens.
  *
- * The idea is ink on paper: a warm paper ground, a deep ink-blue for the
+ * The idea is ink on paper: a warm paper ground, one accent color for the
  * one thing that matters on a screen, and neutral greys that run warm in the
  * light steps and cool, toward the ink, in the dark steps.
+ * The accent is Neel (indigo) by default; Peacock and Graphite can be chosen.
  *
  * Components are shadcn/ui, so they read the semantic tokens below
  * (background, foreground, primary, muted, border, ...). New code should use
@@ -32,8 +33,8 @@
   --popover: oklch(0.997 0.002 85);
   --popover-foreground: var(--foreground);
 
-  /* Ink blue: actions, the current place, focus */
-  --primary: oklch(0.43 0.105 260);
+  /* Accent (Neel by default; see [data-accent] below): actions, the current place, focus */
+  --primary: oklch(0.378 0.118 276.1);
   --primary-foreground: oklch(0.985 0.004 85);
   --secondary: oklch(0.95 0.006 85);
   --secondary-foreground: var(--foreground);
@@ -49,7 +50,7 @@
 
   --border: oklch(0.905 0.007 85);
   --input: oklch(0.88 0.008 85);
-  --ring: oklch(0.55 0.11 260);
+  --ring: color-mix(in oklch, var(--primary), white 30%);
 
   --sidebar: oklch(0.968 0.006 85);
   --sidebar-foreground: oklch(0.33 0.02 262);
@@ -60,27 +61,27 @@
   --sidebar-border: oklch(0.9 0.008 85);
   --sidebar-ring: var(--ring);
 
-  --selection: oklch(0.86 0.04 260);
+  --selection: color-mix(in oklch, var(--primary) 20%, var(--background));
   --overlay: oklch(0.2 0.02 262 / 0.4);
 
   /* Code blocks are dark in both themes */
   --code-bg: oklch(0.2 0.014 262);
   --code-fg: oklch(0.92 0.006 85);
 
-  /* Brand colors: the mark looks the same in both themes */
-  --brand-ink: #2b4e89;
+  /* Brand colors: the mark is always Neel, whatever the accent and theme */
+  --brand-ink: #33387f;
   --brand-paper: #faf8f3;
 }
 
-/* Dark: ink night. Deep blue-black paper, warm light text, a lighter ink-blue. */
+/* Dark: deep blue-black paper, warm light text, a lighter accent. */
 .dark {
   --background: oklch(0.185 0.012 262);
   --foreground: oklch(0.93 0.006 85);
   --card: oklch(0.215 0.013 262);
   --popover: oklch(0.225 0.013 262);
 
-  --primary: oklch(0.76 0.08 258);
-  --primary-foreground: oklch(0.2 0.03 262);
+  --primary: oklch(0.777 0.078 282);
+  --primary-foreground: oklch(0.2 0.03 270);
   --secondary: oklch(0.26 0.014 262);
 
   --muted: oklch(0.245 0.013 262);
@@ -93,14 +94,14 @@
 
   --border: oklch(1 0 0 / 0.09);
   --input: oklch(1 0 0 / 0.14);
-  --ring: oklch(0.68 0.09 258);
+  --ring: color-mix(in oklch, var(--primary), black 15%);
 
   --sidebar: oklch(0.165 0.012 262);
   --sidebar-foreground: oklch(0.84 0.008 85);
   --sidebar-accent: oklch(0.255 0.014 262);
   --sidebar-border: oklch(1 0 0 / 0.08);
 
-  --selection: oklch(0.4 0.07 260);
+  --selection: color-mix(in oklch, var(--primary) 32%, var(--background));
   --overlay: oklch(0 0 0 / 0.55);
   --code-bg: oklch(0.15 0.012 262);
 
@@ -116,6 +117,25 @@
   --color-zinc-800: oklch(0.89 0.006 85);
   --color-zinc-900: oklch(0.93 0.006 85);
   --color-zinc-950: oklch(0.97 0.004 85);
+}
+
+/*
+  Accents the user can pick in Settings (data-accent on <html>).
+  Neel is the default above. Ring and selection follow --primary on their own.
+*/
+[data-accent="peacock"] {
+  --primary: oklch(0.439 0.063 205.7);
+}
+.dark[data-accent="peacock"] {
+  --primary: oklch(0.79 0.061 198.7);
+  --primary-foreground: oklch(0.2 0.025 205);
+}
+[data-accent="graphite"] {
+  --primary: oklch(0.297 0.012 264.4);
+}
+.dark[data-accent="graphite"] {
+  --primary: oklch(0.87 0.006 264.5);
+  --primary-foreground: oklch(0.2 0.01 264);
 }
 
 @theme inline {

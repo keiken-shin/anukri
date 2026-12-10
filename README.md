@@ -34,7 +34,7 @@ Instead of just discarding your conversations, Anukri acts as an offline thinkin
 
 Unlike generic chat clients, Anukri is built around **structured memory and visual association**:
 
-* 🖋️ **Calm, readable design**: Ink blue on warm paper, IBM Plex type bundled with the app, and light, dark and system themes. Built on shadcn/ui and Radix for accessible controls.
+* 🖋️ **Calm, readable design**: Neel (indigo) on warm paper, with Peacock and Graphite accents to choose from, IBM Plex type bundled with the app, and light, dark and system themes. Built on shadcn/ui and Radix for accessible controls.
 * 🧠 **Autonomous Knowledge Graphs**: As you chat, Anukri parses sessions, detects key concepts, and plots them in an interactive graph page powered by React Flow.
 * 💾 **Completely Offline & Self-Contained**: Backed by a secure Rust-based Tauri core and a local SQLite (`verdant.db`) database.
 * ⚡ **Ultra-Fast Desktop Integration**: Multi-threaded Rust command handlers manage message retrieval, graph extraction, and system hooks with zero cloud lag.

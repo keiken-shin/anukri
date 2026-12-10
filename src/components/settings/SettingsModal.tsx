@@ -5,7 +5,7 @@ import { useUiStore } from '@/stores/uiStore';
 import { useConfirmStore } from '@/stores/confirmStore';
 import { providerRegistry } from '@/providers/registry';
 import { usePersonaStore } from '@/stores/personaStore';
-import type { ModelInfo, ThemeSetting } from '@/types';
+import type { AccentSetting, ModelInfo, ThemeSetting } from '@/types';
 import { cn } from '@/utils';
 import { ArrowLeft, Shield, Cpu, Settings, Users, Plus, Trash2, Pencil, Check } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
@@ -76,6 +76,13 @@ const TABS = [
 ] as const;
 
 type TabType = (typeof TABS)[number]['value'];
+
+// Swatches show the light-theme accent, the color people know each one by.
+const ACCENTS: { value: AccentSetting; label: string; swatch: string }[] = [
+  { value: 'neel', label: 'Neel', swatch: '#33387f' },
+  { value: 'peacock', label: 'Peacock', swatch: '#1e5c63' },
+  { value: 'graphite', label: 'Graphite', swatch: '#2a2d33' },
+];
 
 export function SettingsModal() {
   const { settingsOpen, closeSettings } = useUiStore();
@@ -281,6 +288,34 @@ export function SettingsModal() {
                         <SelectItem value="dark">Dark</SelectItem>
                       </SelectContent>
                     </Select>
+                  </SettingRow>
+                  <SettingRow
+                    title="Accent"
+                    description="The color of buttons, links and the current place. Neel is Anukri's own."
+                  >
+                    <div role="radiogroup" aria-label="Accent" className="flex gap-2">
+                      {ACCENTS.map((a) => {
+                        const on = settings.accent === a.value;
+                        return (
+                          <button
+                            key={a.value}
+                            type="button"
+                            role="radio"
+                            aria-checked={on}
+                            title={a.label}
+                            onClick={() => updateSetting('accent', a.value)}
+                            className={cn(
+                              'flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm transition-colors',
+                              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                              on ? 'border-primary bg-accent font-medium' : 'border-border hover:bg-accent',
+                            )}
+                          >
+                            <span className="size-3.5 rounded-full ring-1 ring-inset ring-black/10 dark:ring-white/30" style={{ background: a.swatch }} />
+                            {a.label}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </SettingRow>
                 </SettingSection>
 

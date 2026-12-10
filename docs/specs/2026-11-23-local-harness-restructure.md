@@ -609,7 +609,7 @@ It is meant as a public product, not only for the pilot.
 - Not renamed yet: `verdant.db`, the repository, and the data folder.
 - The app id decides the data folder. So `data_dir()` in `lib.rs` keeps using the old `com.verdant.app` folder when it exists, and existing installs keep their data.
 - `ANUKRI_DATA_DIR` points the app at another folder, so checks can run on a copy of the data.
-- Look: shadcn/ui on Radix, with its own tokens. Ink blue on warm paper, IBM Plex Sans and Mono.
+- Look: shadcn/ui on Radix, with its own tokens. Warm paper, IBM Plex Sans and Mono, lucide-react icons.
 - Light, dark and system themes. The native title bar follows the theme.
 - The fonts are bundled. The app no longer loads Google Fonts, so one internet call is gone (see R1.9).
 - The mark: a bindu (dot) and a shirorekha (the Devanagari headline) with one stroke hanging from it. The dot is the intent, the stroke the writing that follows.
@@ -756,8 +756,8 @@ State is one of: planned, in progress, done, deferred, blocked.
 - T6.4 Rewrite `README.md`. **partly done 2026-12-10**: the name, logo, design line and clone URL are updated. Still open: the full rewrite around the harness, and a new demo GIF (the old one shows the green Verdant UI, so it was taken out).
 - T6.5 Database rename migration. planned, still open. Until then `data_dir()` keeps using the old `com.verdant.app` folder when it exists, so no install loses data. The move must rename the folder and `verdant.db` once, safely, and then drop the fallback.
 - T6.6 Redesign on shadcn/ui with Anukri's own tokens, and bundled fonts. **done 2026-12-10**, checked with screenshots in the running app.
-- T6.7 Light, dark and system themes, with the native title bar following. **done 2026-12-10**, checked in both themes. Old `paper-light` settings become `system`.
-- T6.8 The mark (bindu and shirorekha) chosen with you, and the app icons made from it. **done 2026-12-10.**
+- T6.7 Light, dark and system themes, with the native title bar following. **done 2026-12-10**, checked in both themes. Old `paper-light` settings become `system`. Accent picker added with you: Neel (default), Peacock, Graphite, each checked in light and dark.
+- T6.8 The mark (bindu and shirorekha) chosen with you, in Neel `#33387F`, and the app icons made from it. **done 2026-12-10.**
 - T6.9 Run the Phase 1, Phase 2 and R1 e2e scripts against the rebranded app with `ANUKRI_DATA_DIR`. planned. They were not run on this branch.
 - T6.10 The main bundle is 1.2 MB, and the build warns about chunks over 500 kB. planned, not new with the rebrand: split the graph and Markdown code into lazy chunks.
 
