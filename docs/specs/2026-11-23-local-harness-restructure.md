@@ -589,7 +589,7 @@ Done when: all three task types from Phase 0 run from the GUI, start to finish.
 ### Phase 6. Cut and rebrand
 
 Goal: one name, one commit.
-Blocked on you: there is no new name yet.
+The name is chosen (T6.1). The rest is tracked in the task list, T6.2 to T6.10.
 
 Work:
 
@@ -599,6 +599,21 @@ Work:
 - Add a migration that renames the database file in place.
 
 Done when: a fresh clone builds and runs under the new name, and an existing install migrates without data loss.
+
+#### Rebrand done so far (2026-12-10, branch `feat/anukri-rebrand`)
+
+The name is **Anukri** (अनुकृ): anu, alongside, and kri, to do.
+It is meant as a public product, not only for the pilot.
+
+- Renamed: product name, window title, app id `com.anukri.app`, crate `anukri`, icons, sidebar, page title, and every string a user can see.
+- Not renamed yet: `verdant.db`, the repository, and the data folder.
+- The app id decides the data folder. So `data_dir()` in `lib.rs` keeps using the old `com.verdant.app` folder when it exists, and existing installs keep their data.
+- `ANUKRI_DATA_DIR` points the app at another folder, so checks can run on a copy of the data.
+- Look: shadcn/ui on Radix, with its own tokens. Ink blue on warm paper, IBM Plex Sans and Mono.
+- Light, dark and system themes. The native title bar follows the theme.
+- The fonts are bundled. The app no longer loads Google Fonts, so one internet call is gone (see R1.9).
+- The mark: a bindu (dot) and a shirorekha (the Devanagari headline) with one stroke hanging from it. The dot is the intent, the stroke the writing that follows.
+- Checked with screenshots in the running app, in light and dark: every page, the project tabs, settings, search, the chat menus, the graph, and the confirm dialog.
 
 ## 8. What happens to each existing feature
 
@@ -676,7 +691,7 @@ State is one of: planned, in progress, done, deferred, blocked.
 - R1.6 `user_facts` is always global (decided T2.16). **done 2026-12-10**, unit tested; Phase 2 e2e checks a chat outside the project sees the fact. The Memory page says it is shared.
 - R1.7 A full block is compacted, and the old text is kept for undo (decided T2.5). **done 2026-12-10**, unit tested with no model. A "Restore previous version" button shows when there is history. Not yet seen happen with the real model: no test fills a block to its cap.
 - R1.8 Remove the old `memories` list (decided T2.17). **done 2026-12-10.** This machine had 0 rows, so nothing was moved. The page, store, commands and search results are gone. The `memories` table is kept, so no data is destroyed.
-- R1.9 Confidentiality: internet tools off by default, and no call leaves the machine except to the configured Ollama server. planned. Must be checked, not assumed.
+- R1.9 Confidentiality: internet tools off by default, and no call leaves the machine except to the configured Ollama server. planned. Must be checked, not assumed. One call is gone already: the fonts are bundled now, so the app no longer loads Google Fonts (T6.6). The Privacy setting says there is no telemetry; a code search found none, but the network check itself is still open.
 - R1.10 Windows installer, and a one-page setup guide for the GPU server and for each PC. planned.
 - R1.11 End-to-end check on a long real-looking document: ask, get a cited answer, export to Word. planned.
 - R1.12 Images in chat, read by the vision model. planned, check only; it may already work.
@@ -735,11 +750,16 @@ State is one of: planned, in progress, done, deferred, blocked.
 - T5.5 Two-model role split. planned.
 
 ### Phase 6
-- T6.1 Choose the new name. blocked on you.
-- T6.2 Rename app, app id, repository, database. blocked on T6.1.
-- T6.3 Delete the pipeline editor files. planned.
-- T6.4 Rewrite `README.md`. planned.
-- T6.5 Database rename migration. planned.
+- T6.1 Choose the new name. **done 2026-12-10**: Anukri (अनुकृ), for a public product.
+- T6.2 Rename app, app id, repository, database. **partly done 2026-12-10** on `feat/anukri-rebrand`: product name, window title, app id `com.anukri.app`, crate, icons and every visible string. Still open: the repository (`keiken-shin/verdant`), `verdant.db`, and the data folder (see T6.5). Old migrations keep their "Verdant" comments on purpose: editing a migration changes its checksum.
+- T6.3 Delete the pipeline editor files. planned. The page is not routed; it now only compiles.
+- T6.4 Rewrite `README.md`. **partly done 2026-12-10**: the name, logo, design line and clone URL are updated. Still open: the full rewrite around the harness, and a new demo GIF (the old one shows the green Verdant UI, so it was taken out).
+- T6.5 Database rename migration. planned, still open. Until then `data_dir()` keeps using the old `com.verdant.app` folder when it exists, so no install loses data. The move must rename the folder and `verdant.db` once, safely, and then drop the fallback.
+- T6.6 Redesign on shadcn/ui with Anukri's own tokens, and bundled fonts. **done 2026-12-10**, checked with screenshots in the running app.
+- T6.7 Light, dark and system themes, with the native title bar following. **done 2026-12-10**, checked in both themes. Old `paper-light` settings become `system`.
+- T6.8 The mark (bindu and shirorekha) chosen with you, and the app icons made from it. **done 2026-12-10.**
+- T6.9 Run the Phase 1, Phase 2 and R1 e2e scripts against the rebranded app with `ANUKRI_DATA_DIR`. planned. They were not run on this branch.
+- T6.10 The main bundle is 1.2 MB, and the build warns about chunks over 500 kB. planned, not new with the rebrand: split the graph and Markdown code into lazy chunks.
 
 ### Carried bugs, not yet scheduled
 - T9.1 Tools toggled before the first message are ignored. planned, Phase 1 candidate.
@@ -801,6 +821,6 @@ Stdlib only. No new frameworks.
 
 ## 13. Blocked on you
 
-- The new name. Phase 6 cannot start without it.
+- When to rename the repository and move `verdant.db` (T6.2, T6.5). The name itself is decided: Anukri.
 - Which three tasks to use for the Phase 0 gate. Pick ones you actually care about, not toy tasks.
 - The decisions in section 6, if you disagree with any recommendation.
