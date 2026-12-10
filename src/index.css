@@ -151,3 +151,39 @@ body {
 [data-tauri-drag-region] {
   -webkit-app-region: drag;
 }
+
+/* --- Printing one answer (SaveAnswerMenu, "PDF") ----------------------------
+   The answer is rendered into #print-root, and only that is printed. On
+   screen it is never shown. */
+#print-root { display: none; }
+
+@media print {
+  @page { size: A4; margin: 20mm 18mm; }
+  body > *:not(#print-root) { display: none !important; }
+  html, body { height: auto !important; overflow: visible !important; background: #fff !important; }
+  #print-root {
+    display: block;
+    color: #111827;
+    font: 11pt/1.5 "Segoe UI", Calibri, Arial, sans-serif;
+  }
+  #print-root h1 { font-size: 18pt; margin: 0 0 8pt; }
+  #print-root h2 { font-size: 14pt; margin: 14pt 0 6pt; }
+  #print-root h3, #print-root h4 { font-size: 12pt; margin: 12pt 0 4pt; }
+  #print-root h1, #print-root h2, #print-root h3, #print-root h4 { break-after: avoid; font-weight: 700; }
+  #print-root p { margin: 0 0 7pt; }
+  #print-root ul { list-style: disc; padding-left: 18pt; margin: 0 0 7pt; }
+  #print-root ol { list-style: decimal; padding-left: 18pt; margin: 0 0 7pt; }
+  #print-root li { margin: 2pt 0; }
+  #print-root table { border-collapse: collapse; width: 100%; margin: 6pt 0 10pt; font-size: 10pt; break-inside: auto; }
+  #print-root tr { break-inside: avoid; }
+  #print-root thead { display: table-header-group; }
+  #print-root th, #print-root td { border: 1px solid #D1D5DB; padding: 4pt 6pt; text-align: left; vertical-align: top; }
+  #print-root th { background: #F3F4F6; font-weight: 600; }
+  #print-root code { font-family: Consolas, monospace; font-size: 9.5pt; background: #F3F4F6; padding: 0 2pt; }
+  #print-root pre { background: #F3F4F6; padding: 6pt 8pt; white-space: pre-wrap; break-inside: avoid; }
+  #print-root pre code { background: none; padding: 0; }
+  #print-root blockquote { border-left: 3px solid #D1D5DB; padding-left: 10pt; color: #4B5563; font-style: italic; margin: 6pt 0; }
+  #print-root a { color: #1D4ED8; }
+  #print-root hr { border: 0; border-top: 1px solid #D1D5DB; margin: 10pt 0; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

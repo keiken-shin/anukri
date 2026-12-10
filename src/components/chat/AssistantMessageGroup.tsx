@@ -9,6 +9,7 @@ import type { Message } from '@/types';
 
 // Using the same MarkdownRenderer from MessageBubbles for consistency
 import { MarkdownRenderer } from './MessageBubbles';
+import { SaveAnswerMenu } from './SaveAnswerMenu';
 
 const ToolResultCard = ({ content, name }: { content: string, name?: string }) => {
   try {
@@ -327,7 +328,7 @@ export function AssistantMessageGroup({
 
       {/* Action buttons */}
       {finalMessage && (
-        <div className="flex items-center justify-between mt-2 opacity-0 group-hover:opacity-100 transition-opacity">
+        <div className="flex items-center justify-between mt-2 opacity-0 group-hover:opacity-100 focus-within:opacity-100 has-[:popover-open]:opacity-100 transition-opacity">
           <div className="flex items-center gap-2">
             <button
               onClick={handleCopy}
@@ -337,6 +338,7 @@ export function AssistantMessageGroup({
             >
               {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
             </button>
+            <SaveAnswerMenu markdown={finalContent} />
             {isLast && onRegenerate && (
               <button
                 onClick={onRegenerate}

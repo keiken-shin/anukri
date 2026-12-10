@@ -76,7 +76,9 @@ export const MarkdownRenderer = ({
       rehypePlugins={[rehypeKatex]}
       components={{
         code: ({ className, children, ...props }) => {
-          const isBlock = className?.includes('language-');
+          // A fenced block with no language has no class; its text always
+          // ends in a newline, which inline code never contains.
+          const isBlock = className?.includes('language-') || String(children).endsWith('\n');
           const language = className?.replace('language-', '') || '';
           const contentStr = String(children);
           
@@ -134,8 +136,8 @@ export const MarkdownRenderer = ({
           );
         },
         p: ({ children }) => <p className="mb-3 last:mb-0 leading-relaxed">{children}</p>,
-        ul: ({ children }) => <ul className="list-disc list-inside mb-3 space-y-1">{children}</ul>,
-        ol: ({ children }) => <ol className="list-decimal list-inside mb-3 space-y-1">{children}</ol>,
+        ul: ({ children }) => <ul className="list-disc pl-5 mb-3 space-y-1 [&_ul]:mt-1 [&_ol]:mt-1">{children}</ul>,
+        ol: ({ children }) => <ol className="list-decimal pl-5 mb-3 space-y-1 [&_ul]:mt-1 [&_ol]:mt-1">{children}</ol>,
         li: ({ children }) => <li className="leading-relaxed">{children}</li>,
         h1: ({ children }) => <h1 className="text-xl font-bold mb-3 text-zinc-900">{children}</h1>,
         h2: ({ children }) => <h2 className="text-lg font-semibold mb-2 text-zinc-900">{children}</h2>,
@@ -152,8 +154,9 @@ export const MarkdownRenderer = ({
             <table className="min-w-full text-xs border-collapse border border-zinc-200 rounded">{children}</table>
           </div>
         ),
-        th: ({ children }) => <th className="px-3 py-2 bg-zinc-50 border border-zinc-200 font-medium text-left">{children}</th>,
-        td: ({ children }) => <td className="px-3 py-2 border border-zinc-200">{children}</td>,
+        // `style` carries the column alignment from the Markdown (`--:`).
+        th: ({ children, style }) => <th style={style} className="px-3 py-2 bg-zinc-50 border border-zinc-200 font-medium text-left">{children}</th>,
+        td: ({ children, style }) => <td style={style} className="px-3 py-2 border border-zinc-200">{children}</td>,
       }}
     >
       {content}

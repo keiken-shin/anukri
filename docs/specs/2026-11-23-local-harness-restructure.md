@@ -672,7 +672,7 @@ State is one of: planned, in progress, done, deferred, blocked.
 - R1.2 Split documents into chunks, embed them with an Ollama embedding model, store the vectors in SQLite. **done 2026-12-10**, verified. The server needs `qwen3-embedding:0.6b` pulled (goes in the R1.10 setup guide).
 - R1.3 Retrieval as a context source: the chunks most relevant to the question go into the prompt, each with its file name and page. **done 2026-12-10**, verified, with hybrid meaning plus keyword ranking.
 - R1.4 A `search_documents` tool, so the model can look again with its own words. **done 2026-12-10**, verified. On automatically in a chat with documents.
-- R1.5 Save an answer as Word, Markdown, or PDF. planned.
+- R1.5 Save an answer as Word, Markdown, or PDF. **done 2026-12-10.** A Save menu on each answer. Word is built in `core/docx.rs` from the Markdown: real Word headings, numbered and nested lists, tables with a header row and column alignment, code, quotes, clickable links. Verified by opening the file in Microsoft Word through COM (headings, a 4 by 3 table, the link all present) and exporting it to PDF from Word. Markdown is saved unchanged. PDF goes through the system print window ("Save as PDF"); the print layout is verified, but the print window itself has not been seen open in the app: please click "PDF" once. `scripts/e2e/r1-export.mjs` 9/9.
 - R1.6 `user_facts` is always global (decided T2.16). **done 2026-12-10**, unit tested; Phase 2 e2e checks a chat outside the project sees the fact. The Memory page says it is shared.
 - R1.7 A full block is compacted, and the old text is kept for undo (decided T2.5). **done 2026-12-10**, unit tested with no model. A "Restore previous version" button shows when there is history. Not yet seen happen with the real model: no test fills a block to its cap.
 - R1.8 Remove the old `memories` list (decided T2.17). **done 2026-12-10.** This machine had 0 rows, so nothing was moved. The page, store, commands and search results are gone. The `memories` table is kept, so no data is destroyed.
@@ -689,6 +689,7 @@ State is one of: planned, in progress, done, deferred, blocked.
 - R1.19 A removed or never-sent attachment kept the file's full text in the database. **fixed 2026-12-10**, unit tested and checked in the real database after a restart.
 - R1.20 Files attached in a project's "start a chat" box were silently dropped (found on the way, older than R1). **fixed 2026-12-10**, type checked; not yet clicked in the app.
 - R1.21 A broken PDF showed the parser's raw error. **fixed 2026-12-10**: a plain sentence, seen in the app.
+- R1.23 In chat, a code block with no language showed each line as a separate grey pill, tables ignored column alignment, and nested lists were not indented (older than R1, seen while testing R1.5). **fixed 2026-12-10**, seen in the app.
 - R1.22 Very long questions: only the first 2,000 characters of the user's message are used as the search query. **known limit, accepted.**
 
 ### Phase 3

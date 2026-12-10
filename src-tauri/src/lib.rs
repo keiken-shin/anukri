@@ -102,6 +102,7 @@ pub fn run() {
             core::docs::document_for_prompt,
             core::docs::get_document_text,
             core::docs::discard_attachment,
+            core::docx::save_answer,
             core::run::get_context_report,
             core::run::get_run,
             core::run::get_session_runs,
