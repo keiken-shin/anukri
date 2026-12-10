@@ -23,6 +23,17 @@ import { invoke } from '@tauri-apps/api/core';
 import { save } from '@tauri-apps/plugin-dialog';
 import { writeTextFile } from '@tauri-apps/plugin-fs';
 import { applyForceLayout } from '@/utils/layout';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 
 const nodeTypes = {
   knowledgeNode: KnowledgeGraphNode,
@@ -31,39 +42,50 @@ const nodeTypes = {
 function AddNodeModal({ onAdd, onClose }: { onAdd: (label: string, cat: NodeCategory) => void; onClose: () => void }) {
   const [label, setLabel] = useState('');
   const [category, setCategory] = useState<NodeCategory>('TOPIC');
+  const submit = () => {
+    if (label.trim()) {
+      onAdd(label.trim(), category);
+      onClose();
+    }
+  };
 
   return (
-    <div className="fixed inset-0 bg-black/20 backdrop-blur-sm flex items-center justify-center z-50">
-      <div className="bg-white rounded-xl shadow-xl border border-zinc-200 p-6 w-80">
-        <h3 className="text-sm font-semibold text-zinc-900 mb-4">Add node</h3>
-        <div className="space-y-3">
-          <div>
-            <label className="section-label block mb-1">Label</label>
-            <input
-              type="text"
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>Add node</DialogTitle>
+          <DialogDescription>A concept, decision or tool to keep in the graph.</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4">
+          <div className="grid gap-1.5">
+            <Label htmlFor="node-label">Label</Label>
+            <Input
+              id="node-label"
               value={label}
               onChange={(e) => setLabel(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && submit()}
               autoFocus
               placeholder="e.g. Pattern Language"
-              className="w-full px-3 py-2 text-sm border border-zinc-200 rounded-lg outline-none focus:border-[var(--color-verdant-primary)] text-zinc-800"
             />
           </div>
-          <div>
-            <label className="section-label block mb-1">Category</label>
-            <div className="flex flex-wrap gap-1">
+          <div className="grid gap-1.5">
+            <Label>Category</Label>
+            <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Category">
               {NODE_CATEGORIES.map((cat) => (
                 <button
                   key={cat}
+                  role="radio"
+                  aria-checked={category === cat}
                   onClick={() => setCategory(cat)}
-                  className="flex items-center gap-1 px-2 py-1 rounded-full border text-xs transition-all"
+                  className="flex h-7 items-center gap-1.5 rounded-md border px-2 text-xs transition-colors"
                   style={{
-                    borderColor: category === cat ? NODE_CATEGORY_COLORS[cat] : '#e4e4e7',
+                    borderColor: category === cat ? NODE_CATEGORY_COLORS[cat] : 'var(--border)',
                     backgroundColor: category === cat ? `${NODE_CATEGORY_COLORS[cat]}18` : 'transparent',
-                    color: category === cat ? NODE_CATEGORY_COLORS[cat] : '#71717a',
+                    color: category === cat ? NODE_CATEGORY_COLORS[cat] : 'var(--muted-foreground)',
                   }}
                 >
                   <span
-                    className="h-1.5 w-1.5 rounded-full"
+                    className="size-1.5 rounded-full"
                     style={{ backgroundColor: NODE_CATEGORY_COLORS[cat] }}
                   />
                   {cat}
@@ -72,22 +94,16 @@ function AddNodeModal({ onAdd, onClose }: { onAdd: (label: string, cat: NodeCate
             </div>
           </div>
         </div>
-        <div className="flex gap-2 mt-5 pt-4 border-t border-zinc-100">
-          <button
-            onClick={() => { if (label.trim()) { onAdd(label.trim(), category); onClose(); } }}
-            className="flex-1 py-2 text-sm bg-zinc-900 text-white rounded-lg hover:bg-zinc-700 transition-colors"
-          >
-            Add node
-          </button>
-          <button
-            onClick={onClose}
-            className="px-4 py-2 text-sm text-zinc-500 hover:bg-zinc-100 rounded-lg transition-colors"
-          >
+        <DialogFooter>
+          <Button variant="ghost" onClick={onClose}>
             Cancel
-          </button>
-        </div>
-      </div>
-    </div>
+          </Button>
+          <Button onClick={submit} disabled={!label.trim()}>
+            Add node
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -130,8 +146,8 @@ export function KnowledgeGraphPage() {
       target: e.target_id,
       label: e.label || '',
       animated: false,
-      style: { stroke: '#d4d4d8', strokeWidth: 1.5 },
-      labelStyle: { fontSize: 10, fill: '#a1a1aa' },
+      style: { stroke: 'var(--color-zinc-300)', strokeWidth: 1.5 },
+      labelStyle: { fontSize: 10, fill: 'var(--muted-foreground)' },
     }));
     setFlowEdges(fEdges);
   }, [storeEdges]);
@@ -175,7 +191,7 @@ export function KnowledgeGraphPage() {
   const handleExport = async () => {
     try {
       const json = await invoke<string>('export_graph_json');
-      const path = await save({ defaultPath: 'verdant-graph.json', filters: [{ name: 'JSON', extensions: ['json'] }] });
+      const path = await save({ defaultPath: 'anukri-graph.json', filters: [{ name: 'JSON', extensions: ['json'] }] });
       if (path) await writeTextFile(path, json);
     } catch (e) {
       console.error('Export failed:', e);
@@ -211,58 +227,51 @@ export function KnowledgeGraphPage() {
   return (
     <div className="flex flex-col h-full">
       {/* Header area */}
-      <div className="px-12 pt-12 pb-6 border-b border-zinc-100">
+      <div className="border-b border-border px-12 pt-12 pb-6">
         <PageHeader
-          label="CONNECTED IDEAS"
+          label="Connected ideas"
           title="Knowledge Graph"
           description={`${storeNodes.length} nodes · ${storeEdges.length} connections`}
           actions={
-            <div className="flex items-center gap-2">
+            <>
               {selectedNodeId && (
-                <button
+                <Button
+                  variant="outline"
+                  size="sm"
                   onClick={handleDeleteSelected}
-                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-red-500 hover:bg-red-50 rounded-lg transition-colors border border-red-200"
+                  className="border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
+                  <Trash2 />
                   Delete node
-                </button>
+                </Button>
               )}
-              <button
-                onClick={handleAutoLayout}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-zinc-500 hover:bg-zinc-100 rounded-lg transition-colors border border-zinc-200"
-              >
-                <Wand2 className="h-3.5 w-3.5" />
+              <Button variant="outline" size="sm" onClick={handleAutoLayout}>
+                <Wand2 />
                 Auto Layout
-              </button>
-              <button
-                onClick={handleExport}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-zinc-500 hover:bg-zinc-100 rounded-lg transition-colors border border-zinc-200"
-              >
-                <Download className="h-3.5 w-3.5" />
+              </Button>
+              <Button variant="outline" size="sm" onClick={handleExport}>
+                <Download />
                 Export
-              </button>
-              <button
-                onClick={() => setAddModalOpen(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-white bg-zinc-900 hover:bg-zinc-700 rounded-lg transition-colors"
-              >
-                <Plus className="h-3.5 w-3.5" />
+              </Button>
+              <Button size="sm" onClick={() => setAddModalOpen(true)}>
+                <Plus />
                 Add node
-              </button>
-            </div>
+              </Button>
+            </>
           }
         />
 
         {/* Category legend */}
         {storeNodes.length > 0 && (
-          <div className="flex flex-wrap gap-3 mt-2">
+          <div className="-mt-2 flex flex-wrap gap-4">
             {NODE_CATEGORIES.filter((c) => categoryCounts[c] > 0).map((cat) => (
               <div key={cat} className="flex items-center gap-1.5">
                 <div
-                  className="h-2 w-2 rounded-full"
+                  className="size-2 rounded-full"
                   style={{ backgroundColor: NODE_CATEGORY_COLORS[cat] }}
                 />
-                <span className="text-xs text-zinc-500">{cat}</span>
-                <span className="text-xs text-zinc-300">({categoryCounts[cat]})</span>
+                <span className="text-xs text-foreground/80">{cat}</span>
+                <span className="text-xs text-muted-foreground tabular-nums">({categoryCounts[cat]})</span>
               </div>
             ))}
           </div>
@@ -273,7 +282,7 @@ export function KnowledgeGraphPage() {
       <div className="flex-1 relative">
         {storeNodes.length === 0 ? (
           <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-8">
-            <div className="text-zinc-300 mb-4">
+            <div className="text-zinc-400 mb-4">
               <svg width="64" height="64" viewBox="0 0 64 64" fill="none">
                 <circle cx="32" cy="32" r="31" stroke="currentColor" strokeWidth="1.5" strokeDasharray="4 4" />
                 <circle cx="32" cy="20" r="6" fill="currentColor" fillOpacity="0.3" />
@@ -283,17 +292,14 @@ export function KnowledgeGraphPage() {
                 <line x1="32" y1="26" x2="44" y2="39" stroke="currentColor" strokeWidth="1" />
               </svg>
             </div>
-            <p className="text-sm text-zinc-400 mb-2">No nodes yet</p>
-            <p className="text-xs text-zinc-300 max-w-xs">
+            <p className="mb-1 text-sm font-medium text-foreground">No nodes yet</p>
+            <p className="max-w-xs text-sm text-muted-foreground">
               Extract concepts from a conversation or add one manually.
             </p>
-            <button
-              onClick={() => setAddModalOpen(true)}
-              className="mt-4 flex items-center gap-1.5 px-3 py-2 text-xs text-[var(--color-verdant-primary)] hover:bg-[var(--color-verdant-hover)] rounded-lg transition-colors"
-            >
-              <Plus className="h-3.5 w-3.5" />
+            <Button variant="outline" size="sm" onClick={() => setAddModalOpen(true)} className="mt-4">
+              <Plus />
               Add your first node
-            </button>
+            </Button>
           </div>
         ) : (
           <ReactFlow
@@ -311,14 +317,14 @@ export function KnowledgeGraphPage() {
             minZoom={0.2}
             maxZoom={2}
           >
-            <Background variant={BackgroundVariant.Dots} color="#e4e4e7" size={1} gap={16} />
+            <Background variant={BackgroundVariant.Dots} color="var(--color-zinc-300)" size={1} gap={16} />
             <Controls />
             <MiniMap
               nodeColor={(node) => {
                 const cat = node.data?.category as NodeCategory;
                 return NODE_CATEGORY_COLORS[cat] || '#5A67D8';
               }}
-              style={{ borderRadius: 8, border: '1px solid #e4e4e7' }}
+              style={{ borderRadius: 8, border: '1px solid var(--border)', background: 'var(--card)' }}
             />
           </ReactFlow>
         )}

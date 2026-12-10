@@ -111,7 +111,7 @@ export function MemoryBlocks({
   return (
     <div className="space-y-5">
       <div className="flex items-start gap-2">
-        <Brain className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" />
+        <Brain className="w-4 h-4 text-primary mt-0.5 shrink-0" />
         <p className="text-sm text-zinc-500 max-w-md">
           These notes go into every chat here, and the model can edit them itself. Each one has a
           size limit, so memory can never crowd out the conversation. When one fills up, it is
@@ -147,11 +147,11 @@ export function MemoryBlocks({
               rows={4}
               spellCheck={false}
               placeholder="Empty. Nothing from this block goes into the prompt."
-              className={`w-full text-sm rounded-md border px-3 py-2 resize-y bg-white
-                placeholder:text-zinc-300 focus:outline-none focus:ring-1
+              className={`w-full text-sm rounded-md border px-3 py-2 resize-y bg-card
+                placeholder:text-zinc-400 focus:outline-none focus:ring-1
                 ${over
                   ? 'border-red-300 focus:ring-red-300'
-                  : 'border-zinc-200 focus:ring-emerald-300 focus:border-emerald-300'}`}
+                  : 'border-zinc-200 focus:ring-ring focus:border-ring'}`}
             />
 
             <div className="flex items-center gap-3 mt-2 h-7">
@@ -165,7 +165,7 @@ export function MemoryBlocks({
                 {saving === b.label ? 'Saving...' : 'Save'}
               </button>
               {saved === b.label && (
-                <span className="text-xs text-emerald-600 flex items-center gap-1">
+                <span className="text-xs text-success flex items-center gap-1">
                   <Check className="w-3 h-3" /> Saved
                 </span>
               )}

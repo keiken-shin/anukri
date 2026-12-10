@@ -230,7 +230,7 @@ export function ChatInput({
     >
       {isDragging && (
         <div className="absolute inset-0 z-50 rounded-xl border-2 border-dashed border-blue-400 bg-blue-50/90 flex items-center justify-center pointer-events-none">
-          <div className="flex flex-col items-center gap-2 text-blue-600 bg-white/80 p-4 rounded-xl shadow-sm">
+          <div className="flex flex-col items-center gap-2 text-blue-600 bg-card/80 p-4 rounded-xl shadow-sm">
             <ArrowUp className="w-6 h-6" />
             <span className="font-medium text-sm">Drop files to attach</span>
           </div>
@@ -250,7 +250,7 @@ export function ChatInput({
         </div>
       )}
       <div className={cn(
-        "border rounded-xl bg-white shadow-sm transition-all relative",
+        "border rounded-xl bg-card shadow-sm transition-all relative",
         isContextCritical ? "border-red-300 focus-within:border-red-400" : "border-zinc-200 focus-within:border-zinc-300 focus-within:shadow-md"
       )}>
         {/* Attachments Preview */}
@@ -274,7 +274,7 @@ export function ChatInput({
 
                 {preventSubmit && att.type === 'image' && (
                   <div 
-                    className="absolute -top-1.5 -left-1.5 p-[1px] bg-white rounded-full shadow-sm z-20 cursor-help"
+                    className="absolute -top-1.5 -left-1.5 p-[1px] bg-card rounded-full shadow-sm z-20 cursor-help"
                     title="The selected model does not support image attachments. Please remove images or switch to a vision model."
                   >
                     <AlertCircle className="h-4 w-4 text-red-500" />
@@ -346,10 +346,10 @@ export function ChatInput({
             className={cn(
               "flex items-center justify-center h-7 w-7 rounded-full transition-all",
               isStreaming
-                ? "bg-zinc-900 text-white hover:bg-zinc-700"
+                ? "bg-primary text-primary-foreground hover:bg-primary/90"
                 : (!value.trim() && attachments.length === 0) || reallyPreventSubmit
-                  ? "bg-zinc-100 text-zinc-300 cursor-not-allowed"
-                  : "bg-zinc-900 text-white hover:bg-zinc-700 shadow-sm"
+                  ? "bg-zinc-100 text-zinc-400 cursor-not-allowed"
+                  : "bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm"
             )}
             aria-label={isStreaming ? "Stop generation" : "Send message"}
           >

@@ -34,7 +34,7 @@ export function ModelSelector({ models, selectedModelId, onSelect, loading, dire
         onClick={() => setOpen((v) => !v)}
         className={cn(
           'flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-medium',
-          'text-[var(--color-verdant-primary)] hover:bg-[var(--color-verdant-hover)] transition-colors',
+          'text-primary hover:bg-accent transition-colors',
           loading && 'opacity-50 pointer-events-none'
         )}
         disabled={loading}
@@ -45,7 +45,7 @@ export function ModelSelector({ models, selectedModelId, onSelect, loading, dire
 
       {open && (
         <div className={cn(
-          "absolute left-0 w-52 bg-white rounded-lg shadow-lg border border-zinc-200 py-1 z-50 max-h-56 overflow-y-auto",
+          "absolute left-0 w-52 bg-card rounded-lg shadow-lg border border-zinc-200 py-1 z-50 max-h-56 overflow-y-auto",
           direction === 'up' ? "bottom-full mb-1" : "top-full mt-1"
         )}>
           {models.length === 0 ? (
@@ -62,13 +62,13 @@ export function ModelSelector({ models, selectedModelId, onSelect, loading, dire
                 }}
                 className={cn(
                   'w-full text-left px-3 py-2 text-xs hover:bg-zinc-50 transition-colors',
-                  model.id === selectedModelId && 'text-[var(--color-verdant-primary)] font-medium bg-zinc-50'
+                  model.id === selectedModelId && 'text-primary font-medium bg-zinc-50'
                 )}
               >
                 <div className="flex items-center justify-between">
                   <div className="font-mono font-medium truncate pr-2">{model.name}</div>
                   {model.capabilities?.includes('vision') && (
-                    <div className="flex items-center gap-0.5 text-blue-500 bg-blue-50 px-1 py-0.5 rounded text-[9px] uppercase tracking-wider shrink-0" title="Supports Image Attachments">
+                    <div className="flex items-center gap-0.5 text-primary bg-primary/10 px-1 py-0.5 rounded text-[9px] uppercase tracking-wider shrink-0" title="Supports Image Attachments">
                       <Eye className="h-2.5 w-2.5" />
                       Vision
                     </div>

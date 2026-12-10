@@ -29,7 +29,7 @@ export function LLMNode({ id, data }: { id: string; data: PipelineNodeData }) {
   }, []);
 
   return (
-    <div className="bg-white border border-zinc-200 rounded-xl shadow-sm min-w-[280px] overflow-hidden">
+    <div className="bg-card border border-zinc-200 rounded-xl shadow-sm min-w-[280px] overflow-hidden">
       <div className="bg-zinc-50 border-b border-zinc-200 px-3 py-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Brain className="h-4 w-4 text-emerald-600" />

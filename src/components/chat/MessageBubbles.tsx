@@ -40,7 +40,7 @@ const ArtifactBlock = ({
         openArtifact(artifact);
       }}
       className={cn(
-        "my-4 p-4 rounded-xl border flex items-center justify-between cursor-pointer transition-all duration-200 group bg-white hover:bg-zinc-50 shadow-sm",
+        "my-4 p-4 rounded-xl border flex items-center justify-between cursor-pointer transition-all duration-200 group bg-card hover:bg-zinc-50 shadow-sm",
         isActive ? "border-blue-500 ring-1 ring-blue-500/20" : "border-zinc-200"
       )}
     >
@@ -52,8 +52,8 @@ const ArtifactBlock = ({
           Code • Version {displayVersion}
         </div>
       </div>
-      <div className="w-10 h-10 bg-zinc-900 rounded-lg flex items-center justify-center shadow-inner group-hover:scale-105 transition-transform flex-shrink-0">
-        <Code2 className="w-5 h-5 text-zinc-300" />
+      <div className="w-10 h-10 bg-(--code-bg) rounded-lg flex items-center justify-center shadow-inner group-hover:scale-105 transition-transform flex-shrink-0">
+        <Code2 className="w-5 h-5 text-(--code-fg)" />
       </div>
     </div>
   );
@@ -121,12 +121,12 @@ export const MarkdownRenderer = ({
 
           return isBlock ? (
             <div className="relative my-3">
-              <pre className="bg-zinc-950 text-zinc-100 rounded-lg px-4 py-3 overflow-x-auto text-xs font-mono leading-relaxed custom-scrollbar">
+              <pre className="bg-(--code-bg) text-(--code-fg) rounded-lg px-4 py-3 overflow-x-auto text-xs font-mono leading-relaxed custom-scrollbar">
                 <code>{children}</code>
               </pre>
               <button
                 onClick={() => navigator.clipboard.writeText(String(children))}
-                className="absolute top-2 right-2 p-1.5 rounded text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800 transition-colors"
+                className="absolute top-2 right-2 p-1.5 rounded text-zinc-500 hover:text-zinc-400 hover:bg-zinc-800 transition-colors"
                 aria-label="Copy code"
                 title="Copy code"
               >
@@ -140,29 +140,30 @@ export const MarkdownRenderer = ({
           );
         },
         p: ({ children }) => <p className="mb-3 last:mb-0 leading-relaxed">{children}</p>,
-        ul: ({ children }) => <ul className="list-disc pl-5 mb-3 space-y-1 [&_ul]:mt-1 [&_ol]:mt-1">{children}</ul>,
-        ol: ({ children }) => <ol className="list-decimal pl-5 mb-3 space-y-1 [&_ul]:mt-1 [&_ol]:mt-1">{children}</ol>,
-        li: ({ children }) => <li className="leading-relaxed">{children}</li>,
-        h1: ({ children }) => <h1 className="text-xl font-bold mb-3 text-zinc-900">{children}</h1>,
-        h2: ({ children }) => <h2 className="text-lg font-semibold mb-2 text-zinc-900">{children}</h2>,
-        h3: ({ children }) => <h3 className="text-base font-semibold mb-2 text-zinc-900">{children}</h3>,
+        // Markers sit outside, so an item that holds a paragraph keeps its number on the same line.
+        ul: ({ children }) => <ul className="list-disc pl-5 mb-3 space-y-1.5 marker:text-zinc-400 [&_ul]:mt-1 [&_ol]:mt-1">{children}</ul>,
+        ol: ({ children }) => <ol className="list-decimal pl-5 mb-3 space-y-1.5 marker:text-muted-foreground [&_ul]:mt-1 [&_ol]:mt-1">{children}</ol>,
+        li: ({ children }) => <li className="pl-1 leading-relaxed [&>p]:mb-1.5">{children}</li>,
+        h1: ({ children }) => <h1 className="text-xl font-semibold mt-5 mb-3 first:mt-0 text-foreground">{children}</h1>,
+        h2: ({ children }) => <h2 className="text-lg font-semibold mt-5 mb-2 first:mt-0 text-foreground">{children}</h2>,
+        h3: ({ children }) => <h3 className="text-base font-semibold mt-4 mb-2 first:mt-0 text-foreground">{children}</h3>,
         blockquote: ({ children }) => (
-          <blockquote className="border-l-2 border-zinc-200 pl-4 my-3 text-zinc-500 italic">{children}</blockquote>
+          <blockquote className="border-l-2 border-zinc-300 pl-4 my-3 text-muted-foreground">{children}</blockquote>
         ),
         a: ({ href, children }) => href?.startsWith('#source-') && sources ? (
           <CitationChip n={Number(href.slice(8))} sources={sources} />
         ) : (
-          <a href={href} className="text-[var(--color-verdant-primary)] underline underline-offset-2 hover:opacity-80" target="_blank" rel="noreferrer">{children}</a>
+          <a href={href} className="text-primary underline underline-offset-2 hover:opacity-80" target="_blank" rel="noreferrer">{children}</a>
         ),
-        hr: () => <hr className="border-zinc-100 my-4" />,
+        hr: () => <hr className="border-border my-5" />,
         table: ({ children }) => (
-          <div className="overflow-x-auto my-3">
-            <table className="min-w-full text-xs border-collapse border border-zinc-200 rounded">{children}</table>
+          <div className="overflow-x-auto my-3 rounded-md border border-border">
+            <table className="min-w-full text-[13px] border-collapse [&_tr:last-child>td]:border-b-0">{children}</table>
           </div>
         ),
         // `style` carries the column alignment from the Markdown (`--:`).
-        th: ({ children, style }) => <th style={style} className="px-3 py-2 bg-zinc-50 border border-zinc-200 font-medium text-left">{children}</th>,
-        td: ({ children, style }) => <td style={style} className="px-3 py-2 border border-zinc-200">{children}</td>,
+        th: ({ children, style }) => <th style={style} className="px-3 py-2 bg-muted border-b border-border font-medium text-left">{children}</th>,
+        td: ({ children, style }) => <td style={style} className="px-3 py-2 border-b border-border">{children}</td>,
       }}
     >
       {content}
@@ -203,12 +204,12 @@ export function UserMessage({ message, onEdit, variantIndex, totalVariants, onSw
               value={editValue}
               onChange={(e) => setEditValue(e.target.value)}
               autoFocus
-              className="w-full px-4 py-3 text-sm text-zinc-800 outline-none resize-none min-h-[80px] bg-white"
+              className="w-full px-4 py-3 text-sm text-zinc-800 outline-none resize-none min-h-[80px] bg-card"
             />
             <div className="flex gap-2 px-3 pb-3">
               <button
                 onClick={handleSave}
-                className="px-3 py-1 text-xs rounded-md bg-zinc-900 text-white hover:bg-zinc-700 transition-colors"
+                className="px-3 py-1 text-xs rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
               >
                 Save
               </button>
@@ -327,12 +328,12 @@ export function AssistantMessage({ message, onCopy, onRegenerate, onFork, isLast
   return (
     <div className={cn("group", isIntermediate ? "mb-2" : "mb-6")}>
       {thinking && (
-        <div className="mb-3 border-l-2 border-[var(--color-verdant-primary)] bg-[var(--color-verdant-sidebar-bg)]/40 pl-4 py-2 pr-3 rounded-r-lg max-w-none">
+        <div className="mb-3 border-l-2 border-primary bg-sidebar/40 pl-4 py-2 pr-3 rounded-r-lg max-w-none">
           <button
             onClick={() => setThinkingExpanded(!thinkingExpanded)}
             className="flex items-center gap-2 text-xs font-semibold text-zinc-500 hover:text-zinc-800 transition-colors select-none w-full text-left"
           >
-            <Brain className="h-3.5 w-3.5 text-[var(--color-verdant-primary)]" />
+            <Brain className="h-3.5 w-3.5 text-primary" />
             <span>Thought Process</span>
             {thinkingExpanded ? (
               <ChevronUp className="h-3.5 w-3.5 text-zinc-400 ml-auto" />
@@ -441,12 +442,12 @@ export function StreamingMessage({ content }: StreamingMessageProps) {
   return (
     <div className="mb-6">
       {thinking && (
-        <div className="mb-3 border-l-2 border-[var(--color-verdant-primary)] bg-[var(--color-verdant-sidebar-bg)]/40 pl-4 py-2 pr-3 rounded-r-lg max-w-none">
+        <div className="mb-3 border-l-2 border-primary bg-sidebar/40 pl-4 py-2 pr-3 rounded-r-lg max-w-none">
           <button
             onClick={() => setThinkingExpanded(!thinkingExpanded)}
             className="flex items-center gap-2 text-xs font-semibold text-zinc-500 hover:text-zinc-800 transition-colors select-none w-full text-left"
           >
-            <Brain className={cn("h-3.5 w-3.5 text-[var(--color-verdant-primary)]", isThinking && "animate-pulse")} />
+            <Brain className={cn("h-3.5 w-3.5 text-primary", isThinking && "animate-pulse")} />
             <span>{isThinking ? 'Thinking...' : 'Thought Process'}</span>
             {thinkingExpanded ? (
               <ChevronUp className="h-3.5 w-3.5 text-zinc-400 ml-auto" />

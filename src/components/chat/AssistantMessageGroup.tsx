@@ -20,7 +20,7 @@ const ToolResultCard = ({ content, name }: { content: string, name?: string }) =
         return (
           <div className="space-y-2 mt-2">
             {parsed.query && <div className="text-xs text-zinc-500 mb-1">Searched for: <span className="font-medium text-zinc-700">"{parsed.query}"</span></div>}
-            <div className="bg-white p-3 rounded-md border border-zinc-200 shadow-sm text-xs text-zinc-600 italic">
+            <div className="bg-card p-3 rounded-md border border-zinc-200 shadow-sm text-xs text-zinc-600 italic">
               {parsed.status || "No results found."}
             </div>
           </div>
@@ -33,7 +33,7 @@ const ToolResultCard = ({ content, name }: { content: string, name?: string }) =
             {parsed.query && <div className="text-xs text-zinc-500 mb-1">Searched for: <span className="font-medium text-zinc-700">"{parsed.query}"</span></div>}
             <div className="flex flex-col gap-2">
               {parsed.results.map((res: any, idx: number) => (
-                <div key={idx} className="flex flex-col gap-0.5 bg-white p-2.5 rounded-md border border-zinc-200 shadow-sm">
+                <div key={idx} className="flex flex-col gap-0.5 bg-card p-2.5 rounded-md border border-zinc-200 shadow-sm">
                   <a href={res.url} target="_blank" rel="noreferrer" className="text-sm font-medium text-blue-600 hover:underline line-clamp-1">
                     {res.title || res.url}
                   </a>
@@ -49,7 +49,7 @@ const ToolResultCard = ({ content, name }: { content: string, name?: string }) =
     
     // Generic JSON -> formatted nicely
     return (
-      <div className="bg-white p-3 rounded-md border border-zinc-200 shadow-sm max-h-60 overflow-y-auto custom-scrollbar mt-2">
+      <div className="bg-card p-3 rounded-md border border-zinc-200 shadow-sm max-h-60 overflow-y-auto custom-scrollbar mt-2">
         <pre className="whitespace-pre-wrap font-mono text-xs text-zinc-600 m-0 break-words">
           {JSON.stringify(parsed, null, 2)}
         </pre>
@@ -57,7 +57,7 @@ const ToolResultCard = ({ content, name }: { content: string, name?: string }) =
     );
   } catch (e) {
     return (
-      <div className="bg-white p-3 rounded-md border border-zinc-200 shadow-sm max-h-60 overflow-y-auto custom-scrollbar mt-2">
+      <div className="bg-card p-3 rounded-md border border-zinc-200 shadow-sm max-h-60 overflow-y-auto custom-scrollbar mt-2">
         <pre className="whitespace-pre-wrap font-mono text-xs text-zinc-600 m-0 break-words">
           {content}
         </pre>
@@ -119,7 +119,7 @@ const ThoughtNode = ({ content }: { content: string }) => {
       >
         <MarkdownRenderer content={content} />
         {!expanded && isClamped && (
-          <div className="absolute bottom-0 left-0 right-0 h-12 bg-gradient-to-t from-[var(--color-verdant-bg)] to-transparent pointer-events-none" />
+          <div className="absolute bottom-0 left-0 right-0 h-12 bg-gradient-to-t from-background to-transparent pointer-events-none" />
         )}
       </div>
       {isClamped && (
@@ -276,7 +276,7 @@ export function AssistantMessageGroup({
                 <div key={ev.id || idx} className="relative">
                   {/* Timeline node icon */}
                   {ev.type !== 'tool_result' && (
-                    <div className="absolute -left-[25px] top-1 bg-[var(--color-verdant-bg)] rounded-full p-0.5">
+                    <div className="absolute -left-[25px] top-1 bg-background rounded-full p-0.5">
                       {ev.type === 'thought' && <Clock className="h-4 w-4 text-zinc-400" />}
                       {ev.type === 'tool_call' && <Wrench className="h-4 w-4 text-orange-400" />}
                     </div>
@@ -298,7 +298,7 @@ export function AssistantMessageGroup({
               {/* Done Marker */}
               {finalContent && !isStreamThinking && (
                 <div className="relative mt-2">
-                  <div className="absolute -left-[25px] top-1 bg-[var(--color-verdant-bg)] rounded-full p-0.5">
+                  <div className="absolute -left-[25px] top-1 bg-background rounded-full p-0.5">
                     <CheckCircle2 className="h-4 w-4 text-zinc-500" />
                   </div>
                   <div className="text-sm pl-2 text-zinc-800 font-medium pt-0.5">

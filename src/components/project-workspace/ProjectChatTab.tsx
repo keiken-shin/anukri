@@ -50,11 +50,11 @@ export function ProjectChatTab({ projectId, projectSessions }: ProjectChatTabPro
                 onClick={() => navigate(`/chat/${s.id}`)}
                 className="w-full flex items-center gap-3 py-3 text-left hover:bg-zinc-50 -mx-3 px-3 rounded-lg transition-colors"
               >
-                <MessageSquare className="h-4 w-4 text-zinc-300 shrink-0" />
+                <MessageSquare className="h-4 w-4 text-zinc-400 shrink-0" />
                 <div className="flex-1 min-w-0">
                   <div className="text-sm text-zinc-800 truncate">{s.title}</div>
                 </div>
-                <div className="text-xs text-zinc-300 shrink-0">{formatRelativeTime(s.updated_at)} ago</div>
+                <div className="text-xs text-zinc-400 shrink-0">{formatRelativeTime(s.updated_at)} ago</div>
               </button>
             ))}
           </div>

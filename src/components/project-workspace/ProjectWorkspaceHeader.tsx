@@ -127,7 +127,7 @@ export function ProjectWorkspaceHeader({ project, tab, setTab, filesCount }: Pro
               className={cn(
                 'flex items-center gap-1.5 px-3 py-2 text-sm rounded-t-md border-b-2 transition-colors',
                 tab === t
-                  ? 'border-[var(--color-verdant-primary)] text-zinc-900 font-medium'
+                  ? 'border-primary text-zinc-900 font-medium'
                   : 'border-transparent text-zinc-500 hover:text-zinc-800'
               )}
             >

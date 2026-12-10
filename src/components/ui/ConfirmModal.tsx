@@ -1,63 +1,66 @@
-import React, { useEffect } from 'react';
-import { useConfirmStore } from '@/stores/confirmStore';
+import { useRef } from 'react';
 import { AlertTriangle, Info } from 'lucide-react';
+import { useConfirmStore } from '@/stores/confirmStore';
 import { cn } from '@/utils';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 
 export function ConfirmModal() {
   const { isOpen, options, respond } = useConfirmStore();
+  const actionRef = useRef<HTMLButtonElement>(null);
+  // Keep the last text on screen while the dialog animates out.
+  const last = useRef(options);
+  if (options) last.current = options;
+  const opts = options ?? last.current;
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (!isOpen) return;
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        respond(false);
-      }
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        respond(true);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, respond]);
-
-  if (!isOpen || !options) return null;
-
-  const isDanger = options.kind === 'danger' || options.kind === 'warning';
+  if (!opts) return null;
+  const isDanger = opts.kind === 'danger' || opts.kind === 'warning';
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 backdrop-blur-sm">
-      <div className="bg-white rounded-xl shadow-xl w-full max-w-sm p-6 flex flex-col gap-4 animate-in fade-in zoom-in-95 duration-200">
-        <div className="flex gap-3 items-start">
-          <div className={cn("p-2 rounded-full shrink-0", isDanger ? "bg-red-100 text-red-600" : "bg-blue-100 text-blue-600")}>
-            {isDanger ? <AlertTriangle className="h-5 w-5" /> : <Info className="h-5 w-5" />}
-          </div>
-          <div className="flex flex-col gap-1 mt-1">
-            <h2 className="text-lg font-semibold text-zinc-900 leading-none">{options.title}</h2>
-            <p className="text-sm text-zinc-500 mt-1">{options.message}</p>
-          </div>
-        </div>
-        
-        <div className="flex justify-end gap-2 mt-4">
-          <button
-            onClick={() => respond(false)}
-            className="px-4 py-2 text-sm font-medium text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 rounded-lg transition-colors"
-          >
-            {options.cancelText || 'Cancel'}
-          </button>
-          <button
-            onClick={() => respond(true)}
+    <AlertDialog open={isOpen} onOpenChange={(open) => !open && respond(false)}>
+      <AlertDialogContent
+        className="sm:max-w-md"
+        // Focus the confirm button, so Enter confirms, as it always has.
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          actionRef.current?.focus();
+        }}
+      >
+        <AlertDialogHeader className="flex-row items-start gap-3 text-left">
+          <div
             className={cn(
-              "px-4 py-2 text-sm font-medium text-white rounded-lg transition-colors",
-              isDanger ? "bg-red-600 hover:bg-red-700" : "bg-zinc-900 hover:bg-zinc-800"
+              'flex size-9 shrink-0 items-center justify-center rounded-full',
+              isDanger ? 'bg-destructive/10 text-destructive' : 'bg-primary/10 text-primary'
             )}
-            autoFocus
           >
-            {options.confirmText || (isDanger ? 'Delete' : 'Confirm')}
-          </button>
-        </div>
-      </div>
-    </div>
+            {isDanger ? <AlertTriangle className="size-4" /> : <Info className="size-4" />}
+          </div>
+          <div className="space-y-1.5 pt-1.5">
+            <AlertDialogTitle>{opts.title}</AlertDialogTitle>
+            <AlertDialogDescription>{opts.message}</AlertDialogDescription>
+          </div>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel onClick={() => respond(false)}>
+            {opts.cancelText || 'Cancel'}
+          </AlertDialogCancel>
+          <AlertDialogAction
+            ref={actionRef}
+            variant={isDanger ? 'destructive' : 'default'}
+            onClick={() => respond(true)}
+          >
+            {opts.confirmText || (isDanger ? 'Delete' : 'Confirm')}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

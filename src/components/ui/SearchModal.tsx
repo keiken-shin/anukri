@@ -98,10 +98,10 @@ export function SearchModal() {
     <DialogPrimitive.Root open={searchOpen} onOpenChange={(open) => !open && closeSearch()}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay
-          className="fixed inset-0 z-50 bg-black/20 backdrop-blur-sm"
+          className="fixed inset-0 z-50 bg-(--overlay)"
         />
         <DialogPrimitive.Content
-          className="fixed left-1/2 top-[20%] z-50 w-full max-w-xl -translate-x-1/2 rounded-xl bg-white shadow-2xl border border-zinc-200 overflow-hidden"
+          className="fixed left-1/2 top-[20%] z-50 w-full max-w-xl -translate-x-1/2 rounded-xl bg-card shadow-2xl border border-zinc-200 overflow-hidden"
           onKeyDown={handleKeyDown}
           aria-label="Search"
         >

@@ -46,7 +46,7 @@ export function AttachmentThumbnail({ attachment, className, fallbackClassName, 
   return (
     <div
       className={cn(
-        "flex items-center gap-1.5 px-2.5 py-1 bg-white border rounded-md text-xs text-zinc-700 h-8 max-w-[220px]",
+        "flex items-center gap-1.5 px-2.5 py-1 bg-card border rounded-md text-xs text-zinc-700 h-8 max-w-[220px]",
         status === 'failed' ? "border-red-300" : "border-zinc-200"
       )}
       title={attachment.name}

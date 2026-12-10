@@ -243,12 +243,15 @@ export interface AppSettings {
   auto_remember: boolean;
   show_graph_panel: boolean;
   anonymous_telemetry: boolean;
-  theme: 'paper-light' | 'dark';
+  theme: ThemeSetting;
   extraction_model: string;
   default_persona_id: string;
 }
 
-export type SessionTag = 'RESEARCH' | 'WRITING' | 'READING' | 'DESIGN' | 'CODING' | 'OTHER';
+/** "system" follows the operating system's light or dark mode. */
+export type ThemeSetting = 'system' | 'light' | 'dark';
+
+export type SessionTag ='RESEARCH' | 'WRITING' | 'READING' | 'DESIGN' | 'CODING' | 'OTHER';
 
 export const SESSION_TAGS: SessionTag[] = ['RESEARCH', 'WRITING', 'READING', 'DESIGN', 'CODING', 'OTHER'];
 

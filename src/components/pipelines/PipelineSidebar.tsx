@@ -15,7 +15,7 @@ export function PipelineSidebar() {
   };
 
   return (
-    <div className="w-64 border-r border-zinc-200 bg-white h-full flex flex-col">
+    <div className="w-64 border-r border-zinc-200 bg-card h-full flex flex-col">
       <div className="p-4 border-b border-zinc-200">
         <h2 className="font-semibold text-zinc-800">Nodes</h2>
         <p className="text-xs text-zinc-500 mt-1">Drag and drop nodes onto the canvas to build your pipeline.</p>

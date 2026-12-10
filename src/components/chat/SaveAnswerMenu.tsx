@@ -111,7 +111,7 @@ export function SaveAnswerMenu({ markdown }: { markdown: string }) {
         id={menuId}
         popover="auto"
         role="menu"
-        className="w-52 rounded-lg border border-zinc-200 bg-white p-1 text-sm shadow-lg
+        className="w-52 rounded-lg border border-zinc-200 bg-card p-1 text-sm shadow-lg
           [position-area:block-end_span-inline-end] [position-try-fallbacks:flip-block]
           supports-[position-area:block-end]:[inset:auto]
           supports-[position-area:block-end]:m-0

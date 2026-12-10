@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Cpu, RefreshCw } from 'lucide-react';
+import { Check, Cpu, RefreshCw } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { useProviderStore } from '@/stores/providerStore';
 import { useSettingsStore } from '@/stores/settingsStore';
@@ -11,45 +12,43 @@ function ModelRow({ model, isActive, onUse }: { model: ModelInfo; isActive: bool
   return (
     <tr
       className={cn(
-        'border-b border-zinc-100 transition-colors',
-        isActive ? 'bg-zinc-50' : 'hover:bg-zinc-50/50'
+        'border-b border-border transition-colors',
+        isActive ? 'bg-primary/[0.04]' : 'hover:bg-accent/60'
       )}
     >
-      <td className="py-4 pl-4">
+      <td className="py-3.5 pl-4">
         <div className="flex items-center gap-3">
           <div className={cn(
-            'h-7 w-7 rounded-md flex items-center justify-center shrink-0',
-            isActive ? 'bg-[var(--color-verdant-primary)]/10' : 'bg-zinc-100'
+            'flex size-8 shrink-0 items-center justify-center rounded-md',
+            isActive ? 'bg-primary/10' : 'bg-muted'
           )}>
-            <Cpu className={cn('h-3.5 w-3.5', isActive ? 'text-[var(--color-verdant-primary)]' : 'text-zinc-400')} />
+            <Cpu className={cn('size-4', isActive ? 'text-primary' : 'text-muted-foreground')} />
           </div>
           <div>
-            <div className="font-mono text-sm text-zinc-800 font-medium">{model.name}</div>
-            <div className="text-xs text-zinc-400">
+            <div className="font-mono text-sm font-medium text-foreground">{model.name}</div>
+            <div className="text-xs text-muted-foreground">
               {model.vendor && `${model.vendor}`}
               {model.pulledAt && ` · pulled ${new Date(model.pulledAt).toLocaleDateString()}`}
             </div>
           </div>
         </div>
       </td>
-      <td className="py-4 text-right pr-6 font-mono text-sm text-zinc-500">
+      <td className="py-3.5 pr-6 text-right font-mono text-sm text-muted-foreground tabular-nums">
         {model.size || '—'}
       </td>
-      <td className="py-4 text-right pr-6 font-mono text-sm text-zinc-500">
+      <td className="py-3.5 pr-6 text-right font-mono text-sm text-muted-foreground tabular-nums">
         {model.contextLength ? `${model.contextLength >= 1000 ? `${model.contextLength / 1000}k` : model.contextLength}` : '—'}
       </td>
-      <td className="py-4 text-right pr-4">
+      <td className="py-3.5 pr-4 text-right">
         {isActive ? (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-[var(--color-verdant-primary)] text-xs text-[var(--color-verdant-primary)] font-medium">
-            ✓ active
+          <span className="inline-flex h-7 items-center gap-1 rounded-md bg-primary/10 px-2.5 text-xs font-medium text-primary">
+            <Check className="size-3.5" />
+            Active
           </span>
         ) : (
-          <button
-            onClick={() => onUse(model.id)}
-            className="px-3 py-1 rounded-full border border-zinc-200 text-xs text-zinc-500 hover:border-zinc-400 hover:text-zinc-700 transition-colors"
-          >
-            use
-          </button>
+          <Button variant="outline" size="sm" onClick={() => onUse(model.id)} className="h-7 px-2.5 text-xs">
+            Use
+          </Button>
         )}
       </td>
     </tr>
@@ -95,34 +94,30 @@ export function ModelsPage() {
   return (
     <div className="px-12 py-12 max-w-4xl">
       <PageHeader
-        label="ON THIS MACHINE"
+        label="Model server"
         title="Models"
-        description="Open-weight language models, running locally through Ollama. Pull what you want, keep what you use, forget the rest."
+        description="Open-weight language models, served by your Ollama server. Pull what you want, keep what you use, forget the rest."
         actions={
-          <button
-            onClick={loadModels}
-            disabled={loading}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-zinc-500 hover:bg-zinc-100 rounded-lg transition-colors border border-zinc-200"
-          >
-            <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
+          <Button variant="outline" size="sm" onClick={loadModels} disabled={loading}>
+            <RefreshCw className={cn(loading && 'animate-spin')} />
             Refresh
-          </button>
+          </Button>
         }
       />
 
       {!connected && !loading && (
-        <div className="mb-6 px-4 py-3 rounded-lg border border-amber-200 bg-amber-50 text-sm text-amber-700">
+        <div className="mb-6 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-foreground">
           Ollama is not connected. Make sure Ollama is running at{' '}
           <code className="font-mono text-xs">{settings.ollama_host}</code>
         </div>
       )}
 
       {loading ? (
-        <div className="py-16 text-center text-zinc-400 text-sm">Loading models...</div>
+        <div className="py-16 text-center text-sm text-muted-foreground">Loading models...</div>
       ) : (
         <table className="w-full">
           <thead>
-            <tr className="text-[11px] uppercase tracking-widest text-zinc-400 border-b border-zinc-100">
+            <tr className="section-label border-b border-border">
               <th className="text-left py-3 pl-4 font-medium">Name</th>
               <th className="text-right py-3 pr-6 font-medium">Size</th>
               <th className="text-right py-3 pr-6 font-medium">Context</th>
@@ -132,7 +127,7 @@ export function ModelsPage() {
           <tbody>
             {models.length === 0 && (
               <tr>
-                <td colSpan={4} className="py-12 text-center text-zinc-400 text-sm">
+                <td colSpan={4} className="py-12 text-center text-sm text-muted-foreground">
                   {connected ? 'No models found. Run `ollama pull llama3.2` to get started.' : 'Connect to Ollama to see models.'}
                 </td>
               </tr>

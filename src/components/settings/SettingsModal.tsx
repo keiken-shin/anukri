@@ -1,124 +1,81 @@
-import React, { useEffect, useState, useRef } from 'react';
-import { Toggle } from '@/components/ui/Toggle';
+import React, { useEffect, useState } from 'react';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useProviderStore } from '@/stores/providerStore';
 import { useUiStore } from '@/stores/uiStore';
+import { useConfirmStore } from '@/stores/confirmStore';
 import { providerRegistry } from '@/providers/registry';
 import { usePersonaStore } from '@/stores/personaStore';
-import type { ModelInfo } from '@/types';
+import type { ModelInfo, ThemeSetting } from '@/types';
 import { cn } from '@/utils';
-import { X, Shield, Cpu, Settings, Users, Plus, Trash2, Edit2, Check } from 'lucide-react';
+import { ArrowLeft, Shield, Cpu, Settings, Users, Plus, Trash2, Pencil, Check } from 'lucide-react';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Switch } from '@/components/ui/switch';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Label } from '@/components/ui/label';
+import { Button } from '@/components/ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
-interface SettingSectionProps {
-  label?: string;
-  children: React.ReactNode;
-}
+// Radix Select has no empty value, so "use the active model" gets a name.
+const ACTIVE_MODEL = '__active__';
 
-function SettingSection({ label, children }: SettingSectionProps) {
+function SettingSection({ label, children }: { label?: string; children: React.ReactNode }) {
   return (
-    <div className="mb-10">
-      {label && <h3 className="text-xs font-semibold tracking-wider text-zinc-500 uppercase mb-4">{label}</h3>}
-      <div className="space-y-6">{children}</div>
-    </div>
+    <section className="mb-8">
+      {label && <h3 className="section-label mb-2">{label}</h3>}
+      <div className="divide-y divide-border">{children}</div>
+    </section>
   );
 }
 
-interface ToggleSettingProps {
+/** One row: a label and description on the left, the control on the right. */
+function SettingRow({
+  htmlFor,
+  title,
+  description,
+  disabled,
+  children,
+}: {
+  htmlFor?: string;
   title: string;
   description: string;
-  checked: boolean;
-  onChange: (v: boolean) => void;
-  id: string;
   disabled?: boolean;
-}
-
-function ToggleSetting({ title, description, checked, onChange, id, disabled }: ToggleSettingProps) {
-  return (
-    <div className="flex items-start justify-between py-3 border-b border-zinc-100 last:border-0">
-      <div className={cn("flex-1 pr-8", disabled && "opacity-50")}>
-        <label htmlFor={id} className={cn("block text-sm font-medium text-zinc-800 mb-0.5", disabled ? "cursor-default" : "cursor-pointer")}>
-          {title}
-        </label>
-        <p className="text-sm text-zinc-500 leading-relaxed max-w-md">{description}</p>
-      </div>
-      <div className="shrink-0 mt-0.5">
-        <Toggle id={id} checked={checked} onCheckedChange={onChange} disabled={disabled} />
-      </div>
-    </div>
-  );
-}
-
-interface InputSettingProps {
-  title: string;
-  description: string;
-  value: string;
-  onChange: (v: string) => void;
-  placeholder?: string;
-  id: string;
-}
-
-function InputSetting({ title, description, value, onChange, placeholder, id }: InputSettingProps) {
-  const [local, setLocal] = useState(value);
-
-  useEffect(() => { setLocal(value); }, [value]);
-
-  return (
-    <div className="flex items-start justify-between py-3 border-b border-zinc-100 last:border-0">
-      <div className="flex-1 pr-8">
-        <label htmlFor={id} className="block text-sm font-medium text-zinc-800 mb-0.5">
-          {title}
-        </label>
-        <p className="text-sm text-zinc-500 leading-relaxed max-w-md">{description}</p>
-      </div>
-      <div className="shrink-0 mt-0.5">
-        <input
-          id={id}
-          type="text"
-          value={local}
-          onChange={(e) => setLocal(e.target.value)}
-          onBlur={() => onChange(local)}
-          onKeyDown={(e) => e.key === 'Enter' && onChange(local)}
-          placeholder={placeholder}
-          className="px-3 py-1.5 text-sm font-mono border border-zinc-200 rounded-lg outline-none focus:border-[var(--color-verdant-primary)] transition-colors text-zinc-700 w-52"
-        />
-      </div>
-    </div>
-  );
-}
-
-interface SelectSettingProps {
-  title: string;
-  description: string;
-  value: string;
-  onChange: (v: string) => void;
-  id: string;
   children: React.ReactNode;
-}
-
-function SelectSetting({ title, description, value, onChange, id, children }: SelectSettingProps) {
+}) {
   return (
-    <div className="flex items-start justify-between py-3 border-b border-zinc-100 last:border-0">
-      <div className="flex-1 pr-8">
-        <label htmlFor={id} className="block text-sm font-medium text-zinc-800 mb-0.5">
+    <div className="flex items-start justify-between gap-8 py-4">
+      <div className={cn('min-w-0 flex-1', disabled && 'opacity-50')}>
+        <Label htmlFor={htmlFor} className="mb-1 block text-sm font-medium text-foreground">
           {title}
-        </label>
-        <p className="text-sm text-zinc-500 leading-relaxed max-w-md">{description}</p>
+        </Label>
+        <p className="max-w-md text-sm leading-relaxed text-muted-foreground">{description}</p>
       </div>
-      <div className="shrink-0 mt-0.5">
-        <select
-          id={id}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          className="px-3 py-1.5 text-sm border border-zinc-200 rounded-lg outline-none focus:border-[var(--color-verdant-primary)] transition-colors text-zinc-700 w-52 bg-white cursor-pointer"
-        >
-          {children}
-        </select>
-      </div>
+      <div className="shrink-0">{children}</div>
     </div>
   );
 }
 
-type TabType = 'general' | 'privacy' | 'providers' | 'personas';
+function PanelTitle({ children }: { children: React.ReactNode }) {
+  return <h2 className="mb-6 text-lg font-semibold text-foreground">{children}</h2>;
+}
+
+const TABS = [
+  { value: 'general', label: 'General', icon: Settings },
+  { value: 'privacy', label: 'Privacy', icon: Shield },
+  { value: 'providers', label: 'Providers', icon: Cpu },
+  { value: 'personas', label: 'Personas', icon: Users },
+] as const;
+
+type TabType = (typeof TABS)[number]['value'];
 
 export function SettingsModal() {
   const { settingsOpen, closeSettings } = useUiStore();
@@ -129,16 +86,13 @@ export function SettingsModal() {
   const [connectionStatus, setConnectionStatus] = useState<'unknown' | 'connected' | 'disconnected'>('unknown');
   const [connectionError, setConnectionError] = useState<string | null>(null);
   const [models, setModels] = useState<ModelInfo[]>([]);
-  const [modelsLoading, setModelsLoading] = useState(false);
-  
+
   // Persona editor state
   const [isEditingPersona, setIsEditingPersona] = useState(false);
   const [editingPersonaId, setEditingPersonaId] = useState<string | null>(null);
   const [editPersonaName, setEditPersonaName] = useState('');
   const [editPersonaDesc, setEditPersonaDesc] = useState('');
   const [editPersonaPrompt, setEditPersonaPrompt] = useState('');
-  
-  const modalRef = useRef<HTMLDivElement>(null);
 
   const startEditPersona = (p?: typeof personas[0]) => {
     setIsEditingPersona(true);
@@ -178,6 +132,19 @@ export function SettingsModal() {
     cancelEditPersona();
   };
 
+  const removePersona = async (id: string) => {
+    const yes = await useConfirmStore.getState().confirm({
+      title: 'Delete Persona',
+      message: 'Delete this persona? Chats that used it keep their messages.',
+      kind: 'warning',
+    });
+    if (!yes) return;
+    deletePersona(id);
+    if (settings.default_persona_id === id) {
+      updateSetting('default_persona_id', 'default-assistant');
+    }
+  };
+
   const testConnection = async () => {
     const defaultProvider = providers.find((p) => p.is_default) || providers[0];
     if (!defaultProvider) return;
@@ -215,17 +182,13 @@ export function SettingsModal() {
       const endpoint = settings.ollama_host || defaultProvider.endpoint;
       const provider = providerRegistry.createOllama(defaultProvider.id, endpoint);
 
-      setModelsLoading(true);
       try {
         const health = await provider.healthCheck();
         if (health.connected) {
-          const fetchedModels = await provider.listModels();
-          setModels(fetchedModels);
+          setModels(await provider.listModels());
         }
       } catch (e) {
         console.error('Failed to load models for settings:', e);
-      } finally {
-        setModelsLoading(false);
       }
     };
 
@@ -233,19 +196,6 @@ export function SettingsModal() {
       loadModels();
     }
   }, [providers, settings.ollama_host, settingsOpen]);
-
-  // Handle escape key and click outside
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && settingsOpen) {
-        closeSettings();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [settingsOpen, closeSettings]);
-
-  if (!settingsOpen) return null;
 
   // Group display models by provider
   const displayModels = [...models];
@@ -262,387 +212,338 @@ export function SettingsModal() {
 
   const groupedModels = displayModels.reduce<Record<string, ModelInfo[]>>((acc, model) => {
     const provider = model.provider || 'Ollama';
-    if (!acc[provider]) {
-      acc[provider] = [];
-    }
-    acc[provider].push(model);
+    (acc[provider] ||= []).push(model);
     return acc;
   }, {});
 
-  const renderTabContent = () => {
-    switch (activeTab) {
-      case 'general':
-        return (
-          <div className="animate-in fade-in slide-in-from-bottom-2 duration-200">
-            <h2 className="text-xl font-semibold text-zinc-800 mb-6 border-b border-zinc-100 pb-4">General</h2>
-            <SettingSection label="Workspace">
-              <ToggleSetting
-                id="setting-graph-panel"
-                title="Show knowledge graph panel"
-                description="A small live view of how your ideas connect, on the right side of the conversation."
-                checked={settings.show_graph_panel}
-                onChange={(v) => updateSetting('show_graph_panel', v)}
-              />
-              <SelectSetting
-                id="setting-theme"
-                title="Theme"
-                description="A warm-white paper finish, designed to be readable for long sessions."
-                value="paper-light"
-                onChange={() => {}}
-              >
-                <option value="paper-light">paper · light</option>
-              </SelectSetting>
-            </SettingSection>
+  return (
+    <Dialog open={settingsOpen} onOpenChange={(open) => !open && closeSettings()}>
+      <DialogContent className="flex h-[85vh] max-h-[720px] gap-0 overflow-hidden p-0 sm:max-w-4xl">
+        <DialogDescription className="sr-only">Application settings</DialogDescription>
+        <Tabs
+          value={activeTab}
+          onValueChange={(v) => setActiveTab(v as TabType)}
+          orientation="vertical"
+          className="flex w-full flex-row gap-0"
+        >
+          {/* Navigation */}
+          <div className="flex w-56 shrink-0 flex-col border-r border-border bg-sidebar px-3 pt-6 pb-4">
+            <DialogTitle className="mb-4 px-2 text-lg font-semibold">Settings</DialogTitle>
+            <TabsList className="h-auto w-full flex-col items-stretch gap-0.5 bg-transparent p-0">
+              {TABS.map((t) => (
+                <TabsTrigger
+                  key={t.value}
+                  value={t.value}
+                  className="h-8 flex-none justify-start gap-2.5 rounded-md border-0 px-2 text-sm font-normal text-sidebar-foreground shadow-none hover:bg-sidebar-accent data-[state=active]:bg-sidebar-accent data-[state=active]:font-medium data-[state=active]:text-foreground data-[state=active]:shadow-none"
+                >
+                  <t.icon />
+                  {t.label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+            <p className="mt-auto px-2 text-xs leading-relaxed text-muted-foreground">
+              Your chats and documents are stored on this computer.
+            </p>
+          </div>
 
-            <SettingSection label="About">
-              <div className="flex items-start justify-between py-3 border-b border-zinc-100 last:border-0">
-                <div className="flex-1 pr-8">
-                  <span className="block text-sm font-medium text-zinc-800 mb-0.5">Version</span>
-                  <p className="text-sm text-zinc-500 leading-relaxed max-w-md">The current version of Verdant you are running.</p>
-                </div>
-                <div className="shrink-0 text-sm text-zinc-400 font-mono mt-0.5">
-                  v0.1.0
-                </div>
-              </div>
-            </SettingSection>
-          </div>
-        );
-      case 'privacy':
-        return (
-          <div className="animate-in fade-in slide-in-from-bottom-2 duration-200">
-            <h2 className="text-xl font-semibold text-zinc-800 mb-6 border-b border-zinc-100 pb-4">Privacy</h2>
-            <SettingSection>
-              <ToggleSetting
-                id="setting-telemetry"
-                title="Anonymous telemetry"
-                description="Off by default. We don't read your conversations — we just count whether the app crashed."
-                checked={settings.anonymous_telemetry}
-                onChange={(v) => updateSetting('anonymous_telemetry', v)}
-                disabled={true}
-              />
-              <ToggleSetting
-                id="setting-auto-remember"
-                title="Auto-remember"
-                description="Let Verdant keep small notes about your preferences and ongoing work. You can review and forget them at any time."
-                checked={settings.auto_remember}
-                onChange={(v) => updateSetting('auto_remember', v)}
-              />
-            </SettingSection>
-          </div>
-        );
-      case 'providers':
-        return (
-          <div className="animate-in fade-in slide-in-from-bottom-2 duration-200">
-            <h2 className="text-xl font-semibold text-zinc-800 mb-6 border-b border-zinc-100 pb-4">Providers</h2>
-            <SettingSection>
-              <div className="py-3 border-b border-zinc-100">
-                <div className="flex items-start justify-between">
-                  <div className="flex-1 pr-8">
-                    <label htmlFor="setting-ollama-host" className="block text-sm font-medium text-zinc-800 mb-0.5">
-                      Ollama host
-                    </label>
-                    <p className="text-sm text-zinc-500">Where Verdant talks to your local model runner.</p>
-                  </div>
-                  <div className="shrink-0 mt-0.5">
-                    <input
+          {/* Content */}
+          <div className="min-w-0 flex-1 overflow-y-auto px-10 py-8">
+            <div className="max-w-2xl">
+              <TabsContent value="general">
+                <PanelTitle>General</PanelTitle>
+                <SettingSection label="Workspace">
+                  <SettingRow
+                    htmlFor="setting-graph-panel"
+                    title="Show knowledge graph panel"
+                    description="A small live view of how your ideas connect, on the right side of the conversation."
+                  >
+                    <Switch
+                      id="setting-graph-panel"
+                      checked={settings.show_graph_panel}
+                      onCheckedChange={(v) => updateSetting('show_graph_panel', v)}
+                    />
+                  </SettingRow>
+                  <SettingRow
+                    htmlFor="setting-theme"
+                    title="Theme"
+                    description="Light paper, dark ink, or follow your computer's setting."
+                  >
+                    <Select
+                      value={settings.theme}
+                      onValueChange={(v) => updateSetting('theme', v as ThemeSetting)}
+                    >
+                      <SelectTrigger id="setting-theme" className="w-60">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="system">System</SelectItem>
+                        <SelectItem value="light">Light</SelectItem>
+                        <SelectItem value="dark">Dark</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </SettingRow>
+                </SettingSection>
+
+                <SettingSection label="About">
+                  <SettingRow title="Version" description="The version of Anukri you are running.">
+                    <span className="font-mono text-sm text-muted-foreground">v0.1.0</span>
+                  </SettingRow>
+                </SettingSection>
+              </TabsContent>
+
+              <TabsContent value="privacy">
+                <PanelTitle>Privacy</PanelTitle>
+                <SettingSection>
+                  <SettingRow
+                    htmlFor="setting-telemetry"
+                    title="Anonymous telemetry"
+                    description="Anukri has no telemetry. This switch is off and cannot be turned on."
+                    disabled
+                  >
+                    <Switch
+                      id="setting-telemetry"
+                      checked={settings.anonymous_telemetry}
+                      onCheckedChange={(v) => updateSetting('anonymous_telemetry', v)}
+                      disabled
+                    />
+                  </SettingRow>
+                  <SettingRow
+                    htmlFor="setting-auto-remember"
+                    title="Auto-remember"
+                    description="Let Anukri keep small notes about your preferences and ongoing work. You can review and forget them at any time."
+                  >
+                    <Switch
+                      id="setting-auto-remember"
+                      checked={settings.auto_remember}
+                      onCheckedChange={(v) => updateSetting('auto_remember', v)}
+                    />
+                  </SettingRow>
+                </SettingSection>
+              </TabsContent>
+
+              <TabsContent value="providers">
+                <PanelTitle>Providers</PanelTitle>
+                <SettingSection>
+                  <SettingRow
+                    htmlFor="setting-ollama-host"
+                    title="Ollama host"
+                    description="Where Anukri talks to your model server."
+                  >
+                    <Input
                       id="setting-ollama-host"
-                      type="text"
                       value={settings.ollama_host}
                       onChange={(e) => updateSetting('ollama_host', e.target.value)}
-                      className="px-3 py-1.5 text-sm font-mono border border-zinc-200 rounded-lg outline-none focus:border-[var(--color-verdant-primary)] transition-colors text-zinc-700 w-52"
+                      className="w-60 font-mono"
                     />
-                  </div>
-                </div>
-                
-                <div className="flex items-start justify-between mt-6">
-                  <div className="flex-1 pr-8">
-                    <label htmlFor="setting-ollama-num-ctx" className="block text-sm font-medium text-zinc-800 mb-0.5">
-                      Ollama context window
-                    </label>
-                    <p className="text-sm text-zinc-500">Maximum context length for local models (default: 32768).</p>
-                  </div>
-                  <div className="shrink-0 mt-0.5">
-                    <input
+                  </SettingRow>
+                  <SettingRow
+                    htmlFor="setting-ollama-num-ctx"
+                    title="Ollama context window"
+                    description="Maximum context length for local models (default: 32768)."
+                  >
+                    <Input
                       id="setting-ollama-num-ctx"
                       type="number"
                       value={settings.ollama_num_ctx || ''}
                       onChange={(e) => updateSetting('ollama_num_ctx', parseInt(e.target.value) || 32768)}
-                      className="px-3 py-1.5 text-sm font-mono border border-zinc-200 rounded-lg outline-none focus:border-[var(--color-verdant-primary)] transition-colors text-zinc-700 w-52"
+                      className="w-60 font-mono"
                     />
-                  </div>
-                </div>
-
-                <div className="mt-4 flex items-center gap-2 bg-zinc-50/50 p-3 rounded-lg">
-                  <button
-                    onClick={testConnection}
-                    className="text-xs font-medium text-[var(--color-verdant-primary)] hover:text-[var(--color-verdant-secondary)] px-3 py-1.5 rounded-md bg-white border border-zinc-200 shadow-sm transition-colors cursor-pointer"
-                  >
-                    Test connection
-                  </button>
-                  {connectionStatus !== 'unknown' && (
-                    <span className={cn(
-                      'flex items-center gap-1.5 text-xs font-medium ml-2',
-                      connectionStatus === 'connected' ? 'text-emerald-600' : 'text-red-500'
-                    )}>
-                      <span className={cn(
-                        'h-1.5 w-1.5 rounded-full',
-                        connectionStatus === 'connected' ? 'bg-emerald-500 animate-pulse' : 'bg-red-500'
-                      )} />
-                      {connectionStatus === 'connected' ? 'Connected successfully' : 'Not reachable'}
-                    </span>
-                  )}
-                </div>
-                {connectionError && (
-                  <div className="mt-3 text-xs text-red-600 bg-red-50/50 p-3 rounded-lg border border-red-100 max-w-md break-words font-mono">
-                    {connectionError}
-                  </div>
-                )}
-              </div>
-
-              <SelectSetting
-                id="setting-extraction-model"
-                title="Graph extraction model"
-                description="Lightweight model used to extract knowledge graph nodes from conversations. Choose 'Use active model' to use the active chat model."
-                value={settings.extraction_model}
-                onChange={(v) => updateSetting('extraction_model', v)}
-              >
-                <option value="">Use active model</option>
-                {Object.entries(groupedModels).map(([providerName, providerModels]) => (
-                  <optgroup key={providerName} label={providerName}>
-                    {providerModels.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name} {m.size ? `(${m.size})` : ''}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </SelectSetting>
-            </SettingSection>
-          </div>
-        );
-      case 'personas':
-        if (isEditingPersona) {
-          return (
-            <div className="animate-in fade-in slide-in-from-right-4 duration-200 h-full flex flex-col">
-              <div className="flex items-center gap-3 mb-6 border-b border-zinc-100 pb-4">
-                <button 
-                  onClick={cancelEditPersona}
-                  className="p-1 -ml-1 text-zinc-400 hover:text-zinc-600 rounded hover:bg-zinc-100 transition-colors cursor-pointer"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-                <h2 className="text-xl font-semibold text-zinc-800">
-                  {editingPersonaId ? 'Edit Persona' : 'New Persona'}
-                </h2>
-              </div>
-              
-              <div className="space-y-5 flex-1 overflow-y-auto">
-                <div>
-                  <label className="block text-sm font-medium text-zinc-800 mb-1">Name</label>
-                  <input
-                    type="text"
-                    value={editPersonaName}
-                    onChange={(e) => setEditPersonaName(e.target.value)}
-                    placeholder="e.g. Yoda, Code Reviewer"
-                    className="w-full px-3 py-2 text-sm border border-zinc-200 rounded-lg outline-none focus:border-[var(--color-verdant-primary)] transition-colors text-zinc-700 bg-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-zinc-800 mb-1">Description (optional)</label>
-                  <input
-                    type="text"
-                    value={editPersonaDesc}
-                    onChange={(e) => setEditPersonaDesc(e.target.value)}
-                    placeholder="A brief explanation of what this persona does."
-                    className="w-full px-3 py-2 text-sm border border-zinc-200 rounded-lg outline-none focus:border-[var(--color-verdant-primary)] transition-colors text-zinc-700 bg-white"
-                  />
-                </div>
-                <div className="flex flex-col flex-1 h-[200px] min-h-[200px]">
-                  <label className="block text-sm font-medium text-zinc-800 mb-1">System Prompt</label>
-                  <textarea
-                    value={editPersonaPrompt}
-                    onChange={(e) => setEditPersonaPrompt(e.target.value)}
-                    placeholder="You are a helpful assistant..."
-                    className="w-full flex-1 px-3 py-2 text-sm font-mono border border-zinc-200 rounded-lg outline-none focus:border-[var(--color-verdant-primary)] transition-colors text-zinc-700 bg-white resize-none"
-                  />
-                </div>
-              </div>
-              
-              <div className="mt-6 pt-4 border-t border-zinc-100 flex justify-end gap-3">
-                <button
-                  onClick={cancelEditPersona}
-                  className="px-4 py-2 text-sm font-medium text-zinc-600 hover:bg-zinc-100 rounded-lg transition-colors cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={savePersona}
-                  disabled={!editPersonaName.trim() || !editPersonaPrompt.trim()}
-                  className="px-4 py-2 text-sm font-medium text-white bg-[var(--color-verdant-primary)] hover:bg-emerald-700 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer flex items-center gap-2"
-                >
-                  <Check className="h-4 w-4" />
-                  Save
-                </button>
-              </div>
-            </div>
-          );
-        }
-
-        return (
-          <div className="animate-in fade-in slide-in-from-bottom-2 duration-200">
-            <h2 className="text-xl font-semibold text-zinc-800 mb-6 border-b border-zinc-100 pb-4">Personas</h2>
-            <SettingSection>
-              <SelectSetting
-                id="setting-default-persona"
-                title="Global Default Persona"
-                description="The persona that Verdant will use for new global chat sessions."
-                value={settings.default_persona_id || ''}
-                onChange={(v) => updateSetting('default_persona_id', v)}
-              >
-                {personas.map((p) => (
-                  <option key={p.id} value={p.id}>{p.name}</option>
-                ))}
-              </SelectSetting>
-            </SettingSection>
-
-            <SettingSection label="Manage Personas">
-              <div className="space-y-4">
-                {personas.map(p => (
-                  <div key={p.id} className="p-4 border border-zinc-200 rounded-xl bg-zinc-50/50">
-                    <div className="flex items-center justify-between mb-2">
-                      <h4 className="font-medium text-zinc-800">{p.name}</h4>
-                      <div className="flex items-center gap-2">
-                        <button
-                          onClick={() => startEditPersona(p)}
-                          className="p-1.5 text-zinc-400 hover:text-[var(--color-verdant-primary)] hover:bg-emerald-50 rounded-md transition-colors cursor-pointer"
-                          title="Edit persona"
+                  </SettingRow>
+                  <div className="py-4">
+                    <div className="flex items-center gap-3">
+                      <Button variant="outline" size="sm" onClick={testConnection}>
+                        Test connection
+                      </Button>
+                      {connectionStatus !== 'unknown' && (
+                        <span
+                          className={cn(
+                            'flex items-center gap-1.5 text-sm',
+                            connectionStatus === 'connected' ? 'text-success' : 'text-destructive'
+                          )}
                         >
-                          <Edit2 className="h-4 w-4" />
-                        </button>
-                        {p.id !== 'default-assistant' && (
-                          <button
-                            onClick={() => {
-                              if (confirm('Delete this persona?')) {
-                                deletePersona(p.id);
-                                if (settings.default_persona_id === p.id) {
-                                  updateSetting('default_persona_id', 'default-assistant');
-                                }
-                              }
-                            }}
-                            className="p-1.5 text-zinc-400 hover:text-red-500 hover:bg-red-50 rounded-md transition-colors cursor-pointer"
-                            title="Delete persona"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        )}
+                          <span
+                            className={cn(
+                              'size-1.5 rounded-full',
+                              connectionStatus === 'connected' ? 'bg-success' : 'bg-destructive'
+                            )}
+                          />
+                          {connectionStatus === 'connected' ? 'Connected' : 'Not reachable'}
+                        </span>
+                      )}
+                    </div>
+                    {connectionError && (
+                      <div className="mt-3 max-w-md rounded-md border border-destructive/20 bg-destructive/5 p-3 font-mono text-xs break-words text-destructive">
+                        {connectionError}
+                      </div>
+                    )}
+                  </div>
+                  <SettingRow
+                    htmlFor="setting-extraction-model"
+                    title="Graph extraction model"
+                    description="Lightweight model used to extract knowledge graph nodes from conversations. Choose 'Use active model' to use the active chat model."
+                  >
+                    <Select
+                      value={settings.extraction_model || ACTIVE_MODEL}
+                      onValueChange={(v) => updateSetting('extraction_model', v === ACTIVE_MODEL ? '' : v)}
+                    >
+                      <SelectTrigger id="setting-extraction-model" className="w-60">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={ACTIVE_MODEL}>Use active model</SelectItem>
+                        {Object.entries(groupedModels).map(([providerName, providerModels]) => (
+                          <SelectGroup key={providerName}>
+                            <SelectLabel>{providerName}</SelectLabel>
+                            {providerModels.map((m) => (
+                              <SelectItem key={m.id} value={m.id}>
+                                {m.name} {m.size ? `(${m.size})` : ''}
+                              </SelectItem>
+                            ))}
+                          </SelectGroup>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </SettingRow>
+                </SettingSection>
+              </TabsContent>
+
+              <TabsContent value="personas">
+                {isEditingPersona ? (
+                  <div className="flex flex-col">
+                    <div className="mb-6 flex items-center gap-2">
+                      <Button variant="ghost" size="icon-sm" onClick={cancelEditPersona} aria-label="Back to personas">
+                        <ArrowLeft />
+                      </Button>
+                      <h2 className="text-lg font-semibold text-foreground">
+                        {editingPersonaId ? 'Edit Persona' : 'New Persona'}
+                      </h2>
+                    </div>
+
+                    <div className="space-y-5">
+                      <div className="space-y-1.5">
+                        <Label htmlFor="persona-name">Name</Label>
+                        <Input
+                          id="persona-name"
+                          value={editPersonaName}
+                          onChange={(e) => setEditPersonaName(e.target.value)}
+                          placeholder="e.g. Technical Writer, Code Reviewer"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="persona-desc">Description (optional)</Label>
+                        <Input
+                          id="persona-desc"
+                          value={editPersonaDesc}
+                          onChange={(e) => setEditPersonaDesc(e.target.value)}
+                          placeholder="A brief explanation of what this persona does."
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="persona-prompt">System Prompt</Label>
+                        <Textarea
+                          id="persona-prompt"
+                          value={editPersonaPrompt}
+                          onChange={(e) => setEditPersonaPrompt(e.target.value)}
+                          placeholder="You are a helpful assistant..."
+                          className="h-56 resize-none font-mono"
+                        />
                       </div>
                     </div>
-                    {p.description && <div className="text-sm text-zinc-500">{p.description}</div>}
+
+                    <div className="mt-6 flex justify-end gap-2 border-t border-border pt-4">
+                      <Button variant="ghost" onClick={cancelEditPersona}>
+                        Cancel
+                      </Button>
+                      <Button
+                        onClick={savePersona}
+                        disabled={!editPersonaName.trim() || !editPersonaPrompt.trim()}
+                      >
+                        <Check />
+                        Save
+                      </Button>
+                    </div>
                   </div>
-                ))}
-                
-                <button
-                  onClick={() => startEditPersona()}
-                  className="w-full py-3 flex items-center justify-center gap-2 border border-dashed border-zinc-300 rounded-xl text-sm font-medium text-zinc-500 hover:text-[var(--color-verdant-primary)] hover:border-[var(--color-verdant-primary)] hover:bg-emerald-50/50 transition-all cursor-pointer"
-                >
-                  <Plus className="h-4 w-4" />
-                  Create New Persona
-                </button>
-              </div>
-            </SettingSection>
-          </div>
-        );
-    }
-  };
+                ) : (
+                  <>
+                    <PanelTitle>Personas</PanelTitle>
+                    <SettingSection>
+                      <SettingRow
+                        htmlFor="setting-default-persona"
+                        title="Global Default Persona"
+                        description="The persona Anukri uses for new chats outside a project."
+                      >
+                        <Select
+                          value={settings.default_persona_id || ''}
+                          onValueChange={(v) => updateSetting('default_persona_id', v)}
+                        >
+                          <SelectTrigger id="setting-default-persona" className="w-60">
+                            <SelectValue placeholder="Choose a persona" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {personas.map((p) => (
+                              <SelectItem key={p.id} value={p.id}>
+                                {p.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </SettingRow>
+                    </SettingSection>
 
-  return (
-    <div 
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-zinc-950/40 backdrop-blur-sm animate-in fade-in duration-200"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) closeSettings();
-      }}
-    >
-      <div 
-        ref={modalRef}
-        className="w-full max-w-4xl h-[85vh] bg-white rounded-2xl shadow-2xl flex overflow-hidden animate-in zoom-in-95 duration-200 border border-zinc-200/50 relative"
-      >
-        <button
-          onClick={closeSettings}
-          className="absolute top-4 right-4 p-2 rounded-full text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100 transition-colors z-10 cursor-pointer"
-          aria-label="Close settings"
-        >
-          <X className="h-5 w-5" />
-        </button>
+                    <SettingSection label="Manage Personas">
+                      <div className="space-y-2 pt-2">
+                        {personas.map((p) => (
+                          <div key={p.id} className="rounded-lg border border-border bg-card px-4 py-3">
+                            <div className="flex items-center justify-between gap-4">
+                              <h4 className="text-sm font-medium text-foreground">{p.name}</h4>
+                              <div className="flex items-center gap-1">
+                                <Button
+                                  variant="ghost"
+                                  size="icon-sm"
+                                  onClick={() => startEditPersona(p)}
+                                  title="Edit persona"
+                                  aria-label={`Edit ${p.name}`}
+                                  className="text-muted-foreground"
+                                >
+                                  <Pencil />
+                                </Button>
+                                {p.id !== 'default-assistant' && (
+                                  <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    onClick={() => removePersona(p.id)}
+                                    title="Delete persona"
+                                    aria-label={`Delete ${p.name}`}
+                                    className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                                  >
+                                    <Trash2 />
+                                  </Button>
+                                )}
+                              </div>
+                            </div>
+                            {p.description && (
+                              <p className="mt-1 text-sm text-muted-foreground">{p.description}</p>
+                            )}
+                          </div>
+                        ))}
 
-        {/* Sidebar */}
-        <div className="w-64 bg-zinc-50/50 border-r border-zinc-100 flex flex-col pt-12 pb-6 px-4 shrink-0">
-          <h1 className="text-xl font-bold text-zinc-900 mb-6 px-3">Settings</h1>
-          
-          <nav className="flex-1 space-y-1">
-            <button
-              onClick={() => setActiveTab('general')}
-              className={cn(
-                "w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 cursor-pointer",
-                activeTab === 'general'
-                  ? "bg-white text-[var(--color-verdant-primary)] shadow-sm border border-zinc-200/50"
-                  : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 border border-transparent"
-              )}
-            >
-              <Settings className="h-4 w-4" />
-              General
-            </button>
-            <button
-              onClick={() => setActiveTab('privacy')}
-              className={cn(
-                "w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 cursor-pointer",
-                activeTab === 'privacy'
-                  ? "bg-white text-[var(--color-verdant-primary)] shadow-sm border border-zinc-200/50"
-                  : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 border border-transparent"
-              )}
-            >
-              <Shield className="h-4 w-4" />
-              Privacy
-            </button>
-            <button
-              onClick={() => setActiveTab('providers')}
-              className={cn(
-                "w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 cursor-pointer",
-                activeTab === 'providers'
-                  ? "bg-white text-[var(--color-verdant-primary)] shadow-sm border border-zinc-200/50"
-                  : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 border border-transparent"
-              )}
-            >
-              <Cpu className="h-4 w-4" />
-              Providers
-            </button>
-            <button
-              onClick={() => setActiveTab('personas')}
-              className={cn(
-                "w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 cursor-pointer",
-                activeTab === 'personas'
-                  ? "bg-white text-[var(--color-verdant-primary)] shadow-sm border border-zinc-200/50"
-                  : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 border border-transparent"
-              )}
-            >
-              <Users className="h-4 w-4" />
-              Personas
-            </button>
-          </nav>
-          
-          <div className="px-3 mt-auto">
-            <div className="text-[10px] italic text-zinc-400 leading-relaxed opacity-70 border-t border-zinc-200/50 pt-4">
-              &ldquo;Software that asks nothing of you, only that you think with it.&rdquo;
+                        <Button
+                          variant="outline"
+                          onClick={() => startEditPersona()}
+                          className="w-full border-dashed text-muted-foreground"
+                        >
+                          <Plus />
+                          Create New Persona
+                        </Button>
+                      </div>
+                    </SettingSection>
+                  </>
+                )}
+              </TabsContent>
             </div>
           </div>
-        </div>
-
-        {/* Content Area */}
-        <div className="flex-1 overflow-y-auto px-10 py-12 relative bg-white">
-          <div className="max-w-2xl">
-            {renderTabContent()}
-          </div>
-        </div>
-      </div>
-    </div>
+        </Tabs>
+      </DialogContent>
+    </Dialog>
   );
 }

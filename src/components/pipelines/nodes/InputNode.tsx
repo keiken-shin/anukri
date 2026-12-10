@@ -8,7 +8,7 @@ export function InputNode({ id, data }: { id: string; data: PipelineNodeData }) 
   const updateNodeData = usePipelineStore((state) => state.updateNodeData);
 
   return (
-    <div className="bg-white border border-zinc-200 rounded-xl shadow-sm min-w-[250px] overflow-hidden">
+    <div className="bg-card border border-zinc-200 rounded-xl shadow-sm min-w-[250px] overflow-hidden">
       <div className="bg-zinc-50 border-b border-zinc-200 px-3 py-2 flex items-center gap-2">
         <FileText className="h-4 w-4 text-emerald-600" />
         <span className="font-semibold text-xs text-zinc-700">Input Data</span>

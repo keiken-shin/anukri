@@ -304,7 +304,7 @@ export function KnowledgeGraphPanel() {
   return (
     <div
       className={cn(
-        'relative shrink-0 border-l border-zinc-100 flex flex-col bg-[var(--color-verdant-bg)] transition-all duration-200 ease-in-out overflow-x-hidden',
+        'relative shrink-0 border-l border-zinc-100 flex flex-col bg-background transition-all duration-200 ease-in-out overflow-x-hidden',
         graphPanelOpen ? '' : 'w-14'
       )}
       style={graphPanelOpen ? { width: `${width}px` } : undefined}
@@ -312,7 +312,7 @@ export function KnowledgeGraphPanel() {
       {/* Resizer */}
       {graphPanelOpen && (
         <div
-          className="absolute left-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-[var(--color-verdant-primary)] z-10 group"
+          className="absolute left-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-primary z-10 group"
           onMouseDown={handleMouseDown}
         >
           <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-8 bg-zinc-300 opacity-0 group-hover:opacity-100 transition-opacity rounded-full" />
@@ -418,7 +418,7 @@ export function KnowledgeGraphPanel() {
                   id="kg-extract-empty-btn"
                   onClick={handleExtract}
                   disabled={extracting}
-                  className="px-3 py-1.5 text-xs text-white bg-zinc-900 hover:bg-zinc-700 rounded-md transition-colors disabled:opacity-50 flex items-center gap-1.5"
+                  className="px-3 py-1.5 text-xs bg-primary text-primary-foreground hover:bg-primary/90 rounded-md transition-colors disabled:opacity-50 flex items-center gap-1.5"
                 >
                   {extracting ? (
                     <>

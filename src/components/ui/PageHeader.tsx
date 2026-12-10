@@ -24,19 +24,19 @@ interface PageHeaderProps {
 
 export function PageHeader({ label, title, description, className, actions }: PageHeaderProps) {
   return (
-    <div className={cn('mb-10', className)}>
-      <SectionLabel className="mb-3 block">{label}</SectionLabel>
-      <div className="flex items-start justify-between">
-        <div>
-          <h1 className="page-title mb-3">{title}</h1>
+    <header className={cn('mb-8', className)}>
+      <SectionLabel className="mb-2 block">{label}</SectionLabel>
+      <div className="flex items-start justify-between gap-6">
+        <div className="min-w-0">
+          <h1 className="page-title">{title}</h1>
           {description && (
-            <p className="text-base text-[var(--color-verdant-text)] max-w-lg leading-relaxed">
+            <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-muted-foreground">
               {description}
             </p>
           )}
         </div>
-        {actions && <div className="flex items-center gap-2 mt-2">{actions}</div>}
+        {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
       </div>
-    </div>
+    </header>
   );
 }

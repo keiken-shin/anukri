@@ -8,7 +8,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   auto_remember: true,
   show_graph_panel: true,
   anonymous_telemetry: false,
-  theme: 'paper-light',
+  theme: 'system',
   extraction_model: '',
   default_persona_id: 'default-assistant',
 };
@@ -44,6 +44,9 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
           }
         }
       }
+      // Older installs stored "paper-light", the only theme there was, never
+      // chosen by the user. Anything unknown follows the system.
+      if (!['system', 'light', 'dark'].includes(settings.theme)) settings.theme = 'system';
       set({ settings, loading: false });
     } catch (e) {
       console.error('Failed to fetch settings:', e);

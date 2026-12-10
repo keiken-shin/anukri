@@ -53,7 +53,7 @@ export function CanvasPanel() {
   const isLatest = currentIndex === artifactVersions.length - 1;
 
   return (
-    <div className="flex flex-col h-full w-full bg-white border-l border-zinc-200 shadow-sm animate-in slide-in-from-right-8 duration-300">
+    <div className="flex flex-col h-full w-full bg-card border-l border-zinc-200 shadow-sm animate-in slide-in-from-right-8 duration-300">
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 border-b border-zinc-200 bg-zinc-50/50">
         <div className="flex items-center gap-3 overflow-hidden">
@@ -76,7 +76,7 @@ export function CanvasPanel() {
                 {dropdownOpen && (
                   <>
                     <div className="fixed inset-0 z-10" onClick={() => setDropdownOpen(false)} />
-                    <div className="absolute top-full left-0 mt-1 w-32 bg-white border border-zinc-200 rounded-lg shadow-lg z-20 py-1 flex flex-col">
+                    <div className="absolute top-full left-0 mt-1 w-32 bg-card border border-zinc-200 rounded-lg shadow-lg z-20 py-1 flex flex-col">
                       {artifactVersions.map((v, i) => {
                         const vNum = i + 1;
                         const isThisLatest = i === artifactVersions.length - 1;
@@ -113,7 +113,7 @@ export function CanvasPanel() {
                 onClick={() => setViewMode('code')}
                 className={cn(
                   "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all",
-                  viewMode === 'code' ? "bg-white text-zinc-900 shadow-sm" : "text-zinc-500 hover:text-zinc-700"
+                  viewMode === 'code' ? "bg-card text-zinc-900 shadow-sm" : "text-zinc-500 hover:text-zinc-700"
                 )}
               >
                 <Code2 className="w-3.5 h-3.5" />
@@ -123,7 +123,7 @@ export function CanvasPanel() {
                 onClick={() => setViewMode('preview')}
                 className={cn(
                   "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all",
-                  viewMode === 'preview' ? "bg-white text-zinc-900 shadow-sm" : "text-zinc-500 hover:text-zinc-700"
+                  viewMode === 'preview' ? "bg-card text-zinc-900 shadow-sm" : "text-zinc-500 hover:text-zinc-700"
                 )}
               >
                 <Play className="w-3.5 h-3.5" />
@@ -158,12 +158,12 @@ export function CanvasPanel() {
           <iframe
             ref={iframeRef}
             srcDoc={activeArtifact.content}
-            className="w-full h-full border-none bg-white"
+            className="w-full h-full border-none bg-card"
             title="Artifact Preview"
             sandbox="allow-scripts allow-forms allow-popups allow-modals"
           />
         ) : (
-          <div className="w-full h-full p-4 bg-white">
+          <div className="w-full h-full p-4 bg-card">
             <pre className="w-full h-full overflow-auto font-mono text-xs leading-relaxed text-zinc-800 bg-zinc-50 p-4 rounded-lg border border-zinc-200 custom-scrollbar m-0">
               <code>{activeArtifact.content}</code>
             </pre>

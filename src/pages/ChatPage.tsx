@@ -26,31 +26,29 @@ import { useCanvasStore } from '@/stores/canvasStore';
 import { CanvasPanel } from '@/components/canvas/CanvasPanel';
 
 const PROMPT_SUGGESTIONS = [
-  "Explain pattern languages in your own words.",
-  "What does 'local-first' really mean?",
-  "Help me outline an essay on quiet computing.",
-  "Sketch a knowledge graph schema for research notes.",
+  "Summarize the key decisions in a document I attach.",
+  "Draft a technical design document from my notes.",
+  "Compare two versions of a specification and list the changes.",
+  "Explain an error log in plain words.",
 ];
 
 function ChatWelcome({ onSuggestion }: { onSuggestion: (text: string) => void }) {
   return (
     <div className="flex-1 flex flex-col justify-center px-8 max-w-2xl">
-      <SectionLabel className="mb-4">A QUIET PLACE TO THINK</SectionLabel>
-      <h1 className="page-title mb-5">
-        Let&apos;s get<br />started.
-      </h1>
-      <p className="text-base text-zinc-500 leading-relaxed mb-10 max-w-lg">
-        Verdant is a local-first workspace for thinking with language models. Your conversations, memories, and the connections between them stay on your machine — a small, slow, private notebook with a graph for a mind.
+      <SectionLabel className="mb-3">Anukri</SectionLabel>
+      <h1 className="page-title mb-3">Let&apos;s get started.</h1>
+      <p className="text-[15px] text-muted-foreground leading-relaxed mb-10 max-w-lg">
+        A private workspace for reading and writing with language models. Ask questions about long documents, then write new ones from them. Your chats and documents are stored on this computer.
       </p>
 
       <div>
-        <SectionLabel className="mb-3 block">BEGIN WITH</SectionLabel>
+        <SectionLabel className="mb-3 block">Begin with</SectionLabel>
         <div className="flex flex-col gap-2">
           {PROMPT_SUGGESTIONS.map((s) => (
             <button
               key={s}
               onClick={() => onSuggestion(s)}
-              className="text-left px-4 py-2.5 border border-zinc-200 rounded-lg text-sm text-zinc-600 hover:border-zinc-300 hover:bg-zinc-50 transition-all"
+              className="text-left px-4 py-2.5 border border-border bg-card rounded-lg text-sm text-foreground/80 hover:border-zinc-300 hover:bg-accent transition-colors"
             >
               {s}
             </button>
@@ -524,10 +522,10 @@ export function ChatPage() {
   const modelName = activeModelId?.split(':')[0] || 'model';
 
   return (
-    <div className="flex w-full h-full bg-white relative overflow-hidden">
+    <div className="flex w-full h-full bg-card relative overflow-hidden">
       {/* Main Chat Column */}
       <div className={cn(
-        "flex flex-col h-full bg-white/50 relative transition-all duration-300 ease-in-out",
+        "flex flex-col h-full bg-card/50 relative transition-all duration-300 ease-in-out",
         isCanvasOpen ? "w-1/2 min-w-[400px] border-r border-zinc-200" : "w-full flex-1"
       )}>
       {/* Header */}
@@ -543,7 +541,7 @@ export function ChatPage() {
                 <FolderKanban className="h-3.5 w-3.5" />
                 <span className="font-medium">{project.name}</span>
               </button>
-              <span className="text-zinc-300">/</span>
+              <span className="text-zinc-400">/</span>
             </>
           )}
           {isEditingTitle ? (
@@ -613,7 +611,7 @@ export function ChatPage() {
           )}
           {activeModelId && (
             <>
-              <span className="text-zinc-300">·</span>
+              <span className="text-zinc-400">·</span>
               <span className="font-mono text-xs text-zinc-400">{modelName}</span>
             </>
           )}
@@ -741,7 +739,7 @@ export function ChatPage() {
         {showScrollButton && hasMessages && (
           <button
             onClick={scrollToBottom}
-            className="absolute -top-12 left-1/2 transform -translate-x-1/2 p-2 bg-[var(--color-verdant-muted)] text-white rounded-full shadow-sm hover:bg-[var(--color-verdant-primary)] transition-colors z-10 flex items-center justify-center opacity-80 hover:opacity-100"
+            className="absolute -top-12 left-1/2 transform -translate-x-1/2 p-2 bg-muted-foreground text-white rounded-full shadow-sm hover:bg-primary transition-colors z-10 flex items-center justify-center opacity-80 hover:opacity-100"
             aria-label="Scroll to bottom"
           >
             <ArrowDown className="h-4 w-4" />

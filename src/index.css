@@ -1,110 +1,276 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "@fontsource-variable/ibm-plex-sans/wght.css";
+@import "@fontsource-variable/ibm-plex-sans/wght-italic.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
 
-/* ─── Verdant Design Tokens ──────────────────────────────────────────────── */
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Anukri design tokens.
+ *
+ * The idea is ink on paper: a warm paper ground, a deep ink-blue for the
+ * one thing that matters on a screen, and neutral greys that run warm in the
+ * light steps and cool, toward the ink, in the dark steps.
+ *
+ * Components are shadcn/ui, so they read the semantic tokens below
+ * (background, foreground, primary, muted, border, ...). New code should use
+ * those names, such as `bg-background` or `text-muted-foreground`.
+ *
+ * The fonts are bundled into the app. Nothing is fetched from the internet.
+ */
+
+:root {
+  --radius: 0.5rem;
+
+  /* Paper and ink */
+  --background: oklch(0.986 0.004 85);
+  --foreground: oklch(0.235 0.022 262);
+  --card: oklch(0.997 0.002 85);
+  --card-foreground: var(--foreground);
+  --popover: oklch(0.997 0.002 85);
+  --popover-foreground: var(--foreground);
+
+  /* Ink blue: actions, the current place, focus */
+  --primary: oklch(0.43 0.105 260);
+  --primary-foreground: oklch(0.985 0.004 85);
+  --secondary: oklch(0.95 0.006 85);
+  --secondary-foreground: var(--foreground);
+
+  --muted: oklch(0.955 0.006 85);
+  --muted-foreground: oklch(0.52 0.016 262);
+  --accent: oklch(0.94 0.007 85);
+  --accent-foreground: var(--foreground);
+
+  --destructive: oklch(0.55 0.18 27);
+  --success: oklch(0.55 0.1 158);
+  --warning: oklch(0.7 0.13 72);
+
+  --border: oklch(0.905 0.007 85);
+  --input: oklch(0.88 0.008 85);
+  --ring: oklch(0.55 0.11 260);
+
+  --sidebar: oklch(0.968 0.006 85);
+  --sidebar-foreground: oklch(0.33 0.02 262);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: oklch(0.925 0.009 85);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: oklch(0.9 0.008 85);
+  --sidebar-ring: var(--ring);
+
+  --selection: oklch(0.86 0.04 260);
+  --overlay: oklch(0.2 0.02 262 / 0.4);
+
+  /* Code blocks are dark in both themes */
+  --code-bg: oklch(0.2 0.014 262);
+  --code-fg: oklch(0.92 0.006 85);
+
+  /* Brand colors: the mark looks the same in both themes */
+  --brand-ink: #2b4e89;
+  --brand-paper: #faf8f3;
+}
+
+/* Dark: ink night. Deep blue-black paper, warm light text, a lighter ink-blue. */
+.dark {
+  --background: oklch(0.185 0.012 262);
+  --foreground: oklch(0.93 0.006 85);
+  --card: oklch(0.215 0.013 262);
+  --popover: oklch(0.225 0.013 262);
+
+  --primary: oklch(0.76 0.08 258);
+  --primary-foreground: oklch(0.2 0.03 262);
+  --secondary: oklch(0.26 0.014 262);
+
+  --muted: oklch(0.245 0.013 262);
+  --muted-foreground: oklch(0.7 0.012 262);
+  --accent: oklch(0.265 0.014 262);
+
+  --destructive: oklch(0.66 0.17 25);
+  --success: oklch(0.72 0.11 158);
+  --warning: oklch(0.79 0.12 75);
+
+  --border: oklch(1 0 0 / 0.09);
+  --input: oklch(1 0 0 / 0.14);
+  --ring: oklch(0.68 0.09 258);
+
+  --sidebar: oklch(0.165 0.012 262);
+  --sidebar-foreground: oklch(0.84 0.008 85);
+  --sidebar-accent: oklch(0.255 0.014 262);
+  --sidebar-border: oklch(1 0 0 / 0.08);
+
+  --selection: oklch(0.4 0.07 260);
+  --overlay: oklch(0 0 0 / 0.55);
+  --code-bg: oklch(0.15 0.012 262);
+
+  /* The neutral ramp turns over: low steps are dark surfaces, high steps light text. */
+  --color-zinc-50: oklch(0.205 0.012 262);
+  --color-zinc-100: oklch(0.235 0.013 262);
+  --color-zinc-200: oklch(0.29 0.014 262);
+  --color-zinc-300: oklch(0.37 0.015 262);
+  --color-zinc-400: oklch(0.58 0.014 262);
+  --color-zinc-500: oklch(0.66 0.012 262);
+  --color-zinc-600: oklch(0.75 0.01 262);
+  --color-zinc-700: oklch(0.83 0.008 85);
+  --color-zinc-800: oklch(0.89 0.006 85);
+  --color-zinc-900: oklch(0.93 0.006 85);
+  --color-zinc-950: oklch(0.97 0.004 85);
+}
+
+@theme inline {
+  --font-sans: "IBM Plex Sans Variable", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", "Cascadia Mono", Consolas, monospace;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+/*
+ * The neutral ramp. Many screens still use Tailwind's `zinc` names, so the
+ * ramp replaces zinc: warm paper in the light steps, ink in the dark steps.
+ */
 @theme {
-  /* Colors — Custom Sage Green Palette */
-  --color-verdant-primary:    #738C64;
-  --color-verdant-secondary:  #99B085;
-  --color-verdant-accent:     #1B2614;
-  --color-verdant-bg:         #FAFBFA;
-  --color-verdant-text:       #4E544A;
-  --color-verdant-link:       #A9BFA0;
-  --color-verdant-muted:      #8B9487;
-  --color-verdant-border:     #E0E6DD;
-  --color-verdant-sidebar-bg: #F0F3EF;
-  --color-verdant-hover:      #E2E7DF;
-  --color-verdant-active:     #D5DBD1;
-  --color-verdant-input-bg:   #FFFFFF;
-  --color-verdant-surface:    #FFFFFF;
-
-  /* Typography */
-  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-mono: "JetBrains Mono", "Fira Code", monospace;
-
-  /* Spacing base unit = 4px */
-  --spacing-unit: 4px;
-
-  /* Border radius — from crawl.json */
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
-  --radius-xl: 12px;
-  --radius-full: 9999px;
+  --color-zinc-50: oklch(0.982 0.004 85);
+  --color-zinc-100: oklch(0.958 0.006 85);
+  --color-zinc-200: oklch(0.912 0.007 85);
+  --color-zinc-300: oklch(0.862 0.008 82);
+  --color-zinc-400: oklch(0.65 0.014 262);
+  --color-zinc-500: oklch(0.56 0.016 262);
+  --color-zinc-600: oklch(0.46 0.019 262);
+  --color-zinc-700: oklch(0.38 0.021 262);
+  --color-zinc-800: oklch(0.29 0.022 262);
+  --color-zinc-900: oklch(0.235 0.022 262);
+  --color-zinc-950: oklch(0.17 0.02 262);
 }
 
-/* ─── Base Styles ─────────────────────────────────────────────────────────── */
-*, *::before, *::after {
-  box-sizing: border-box;
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  html {
+    font-size: 16px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    margin: 0;
+    @apply bg-background text-foreground font-sans;
+    font-size: 0.875rem;
+    line-height: 1.55;
+    overflow: hidden;
+    font-feature-settings: "ss02" 1;
+  }
+
+  button,
+  [role="button"],
+  a {
+    cursor: pointer;
+  }
+
+  ::selection {
+    background-color: var(--selection);
+    color: var(--foreground);
+  }
 }
 
-button, [role="button"], a {
-  cursor: pointer;
-}
-
-html {
-  font-size: 15px;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
-body {
-  margin: 0;
-  font-family: var(--font-sans);
-  background-color: var(--color-verdant-bg);
-  color: var(--color-verdant-text);
-  line-height: 1.6;
-  overflow: hidden;
-}
-
-/* ─── Scrollbar Styling ───────────────────────────────────────────────────── */
+/* Scrollbars: thin and quiet */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--color-verdant-border);
-  border-radius: var(--radius-full);
+  background: var(--border);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--color-verdant-muted);
+  background-color: var(--color-zinc-400);
 }
 
-/* ─── Selection ───────────────────────────────────────────────────────────── */
-::selection {
-  background-color: var(--color-verdant-link);
-  color: var(--color-verdant-accent);
-}
-
-/* ─── Focus Ring ──────────────────────────────────────────────────────────── */
-:focus-visible:not(input):not(textarea) {
-  outline: 2px solid var(--color-verdant-primary);
-  outline-offset: 2px;
-}
-
-/* ─── React Flow Overrides ────────────────────────────────────────────────── */
+/* React Flow, used by the knowledge graph and the pipeline editor */
 .react-flow__background {
-  background-color: var(--color-verdant-bg);
+  background-color: var(--background);
 }
 
 .react-flow__edge-path {
-  stroke: var(--color-verdant-secondary);
+  stroke: var(--color-zinc-300);
   stroke-width: 1.5;
+}
+
+/* Edge labels: React Flow draws them black on a white box, which glares in dark mode */
+.react-flow__edge-textbg {
+  fill: var(--background);
+}
+
+.react-flow__edge-text {
+  fill: var(--muted-foreground);
+  font-size: 11px;
+}
+
+/* Minimap shade outside the viewport, and the library credit, follow the theme */
+.react-flow__minimap-mask {
+  fill: color-mix(in oklch, var(--muted) 75%, transparent);
+}
+
+.react-flow__attribution {
+  background: transparent;
+}
+
+.react-flow__attribution a {
+  color: var(--muted-foreground);
 }
 
 .react-flow__controls {
   box-shadow: none;
-  border: 1px solid var(--color-verdant-border);
+  border: 1px solid var(--border);
   border-radius: var(--radius-md);
   overflow: hidden;
 }
 
 .react-flow__controls-button {
-  background: var(--color-verdant-surface);
+  background: var(--card);
   border: none;
-  border-bottom: 1px solid var(--color-verdant-border);
+  border-bottom: 1px solid var(--border);
 }
 
 .react-flow__controls-button:last-child {
@@ -112,42 +278,35 @@ body {
 }
 
 .react-flow__controls-button:hover {
-  background: var(--color-verdant-hover);
+  background: var(--accent);
 }
 
 .react-flow__controls-button svg {
-  fill: var(--color-verdant-text);
+  fill: var(--foreground);
 }
 
-/* ─── Utility Classes ─────────────────────────────────────────────────────── */
-.font-mono {
-  font-family: var(--font-mono);
-}
-
-/* Section label — uppercase tracked small text */
+/* Section label: small caps label above a group */
 .section-label {
   font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.08em;
+  font-weight: 550;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--color-verdant-muted);
+  color: var(--muted-foreground);
 }
 
-/* Page title — 46px as per design tokens */
+/* Page title */
 .page-title {
-  font-size: 46px;
-  font-weight: 700;
-  line-height: 1.1;
-  color: var(--color-verdant-accent);
-  letter-spacing: -0.02em;
+  font-size: 1.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--foreground);
+  letter-spacing: -0.015em;
 }
 
-/* Smooth transitions */
 .transition-base {
   transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease, opacity 150ms ease;
 }
 
-/* Tauri drag region for titlebar if needed */
 [data-tauri-drag-region] {
   -webkit-app-region: drag;
 }
@@ -186,4 +345,61 @@ body {
   #print-root a { color: #1D4ED8; }
   #print-root hr { border: 0; border-top: 1px solid #D1D5DB; margin: 10pt 0; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+
+/*
+  Dark mode for the fixed tints (bg-red-50, text-amber-700 and so on) that
+  status boxes and badges use. Pale fills become faint glows of the hue,
+  and dark text shades become light ones, so no file needs a dark: variant.
+*/
+.dark {
+  --color-red-50: oklch(63.7% 0.237 25.331 / 0.12);
+  --color-red-100: oklch(63.7% 0.237 25.331 / 0.18);
+  --color-red-200: oklch(63.7% 0.237 25.331 / 0.3);
+  --color-red-600: oklch(80.8% 0.114 19.571);
+  --color-red-700: oklch(80.8% 0.114 19.571);
+  --color-red-800: oklch(80.8% 0.114 19.571);
+  --color-red-900: oklch(80.8% 0.114 19.571);
+  --color-orange-50: oklch(70.5% 0.213 47.604 / 0.12);
+  --color-orange-100: oklch(70.5% 0.213 47.604 / 0.18);
+  --color-orange-200: oklch(70.5% 0.213 47.604 / 0.3);
+  --color-orange-600: oklch(83.7% 0.128 66.29);
+  --color-orange-700: oklch(83.7% 0.128 66.29);
+  --color-orange-800: oklch(83.7% 0.128 66.29);
+  --color-orange-900: oklch(83.7% 0.128 66.29);
+  --color-amber-50: oklch(76.9% 0.188 70.08 / 0.12);
+  --color-amber-100: oklch(76.9% 0.188 70.08 / 0.18);
+  --color-amber-200: oklch(76.9% 0.188 70.08 / 0.3);
+  --color-amber-600: oklch(87.9% 0.169 91.605);
+  --color-amber-700: oklch(87.9% 0.169 91.605);
+  --color-amber-800: oklch(87.9% 0.169 91.605);
+  --color-amber-900: oklch(87.9% 0.169 91.605);
+  --color-emerald-50: oklch(69.6% 0.17 162.48 / 0.12);
+  --color-emerald-100: oklch(69.6% 0.17 162.48 / 0.18);
+  --color-emerald-200: oklch(69.6% 0.17 162.48 / 0.3);
+  --color-emerald-600: oklch(84.5% 0.143 164.978);
+  --color-emerald-700: oklch(84.5% 0.143 164.978);
+  --color-emerald-800: oklch(84.5% 0.143 164.978);
+  --color-emerald-900: oklch(84.5% 0.143 164.978);
+  --color-sky-50: oklch(68.5% 0.169 237.323 / 0.12);
+  --color-sky-100: oklch(68.5% 0.169 237.323 / 0.18);
+  --color-sky-200: oklch(68.5% 0.169 237.323 / 0.3);
+  --color-sky-600: oklch(82.8% 0.111 230.318);
+  --color-sky-700: oklch(82.8% 0.111 230.318);
+  --color-sky-800: oklch(82.8% 0.111 230.318);
+  --color-sky-900: oklch(82.8% 0.111 230.318);
+  --color-blue-50: oklch(62.3% 0.214 259.815 / 0.12);
+  --color-blue-100: oklch(62.3% 0.214 259.815 / 0.18);
+  --color-blue-200: oklch(62.3% 0.214 259.815 / 0.3);
+  --color-blue-600: oklch(80.9% 0.105 251.813);
+  --color-blue-700: oklch(80.9% 0.105 251.813);
+  --color-blue-800: oklch(80.9% 0.105 251.813);
+  --color-blue-900: oklch(80.9% 0.105 251.813);
+  --color-purple-50: oklch(62.7% 0.265 303.9 / 0.12);
+  --color-purple-100: oklch(62.7% 0.265 303.9 / 0.18);
+  --color-purple-200: oklch(62.7% 0.265 303.9 / 0.3);
+  --color-purple-600: oklch(82.7% 0.119 306.383);
+  --color-purple-700: oklch(82.7% 0.119 306.383);
+  --color-purple-800: oklch(82.7% 0.119 306.383);
+  --color-purple-900: oklch(82.7% 0.119 306.383);
 }

@@ -66,7 +66,7 @@ export function ProjectSettingsTab({ project }: ProjectSettingsTabProps) {
               id="project-persona"
               value={project.persona_id || ''}
               onChange={(e) => updateProject(project.id, { persona_id: e.target.value })}
-              className="px-3 py-1.5 text-sm border border-zinc-200 rounded-lg outline-none focus:border-[var(--color-verdant-primary)] transition-colors text-zinc-700 w-52 bg-white cursor-pointer"
+              className="px-3 py-1.5 text-sm border border-zinc-200 rounded-lg outline-none focus:border-primary transition-colors text-zinc-700 w-52 bg-card cursor-pointer"
             >
               <option value="">Use Global Default ({defaultPersona?.name || 'Assistant'})</option>
               {personas.map((p) => (

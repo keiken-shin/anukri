@@ -28,7 +28,7 @@ export const KnowledgeGraphNode = memo(function KnowledgeGraphNode({ data, selec
     <div
       className={cn(
         'relative flex items-center gap-2 px-3 py-2 rounded-full border text-xs font-medium cursor-default',
-        'bg-white transition-shadow',
+        'bg-card transition-shadow',
         selected
           ? 'border-zinc-400 shadow-md'
           : isHighRelevance

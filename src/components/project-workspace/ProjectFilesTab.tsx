@@ -182,7 +182,7 @@ export function ProjectFilesTab({ project, files }: ProjectFilesTabProps) {
         <div className="flex items-center gap-4 mb-5">
           <button
             onClick={handleAddFile}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-md bg-zinc-900 text-white hover:bg-zinc-700 transition-colors"
+            className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
           >
             <Plus className="h-4 w-4" /> Add file
           </button>
@@ -191,7 +191,7 @@ export function ProjectFilesTab({ project, files }: ProjectFilesTabProps) {
               type="checkbox" 
               checked={autoSummarize} 
               onChange={(e) => setAutoSummarize(e.target.checked)} 
-              className="rounded border-zinc-300"
+              className="size-4 rounded border-zinc-300 accent-primary"
             />
             Auto-summarize new files
           </label>
@@ -215,7 +215,7 @@ export function ProjectFilesTab({ project, files }: ProjectFilesTabProps) {
                   >
                     {expandedSummary[f.id] ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
                   </button>
-                  <FileText className="h-4 w-4 text-zinc-300 shrink-0" />
+                  <FileText className="h-4 w-4 text-zinc-400 shrink-0" />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
                       <span className="text-sm text-zinc-800 truncate">{f.name}</span>

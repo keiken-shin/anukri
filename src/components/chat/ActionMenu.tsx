@@ -54,7 +54,7 @@ export function ActionMenu({ sessionId, onAttach, selectedTools, onToggleTool, d
       {isOpen && (
         <div 
           className={cn(
-            "absolute left-0 z-50 w-64 bg-white border border-zinc-200 rounded-xl shadow-xl py-2 flex flex-col",
+            "absolute left-0 z-50 w-64 bg-card border border-zinc-200 rounded-xl shadow-xl py-2 flex flex-col",
             direction === 'up' ? "bottom-full mb-2" : "top-full mt-2"
           )}
         >
@@ -66,7 +66,7 @@ export function ActionMenu({ sessionId, onAttach, selectedTools, onToggleTool, d
             }}
             className="w-full text-left px-4 py-2 text-sm hover:bg-zinc-50 flex items-center gap-3 transition-colors text-zinc-700 font-medium"
           >
-            <Paperclip className="h-4 w-4 text-zinc-400" />
+            <Paperclip className="h-4 w-4 text-zinc-500" />
             Add files or photos
           </button>
           
@@ -81,9 +81,9 @@ export function ActionMenu({ sessionId, onAttach, selectedTools, onToggleTool, d
             onClick={() => onToggleTool('web_search')}
             className="w-full text-left px-4 py-2 text-sm hover:bg-zinc-50 flex items-center gap-3 transition-colors text-zinc-700 font-medium group"
           >
-            <Globe className="h-4 w-4 text-blue-500" />
+            <Globe className="h-4 w-4 text-zinc-500" />
             <span className="flex-1">Web search</span>
-            {webSearchSelected && <Check className="h-4 w-4 text-blue-600" />}
+            {webSearchSelected && <Check className="h-4 w-4 text-primary" />}
           </button>
 
           {/*
@@ -102,9 +102,9 @@ export function ActionMenu({ sessionId, onAttach, selectedTools, onToggleTool, d
                   title={t.function.description}
                   className="w-full text-left px-4 py-2 text-sm hover:bg-zinc-50 flex items-center gap-3 transition-colors text-zinc-700 font-medium group"
                 >
-                  <FolderTree className="h-4 w-4 text-amber-500" />
+                  <FolderTree className="h-4 w-4 text-zinc-500" />
                   <span className="flex-1 font-mono text-[13px]">{name}</span>
-                  {selected && <Check className="h-4 w-4 text-amber-600" />}
+                  {selected && <Check className="h-4 w-4 text-primary" />}
                 </button>
               );
             })}
@@ -121,9 +121,9 @@ export function ActionMenu({ sessionId, onAttach, selectedTools, onToggleTool, d
             onClick={() => onToggleTool('canvas')}
             className="w-full text-left px-4 py-2 text-sm hover:bg-zinc-50 flex items-center gap-3 transition-colors text-zinc-700 font-medium group"
           >
-            <PanelRight className="h-4 w-4 text-emerald-500" />
+            <PanelRight className="h-4 w-4 text-zinc-500" />
             <span className="flex-1">Artifacts & Canvas</span>
-            {canvasSelected && <Check className="h-4 w-4 text-emerald-600" />}
+            {canvasSelected && <Check className="h-4 w-4 text-primary" />}
           </button>
         </div>
       )}

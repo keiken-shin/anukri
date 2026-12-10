@@ -6,15 +6,26 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { useProjectStore } from '@/stores/projectStore';
 import { formatRelativeTime, cn } from '@/utils';
 import type { Project } from '@/types';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Label } from '@/components/ui/label';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 
 export function ProjectsPage() {
   const navigate = useNavigate();
   const { projects, fetchProjects, createProject, updateProject, deleteProject } = useProjectStore();
-  const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
-  
+
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
   const [newName, setNewName] = useState('');
   const [newDescription, setNewDescription] = useState('');
@@ -77,20 +88,17 @@ export function ProjectsPage() {
       <div
         key={p.id}
         onClick={() => !isEditing && navigate(`/projects/${p.id}`)}
-        onMouseEnter={() => setHoveredId(p.id)}
-        onMouseLeave={() => setHoveredId(null)}
-        className="flex items-center gap-4 py-4 cursor-pointer hover:bg-zinc-50 -mx-4 px-4 rounded-lg transition-colors group"
+        className="group -mx-3 flex cursor-pointer items-center gap-4 rounded-lg px-3 py-3.5 transition-colors hover:bg-accent"
       >
         <div
-          className="flex items-center justify-center h-8 w-8 rounded-lg shrink-0 text-white"
-          style={{ background: p.color || 'var(--color-verdant-primary, #38A169)' }}
+          className="flex size-9 shrink-0 items-center justify-center rounded-lg text-primary-foreground"
+          style={{ background: p.color || 'var(--primary)' }}
         >
-          <FolderKanban className="h-4 w-4" />
+          <FolderKanban className="size-4" />
         </div>
-        <div className="flex-1 min-w-0" onClick={(e) => isEditing && e.stopPropagation()}>
+        <div className="min-w-0 flex-1" onClick={(e) => isEditing && e.stopPropagation()}>
           {isEditing ? (
-            <input
-              type="text"
+            <Input
               value={editName}
               onChange={(e) => setEditName(e.target.value)}
               onKeyDown={(e) => {
@@ -99,147 +107,145 @@ export function ProjectsPage() {
               }}
               onBlur={() => handleSaveRename(p.id)}
               autoFocus
-              className="w-full max-w-md px-2 py-0.5 text-sm border border-zinc-200 rounded bg-white outline-none focus:border-zinc-400 text-zinc-800 font-medium"
+              aria-label="Project name"
+              className="h-8 max-w-md font-medium"
             />
           ) : (
             <>
-              <div className="text-sm font-medium text-zinc-800 truncate">{p.name}</div>
+              <div className="truncate text-sm font-medium text-foreground">{p.name}</div>
               {p.description && (
-                <p className="text-sm text-zinc-400 truncate">{p.description}</p>
+                <p className="truncate text-sm text-muted-foreground">{p.description}</p>
               )}
             </>
           )}
         </div>
-        <div className="flex items-center gap-3 shrink-0">
-          <div className="text-xs text-zinc-300">
+        <div className="flex shrink-0 items-center gap-2">
+          <div className="flex items-center gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={(e) => handlePin(e, p)}
+              className={cn('size-7', p.is_pinned ? 'text-primary' : 'text-muted-foreground')}
+              title={p.is_pinned ? 'Unpin' : 'Pin'}
+              aria-label={p.is_pinned ? 'Unpin' : 'Pin'}
+            >
+              <Pin className="size-3.5" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={(e) => handleRename(e, p)}
+              className="size-7 text-muted-foreground"
+              title="Rename"
+              aria-label="Rename"
+            >
+              <Pencil className="size-3.5" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={(e) => handleDelete(e, p.id)}
+              className="size-7 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+              title="Delete"
+              aria-label="Delete"
+            >
+              <Trash2 className="size-3.5" />
+            </Button>
+          </div>
+          <div className="w-16 text-right text-xs text-muted-foreground tabular-nums">
             {formatRelativeTime(p.last_opened_at || p.updated_at)} ago
           </div>
-          <div className={cn('flex items-center gap-1 transition-opacity', hoveredId === p.id ? 'opacity-100' : 'opacity-0')}>
-            <button
-              onClick={(e) => handlePin(e, p)}
-              className={cn('p-1 rounded hover:bg-zinc-100 transition-colors', p.is_pinned ? 'text-[var(--color-verdant-primary)]' : 'text-zinc-400')}
-              title={p.is_pinned ? 'Unpin' : 'Pin'}
-            >
-              <Pin className="h-3 w-3" />
-            </button>
-            <button
-              onClick={(e) => handleRename(e, p)}
-              className="p-1 rounded hover:bg-zinc-100 text-zinc-400 hover:text-zinc-600 transition-colors"
-              title="Rename"
-            >
-              <Pencil className="h-3 w-3" />
-            </button>
-            <button
-              onClick={(e) => handleDelete(e, p.id)}
-              className="p-1 rounded hover:bg-red-50 text-zinc-400 hover:text-red-500 transition-colors"
-              title="Delete"
-            >
-              <Trash2 className="h-3 w-3" />
-            </button>
-          </div>
-          <ChevronRight className="h-4 w-4 text-zinc-300" />
+          <ChevronRight className="size-4 text-zinc-400" />
         </div>
       </div>
     );
   };
 
   return (
-    <div className="px-12 py-12 max-w-4xl">
+    <div className="max-w-4xl px-12 py-12">
       <PageHeader
-        label="WORKSPACE"
+        label="Workspace"
         title="Projects"
-        description="Group your thinking into projects. Each project keeps its own sessions, knowledge base, and graph — shared as context across every chat inside it."
+        description="Group your work into projects. Each project keeps its own sessions, documents, and graph, shared as context across every chat inside it."
         actions={
-          <button
-            onClick={handleOpenNewModal}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-md bg-zinc-900 text-white hover:bg-zinc-700 transition-colors"
-          >
-            <Plus className="h-4 w-4" /> New project
-          </button>
+          <Button size="sm" onClick={handleOpenNewModal}>
+            <Plus /> New project
+          </Button>
         }
       />
 
       {/* Search/filter */}
-      <div className="flex items-center gap-2 mb-6 px-3 py-2 border border-zinc-200 rounded-lg max-w-sm">
-        <Search className="h-4 w-4 text-zinc-400 shrink-0" />
-        <input
+      <div className="relative mb-6 max-w-sm">
+        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
           placeholder="Search projects..."
-          className="flex-1 text-sm text-zinc-800 placeholder:text-zinc-400 bg-transparent outline-none"
+          aria-label="Search projects"
+          className="pl-9"
         />
       </div>
 
       {visible.length === 0 ? (
-        <div className="py-16 text-center text-zinc-400 text-sm">
+        <div className="py-16 text-center text-sm text-muted-foreground">
           {q ? 'No projects match your search.' : 'No projects yet. Create one to begin.'}
         </div>
       ) : (
         <>
           {pinned.length > 0 && (
-            <div className="mb-2">
-              <div className="text-[10px] font-semibold tracking-widest uppercase text-zinc-400 mb-1">Pinned</div>
-              <div className="divide-y divide-zinc-100">{pinned.map(renderRow)}</div>
+            <div className="mb-4">
+              <div className="section-label mb-1">Pinned</div>
+              <div className="divide-y divide-border">{pinned.map(renderRow)}</div>
             </div>
           )}
-          <div className="divide-y divide-zinc-100">{rest.map(renderRow)}</div>
+          <div className="divide-y divide-border">{rest.map(renderRow)}</div>
         </>
       )}
 
-      {/* New Project Modal */}
-      {isNewModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-6 flex flex-col gap-4">
-            <h2 className="text-lg font-semibold text-zinc-900">Create New Project</h2>
-            
-            <div className="flex flex-col gap-1.5">
-              <label className="text-sm font-medium text-zinc-700">Name</label>
-              <input
-                type="text"
+      <Dialog open={isNewModalOpen} onOpenChange={setIsNewModalOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Create New Project</DialogTitle>
+            <DialogDescription>A project keeps its sessions, documents and graph together.</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4">
+            <div className="grid gap-1.5">
+              <Label htmlFor="new-project-name">Name</Label>
+              <Input
+                id="new-project-name"
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && newName.trim()) {
-                    handleCreateProject();
-                  } else if (e.key === 'Escape') {
-                    setIsNewModalOpen(false);
-                  }
+                  if (e.key === 'Enter' && newName.trim()) handleCreateProject();
                 }}
                 placeholder="E.g., Website Redesign"
-                className="w-full px-3 py-2 text-sm border border-zinc-200 rounded-lg outline-none focus:border-[var(--color-verdant-primary)] focus:ring-1 focus:ring-[var(--color-verdant-primary)] text-zinc-800"
                 autoFocus
               />
             </div>
-            
-            <div className="flex flex-col gap-1.5">
-              <label className="text-sm font-medium text-zinc-700">Description <span className="text-zinc-400 font-normal">(optional)</span></label>
-              <textarea
+            <div className="grid gap-1.5">
+              <Label htmlFor="new-project-desc">
+                Description <span className="font-normal text-muted-foreground">(optional)</span>
+              </Label>
+              <Textarea
+                id="new-project-desc"
                 value={newDescription}
                 onChange={(e) => setNewDescription(e.target.value)}
                 placeholder="Briefly describe the project goals..."
                 rows={3}
-                className="w-full px-3 py-2 text-sm border border-zinc-200 rounded-lg outline-none focus:border-[var(--color-verdant-primary)] focus:ring-1 focus:ring-[var(--color-verdant-primary)] text-zinc-800 resize-none"
+                className="resize-none"
               />
             </div>
-            
-            <div className="flex justify-end gap-2 mt-2">
-              <button
-                onClick={() => setIsNewModalOpen(false)}
-                className="px-4 py-2 text-sm font-medium text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 rounded-lg transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleCreateProject}
-                disabled={!newName.trim()}
-                className="px-4 py-2 text-sm font-medium text-white bg-zinc-900 hover:bg-zinc-800 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors"
-              >
-                Create
-              </button>
-            </div>
           </div>
-        </div>
-      )}
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setIsNewModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button onClick={handleCreateProject} disabled={!newName.trim()}>
+              Create
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

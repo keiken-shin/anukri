@@ -72,7 +72,7 @@ export function ProjectGraphTab({ projectId }: ProjectGraphTabProps) {
           <Panel position="top-right">
             <button
               onClick={handleAutoLayout}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-white text-zinc-500 hover:text-zinc-800 hover:bg-zinc-50 rounded-lg shadow-sm border border-zinc-200 transition-colors m-2"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-card text-zinc-500 hover:text-zinc-800 hover:bg-zinc-50 rounded-lg shadow-sm border border-zinc-200 transition-colors m-2"
               title="Auto Layout"
             >
               <Wand2 className="h-3.5 w-3.5" />

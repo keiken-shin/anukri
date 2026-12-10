@@ -54,7 +54,7 @@ export function ContextIndicator({ sessionId }: { sessionId?: string | null }) {
       <button
         type="button"
         popoverTarget={panelId}
-        className="flex items-center gap-1.5 px-2 py-1 bg-white border border-zinc-200 rounded-full
+        className="flex items-center gap-1.5 px-2 py-1 bg-card border border-zinc-200 rounded-full
           shadow-sm text-xs text-zinc-600 hover:bg-zinc-50 transition-colors"
         aria-label={`Context: ${report.used_tokens.toLocaleString()} of ${report.budget_tokens.toLocaleString()} tokens used`}
       >
@@ -88,7 +88,7 @@ export function ContextIndicator({ sessionId }: { sessionId?: string | null }) {
       <div
         id={panelId}
         popover="auto"
-        className="w-80 rounded-lg border border-zinc-200 bg-white p-3 text-xs shadow-lg
+        className="w-80 rounded-lg border border-zinc-200 bg-card p-3 text-xs shadow-lg
           [position-area:block-end_span-inline-start] [position-try-fallbacks:flip-block]
           supports-[position-area:block-end]:[inset:auto]
           supports-[position-area:block-end]:m-0
