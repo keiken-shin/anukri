@@ -1,5 +1,5 @@
 import { forceSimulation, forceLink, forceManyBody, forceCenter, forceCollide } from 'd3-force';
-import type { Node as FlowNode, Edge as FlowEdge } from 'reactflow';
+import type { Node as FlowNode, Edge as FlowEdge } from '@xyflow/react';
 
 export interface LayoutOptions {
   width?: number;

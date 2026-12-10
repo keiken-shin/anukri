@@ -278,7 +278,6 @@ export function AppSidebar() {
     { label: "Memories", icon: Brain, to: "/memories" },
     { label: "Knowledge Graph", icon: Network, to: "/knowledge-graph" },
     { label: "Models", icon: Cpu, to: "/models" },
-    // Pipelines is hidden while the agent loop takes over its job (decision D8).
   ];
 
   return (

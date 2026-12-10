@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useCallback, useState } from 'react';
-import ReactFlow, {
+import {
+  ReactFlow,
   Background,
   BackgroundVariant,
   Controls,
@@ -10,8 +11,8 @@ import ReactFlow, {
   type Connection,
   type Node as FlowNode,
   type Edge as FlowEdge,
-} from 'reactflow';
-import 'reactflow/dist/style.css';
+} from '@xyflow/react';
+import '@xyflow/react/dist/style.css';
 import { Plus, Trash2, Download, Wand2 } from 'lucide-react';
 import { PageHeader, SectionLabel } from '@/components/ui/PageHeader';
 import { KnowledgeGraphNode } from '@/components/graph/KnowledgeGraphNode';
@@ -109,8 +110,8 @@ function AddNodeModal({ onAdd, onClose }: { onAdd: (label: string, cat: NodeCate
 
 export function KnowledgeGraphPage() {
   const { nodes: storeNodes, edges: storeEdges, fetchGraph, addNode, addEdge: storeAddEdge, updateNodePositions, deleteNode, deleteEdge } = useGraphStore();
-  const [flowNodes, setFlowNodes, onFlowNodesChange] = useNodesState([]);
-  const [flowEdges, setFlowEdges, onFlowEdgesChange] = useEdgesState([]);
+  const [flowNodes, setFlowNodes, onFlowNodesChange] = useNodesState<FlowNode>([]);
+  const [flowEdges, setFlowEdges, onFlowEdgesChange] = useEdgesState<FlowEdge>([]);
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
 
@@ -155,7 +156,9 @@ export function KnowledgeGraphPage() {
   // Save positions on drag stop
   const handleNodesChange = useCallback((changes: Parameters<typeof onFlowNodesChange>[0]) => {
     onFlowNodesChange(changes);
+    // React Flow 13 hands over a changeset object; toArray() gives the list.
     const posChanges = changes
+      .toArray()
       .filter((c) => c.type === 'position' && (c as { dragging?: boolean }).dragging === false && (c as { position?: { x: number; y: number } }).position)
       .map((c) => {
         const pc = c as { id: string; position: { x: number; y: number } };

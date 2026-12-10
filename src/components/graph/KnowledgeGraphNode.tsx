@@ -1,19 +1,22 @@
 import React, { memo } from 'react';
-import { Handle, Position, type NodeProps } from 'reactflow';
+import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import { NODE_CATEGORY_COLORS } from '@/types';
 import type { NodeCategory } from '@/types';
 import { cn } from '@/utils';
 
-interface GraphNodeData {
+// A type, not an interface: React Flow needs node data to be a plain record.
+type GraphNodeData = {
   label: string;
   category: NodeCategory;
   color?: string;
   selected?: boolean;
   /** 0.0–1.0 — controls visual prominence. Low relevance nodes are de-emphasized. */
   relevance?: number;
-}
+};
 
-export const KnowledgeGraphNode = memo(function KnowledgeGraphNode({ data, selected }: NodeProps<GraphNodeData>) {
+export type KnowledgeFlowNode = Node<GraphNodeData, 'knowledgeNode'>;
+
+export const KnowledgeGraphNode = memo(function KnowledgeGraphNode({ data, selected }: NodeProps<KnowledgeFlowNode>) {
   const color = data.color || NODE_CATEGORY_COLORS[data.category] || '#5A67D8';
   const relevance = data.relevance ?? 0.5;
 

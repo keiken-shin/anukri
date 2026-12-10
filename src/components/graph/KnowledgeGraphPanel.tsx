@@ -1,13 +1,14 @@
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
-import ReactFlow, {
+import {
+  ReactFlow,
   Background,
   BackgroundVariant,
   useNodesState,
   useEdgesState,
   type Node as FlowNode,
   type Edge as FlowEdge,
-} from 'reactflow';
-import 'reactflow/dist/style.css';
+} from '@xyflow/react';
+import '@xyflow/react/dist/style.css';
 import { Network, PanelRightClose, PanelRightOpen, Sparkles, Wand2 } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { cn } from '@/utils';
@@ -61,8 +62,8 @@ export function KnowledgeGraphPanel() {
   const { providers, activeModelId } = useProviderStore();
   const location = useLocation();
 
-  const [flowNodes, setFlowNodes] = useNodesState([]);
-  const [flowEdges, setFlowEdges] = useEdgesState([]);
+  const [flowNodes, setFlowNodes] = useNodesState<FlowNode>([]);
+  const [flowEdges, setFlowEdges] = useEdgesState<FlowEdge>([]);
   const [extracting, setExtracting] = useState(false);
   const [lastIntent, setLastIntent] = useState<string | undefined>();
 

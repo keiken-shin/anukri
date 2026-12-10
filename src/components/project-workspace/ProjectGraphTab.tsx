@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useCallback } from 'react';
-import ReactFlow, { Background, BackgroundVariant, Panel } from 'reactflow';
-import 'reactflow/dist/style.css';
+import {
+  ReactFlow, Background, BackgroundVariant, Panel } from '@xyflow/react';
+import '@xyflow/react/dist/style.css';
 import { KnowledgeGraphNode } from '@/components/graph/KnowledgeGraphNode';
 import { useGraphStore } from '@/stores/graphStore';
 import type { NodeCategory } from '@/types';
