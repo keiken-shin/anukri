@@ -34,7 +34,8 @@
   --popover-foreground: var(--foreground);
 
   /* Accent (Neel by default; see [data-accent] below): actions, the current place, focus */
-  --primary: oklch(0.378 0.118 276.1);
+  --accent-base: oklch(0.378 0.118 276.1);
+  --primary: var(--accent-base);
   --primary-foreground: oklch(0.985 0.004 85);
   --secondary: oklch(0.95 0.006 85);
   --secondary-foreground: var(--foreground);
@@ -68,9 +69,10 @@
   --code-bg: oklch(0.2 0.014 262);
   --code-fg: oklch(0.92 0.006 85);
 
-  /* Brand colors: the mark is always Neel, whatever the accent and theme */
-  --brand-ink: #33387f;
+  /* The mark: its tile is a darker shade of the accent, in light and dark */
+  --brand-ink: oklch(from var(--accent-base) calc(l * 0.78) c h);
   --brand-paper: #faf8f3;
+  --brand-edge: transparent;
 }
 
 /* Dark: deep blue-black paper, warm light text, a lighter accent. */
@@ -103,6 +105,7 @@
 
   --selection: color-mix(in oklch, var(--primary) 32%, var(--background));
   --overlay: oklch(0 0 0 / 0.55);
+  --brand-edge: oklch(1 0 0 / 0.14);
   --code-bg: oklch(0.15 0.012 262);
 
   /* The neutral ramp turns over: low steps are dark surfaces, high steps light text. */
@@ -121,17 +124,18 @@
 
 /*
   Accents the user can pick in Settings (data-accent on <html>).
-  Neel is the default above. Ring and selection follow --primary on their own.
+  Neel is the default above. --accent-base is the light accent; in light mode it is
+  --primary too. Ring, selection and the mark follow on their own.
 */
 [data-accent="peacock"] {
-  --primary: oklch(0.439 0.063 205.7);
+  --accent-base: oklch(0.439 0.063 205.7);
 }
 .dark[data-accent="peacock"] {
   --primary: oklch(0.79 0.061 198.7);
   --primary-foreground: oklch(0.2 0.025 205);
 }
 [data-accent="graphite"] {
-  --primary: oklch(0.297 0.012 264.4);
+  --accent-base: oklch(0.297 0.012 264.4);
 }
 .dark[data-accent="graphite"] {
   --primary: oklch(0.87 0.006 264.5);
