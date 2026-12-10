@@ -761,6 +761,7 @@ State is one of: planned, in progress, done, deferred, blocked.
 - T6.8 The mark (bindu and shirorekha) chosen with you, in Neel `#33387F`, and the app icons made from it. **done 2026-12-10.**
 - T6.9 Run the Phase 1, Phase 2 and R1 e2e scripts against the rebranded app with `ANUKRI_DATA_DIR`. planned. They were not run on this branch.
 - T6.10 The main bundle is 1.2 MB, and the build warns about chunks over 500 kB. planned, not new with the rebrand: split the graph and Markdown code into lazy chunks.
+- T6.11 Move the remaining hand-made controls to shadcn/ui. planned, found 2026-12-10. On shadcn today: the sidebar, Settings, the confirm dialog, the new-project and add-node dialogs, page buttons. Still hand-made, restyled with the tokens only: the chat input, action menu, model and tool pickers, context popover, save menu, citation popover, search box (to `command`), canvas panel, graph panel, memory blocks, linked folder, and the project tabs (native select and checkbox in Files and Settings). Installed but unused: `card`, `command`, `popover`, `scroll-area`. Most of these files are shared with the document work, so it needs one short branch merged quickly.
 
 ### Carried bugs, not yet scheduled
 - T9.1 Tools toggled before the first message are ignored. planned, Phase 1 candidate.
