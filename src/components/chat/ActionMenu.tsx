@@ -1,7 +1,16 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { Plus, Paperclip, Globe, Check, PanelRight, FolderTree } from 'lucide-react';
-import { cn } from '@/utils';
+import { useState, useEffect } from 'react';
+import { Plus, Paperclip, Globe, PanelRight, FolderTree } from 'lucide-react';
 import { useToolStore } from '@/stores/toolStore';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 
 /** Tools that have their own row above, so they are not listed twice. */
 const SPECIAL_TOOLS = ['web_search'];
@@ -14,119 +23,79 @@ interface ActionMenuProps {
   direction?: 'up' | 'down';
 }
 
+// A tool row stays open on click, so several tools can be switched in one go.
+const keepOpen = (e: Event) => e.preventDefault();
+
 export function ActionMenu({ sessionId, onAttach, selectedTools, onToggleTool, direction = 'up' }: ActionMenuProps) {
-  const [isOpen, setIsOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
   const { tools, hasWorkspace, fetchTools } = useToolStore();
 
   // Rust decides which tools exist and which this chat can use, so the menu
   // asks rather than hard-coding a list that could drift from the backend.
   useEffect(() => {
-    if (isOpen) void fetchTools(sessionId || null);
-  }, [isOpen, sessionId, fetchTools]);
-
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setIsOpen(false);
-      }
-    };
-    if (isOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [isOpen]);
-  const webSearchSelected = selectedTools.includes('web_search');
-  const canvasSelected = selectedTools.includes('canvas');
+    if (open) void fetchTools(sessionId || null);
+  }, [open, sessionId, fetchTools]);
 
   return (
-    <div className="relative" ref={containerRef}>
-      <button
-        type="button"
-        onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center justify-center p-1.5 rounded-full text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100 transition-colors"
-        aria-label="Add actions"
-        title="Add files or tools"
-      >
-        <Plus className="h-5 w-5" />
-      </button>
-
-      {isOpen && (
-        <div 
-          className={cn(
-            "absolute left-0 z-50 w-64 bg-card border border-zinc-200 rounded-xl shadow-xl py-2 flex flex-col",
-            direction === 'up' ? "bottom-full mb-2" : "top-full mt-2"
-          )}
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          className="rounded-full text-muted-foreground"
+          aria-label="Add files or tools"
+          title="Add files or tools"
         >
-          {/* Actions */}
-          <button
-            onClick={() => {
-              setIsOpen(false);
-              onAttach();
-            }}
-            className="w-full text-left px-4 py-2 text-sm hover:bg-zinc-50 flex items-center gap-3 transition-colors text-zinc-700 font-medium"
-          >
-            <Paperclip className="h-4 w-4 text-zinc-500" />
-            Add files or photos
-          </button>
-          
-          <div className="my-1.5 border-b border-zinc-100 mx-2"></div>
-          
-          <div className="px-4 py-1.5">
-            <span className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">Tools</span>
-          </div>
-
-          {/* Web search needs no project folder, so it always has a row. */}
-          <button
-            onClick={() => onToggleTool('web_search')}
-            className="w-full text-left px-4 py-2 text-sm hover:bg-zinc-50 flex items-center gap-3 transition-colors text-zinc-700 font-medium group"
-          >
-            <Globe className="h-4 w-4 text-zinc-500" />
-            <span className="flex-1">Web search</span>
-            {webSearchSelected && <Check className="h-4 w-4 text-primary" />}
-          </button>
-
-          {/*
-            The file tools. They only appear once the project has a folder,
-            because a tool the model cannot use should not be offered.
-          */}
-          {tools
-            .filter((t) => !SPECIAL_TOOLS.includes(t.function.name))
-            .map((t) => {
-              const name = t.function.name;
-              const selected = selectedTools.includes(name);
-              return (
-                <button
-                  key={name}
-                  onClick={() => onToggleTool(name)}
-                  title={t.function.description}
-                  className="w-full text-left px-4 py-2 text-sm hover:bg-zinc-50 flex items-center gap-3 transition-colors text-zinc-700 font-medium group"
-                >
-                  <FolderTree className="h-4 w-4 text-zinc-500" />
-                  <span className="flex-1 font-mono text-[13px]">{name}</span>
-                  {selected && <Check className="h-4 w-4 text-primary" />}
-                </button>
-              );
-            })}
-
-          {!hasWorkspace && (
-            <p className="px-4 py-2 text-xs text-zinc-400 leading-relaxed">
-              Set a folder in Project Settings to let the model read your files.
-            </p>
-          )}
-
-          <div className="my-1.5 border-b border-zinc-100 mx-2"></div>
-
-          <button
-            onClick={() => onToggleTool('canvas')}
-            className="w-full text-left px-4 py-2 text-sm hover:bg-zinc-50 flex items-center gap-3 transition-colors text-zinc-700 font-medium group"
-          >
-            <PanelRight className="h-4 w-4 text-zinc-500" />
-            <span className="flex-1">Artifacts & Canvas</span>
-            {canvasSelected && <Check className="h-4 w-4 text-primary" />}
-          </button>
-        </div>
-      )}
-    </div>
+          <Plus className="size-5" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side={direction === 'up' ? 'top' : 'bottom'} align="start" className="w-64">
+        <DropdownMenuItem onSelect={onAttach}>
+          <Paperclip />
+          Add files or photos
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel className="text-xs text-muted-foreground">Tools</DropdownMenuLabel>
+        {/* Web search needs no project folder, so it always has a row. */}
+        <DropdownMenuCheckboxItem
+          checked={selectedTools.includes('web_search')}
+          onCheckedChange={() => onToggleTool('web_search')}
+          onSelect={keepOpen}
+        >
+          <Globe />
+          Web search
+        </DropdownMenuCheckboxItem>
+        {/* The file tools appear only once the project has a folder. */}
+        {tools
+          .filter((t) => !SPECIAL_TOOLS.includes(t.function.name))
+          .map((t) => (
+            <DropdownMenuCheckboxItem
+              key={t.function.name}
+              checked={selectedTools.includes(t.function.name)}
+              onCheckedChange={() => onToggleTool(t.function.name)}
+              onSelect={keepOpen}
+              title={t.function.description}
+            >
+              <FolderTree />
+              <span className="font-mono text-[13px]">{t.function.name}</span>
+            </DropdownMenuCheckboxItem>
+          ))}
+        {!hasWorkspace && (
+          <p className="px-2 py-1.5 text-xs leading-relaxed text-muted-foreground">
+            Link a folder in the project to let the model read your files.
+          </p>
+        )}
+        <DropdownMenuSeparator />
+        <DropdownMenuCheckboxItem
+          checked={selectedTools.includes('canvas')}
+          onCheckedChange={() => onToggleTool('canvas')}
+          onSelect={keepOpen}
+        >
+          <PanelRight />
+          Artifacts and canvas
+        </DropdownMenuCheckboxItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

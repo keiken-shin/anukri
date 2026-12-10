@@ -41,6 +41,8 @@ export interface Persona {
   name: string;
   description?: string;
   prompt: string;
+  /** A bundled picture, p01 to p16. */
+  avatar?: string;
   created_at: string;
   updated_at: string;
 }

@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import ReactMarkdown from 'react-markdown';
@@ -7,7 +7,16 @@ import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import { invoke } from '@tauri-apps/api/core';
 import { save } from '@tauri-apps/plugin-dialog';
-import { Check, Download } from 'lucide-react';
+import { Check, Download, FileText, FileType, Printer } from 'lucide-react';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuShortcut,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 
 /**
  * A file name from the answer: its first heading, else its first words.
@@ -57,21 +66,17 @@ export function printAnswer(markdown: string, title: string) {
 
 type Format = 'docx' | 'md' | 'pdf';
 
-const OPTIONS: { format: Format; label: string; hint: string }[] = [
-  { format: 'docx', label: 'Word document', hint: '.docx' },
-  { format: 'md', label: 'Markdown', hint: '.md' },
-  { format: 'pdf', label: 'PDF', hint: 'print' },
+const OPTIONS: { format: Format; label: string; hint: string; icon: typeof FileText }[] = [
+  { format: 'docx', label: 'Word document', hint: '.docx', icon: FileText },
+  { format: 'md', label: 'Markdown', hint: '.md', icon: FileType },
+  { format: 'pdf', label: 'PDF', hint: 'Print', icon: Printer },
 ];
 
 /** "Save as" for one answer: Word by default, Markdown or PDF on request. */
 export function SaveAnswerMenu({ markdown }: { markdown: string }) {
-  const menuId = useId();
   const [saved, setSaved] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const choose = async (format: Format) => {
-    document.getElementById(menuId)?.hidePopover();
-    setError(null);
     const title = suggestTitle(markdown);
     if (format === 'pdf') {
       printAnswer(markdown, title);
@@ -86,50 +91,34 @@ export function SaveAnswerMenu({ markdown }: { markdown: string }) {
       await invoke('save_answer', { markdown, title, format, path });
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
+      toast.success('Answer saved', { description: path });
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      toast.error('Could not save the answer', { description: e instanceof Error ? e.message : String(e) });
     }
   };
 
   return (
-    <>
-      <button
-        type="button"
-        popoverTarget={menuId}
-        className="flex items-center justify-center p-1.5 text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100 rounded transition-colors"
-        aria-label="Save answer as a file"
-        title="Save as Word, Markdown or PDF"
-      >
-        {saved ? <Check className="h-4 w-4" /> : <Download className="h-4 w-4" />}
-      </button>
-      {error && (
-        <span role="alert" className="text-xs text-red-600">
-          {error}
-        </span>
-      )}
-      <div
-        id={menuId}
-        popover="auto"
-        role="menu"
-        className="w-52 rounded-lg border border-zinc-200 bg-card p-1 text-sm shadow-lg
-          [position-area:block-end_span-inline-end] [position-try-fallbacks:flip-block]
-          supports-[position-area:block-end]:[inset:auto]
-          supports-[position-area:block-end]:m-0
-          supports-[position-area:block-end]:mt-1"
-      >
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="text-muted-foreground"
+          aria-label="Save answer as a file"
+          title="Save as Word, Markdown or PDF"
+        >
+          {saved ? <Check /> : <Download />}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-52">
         {OPTIONS.map((o) => (
-          <button
-            key={o.format}
-            type="button"
-            role="menuitem"
-            onClick={() => choose(o.format)}
-            className="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-zinc-700 hover:bg-zinc-100 focus-visible:bg-zinc-100 outline-none"
-          >
-            <span>{o.label}</span>
-            <span className="text-xs text-zinc-400">{o.hint}</span>
-          </button>
+          <DropdownMenuItem key={o.format} onSelect={() => choose(o.format)}>
+            <o.icon />
+            {o.label}
+            <DropdownMenuShortcut>{o.hint}</DropdownMenuShortcut>
+          </DropdownMenuItem>
         ))}
-      </div>
-    </>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

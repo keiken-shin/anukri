@@ -16,7 +16,6 @@ import '@xyflow/react/dist/style.css';
 import { Plus, Trash2, Download, Wand2 } from 'lucide-react';
 import { PageHeader, SectionLabel } from '@/components/ui/PageHeader';
 import { KnowledgeGraphNode } from '@/components/graph/KnowledgeGraphNode';
-import { Badge } from '@/components/ui/Badge';
 import { useGraphStore } from '@/stores/graphStore';
 import { NODE_CATEGORY_COLORS, NODE_CATEGORIES } from '@/types';
 import type { NodeCategory } from '@/types';

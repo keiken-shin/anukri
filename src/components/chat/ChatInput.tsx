@@ -7,6 +7,10 @@ import { cn } from '@/utils';
 import { ModelSelector } from './ModelSelector';
 import { ActionMenu } from './ActionMenu';
 import { AttachmentThumbnail } from './AttachmentThumbnail';
+import { Button } from '@/components/ui/button';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from '@/components/ui/input-group';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useSessionStore } from '@/stores/sessionStore';
 import { DOC_EXTS, IMAGE_EXTS, indexDocument } from '@/services/documents';
@@ -220,93 +224,88 @@ export function ChatInput({
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
   }, [value]);
 
+  const canSend = (value.trim() || attachments.length > 0) && !reallyPreventSubmit;
+  const readErrors = Object.entries(reading).filter(([, e]) => e);
+
   return (
-    <div 
-      className="w-full max-w-2xl mx-auto flex flex-col gap-2 relative"
+    <div
+      className="relative mx-auto flex w-full max-w-2xl flex-col gap-2"
       onDragEnter={handleDragEnter}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
       {isDragging && (
-        <div className="absolute inset-0 z-50 rounded-xl border-2 border-dashed border-blue-400 bg-blue-50/90 flex items-center justify-center pointer-events-none">
-          <div className="flex flex-col items-center gap-2 text-blue-600 bg-card/80 p-4 rounded-xl shadow-sm">
-            <ArrowUp className="w-6 h-6" />
-            <span className="font-medium text-sm">Drop files to attach</span>
+        <div className="pointer-events-none absolute inset-0 z-50 flex items-center justify-center rounded-xl border-2 border-dashed border-primary bg-background/90">
+          <div className="flex flex-col items-center gap-2 text-primary">
+            <Paperclip className="size-6" />
+            <span className="text-sm font-medium">Drop files to attach</span>
           </div>
         </div>
       )}
       {isContextWarning && (
-        <div className={cn(
-          "px-3 py-2 rounded-lg text-xs font-medium flex items-center gap-2",
-          isContextCritical ? "bg-red-50 text-red-600 border border-red-200" : "bg-amber-50 text-amber-700 border border-amber-200"
-        )}>
-          <AlertCircle className="h-4 w-4 shrink-0" />
-          <span>
-            {isContextCritical 
+        <Alert variant={isContextCritical ? 'destructive' : 'default'} className="py-2 text-xs">
+          <AlertCircle />
+          <AlertDescription className="text-xs">
+            {isContextCritical
               ? `This message is too long for the model (about ${estimatedTokens.toLocaleString()} of ${maxContextTokens.toLocaleString()} tokens). Shorten it or remove attachments.`
               : `This message is long (about ${estimatedTokens.toLocaleString()} of ${maxContextTokens.toLocaleString()} tokens). Older messages may be left out to fit.`}
-          </span>
-        </div>
+          </AlertDescription>
+        </Alert>
       )}
-      <div className={cn(
-        "border rounded-xl bg-card shadow-sm transition-all relative",
-        isContextCritical ? "border-red-300 focus-within:border-red-400" : "border-zinc-200 focus-within:border-zinc-300 focus-within:shadow-md"
-      )}>
-        {/* Attachments Preview */}
+      <InputGroup
+        className={cn(
+          'h-auto rounded-xl bg-card shadow-xs transition-shadow has-[textarea:focus-visible]:shadow-md',
+          isContextCritical && 'border-destructive'
+        )}
+      >
         {attachments.length > 0 && (
-          <div className="px-4 pt-3 flex flex-wrap gap-2">
-
-            {attachments.map((att) => (
-              <div 
-                key={att.id} 
-                className={cn(
-                  "relative group/att inline-block transition-all",
-                  preventSubmit && att.type === 'image' ? "after:absolute after:inset-0 after:border-2 after:border-red-500 after:rounded-xl after:pointer-events-none" : ""
-                )}
-              >
-                <div className={cn("transition-all", preventSubmit && att.type === 'image' ? "grayscale opacity-50" : "")}>
-                  <AttachmentThumbnail
-                    attachment={att}
-                    status={att.id in reading ? (reading[att.id] === null ? 'reading' : 'failed') : undefined}
-                  />
-                </div>
-
-                {preventSubmit && att.type === 'image' && (
-                  <div 
-                    className="absolute -top-1.5 -left-1.5 p-[1px] bg-card rounded-full shadow-sm z-20 cursor-help"
-                    title="The selected model does not support image attachments. Please remove images or switch to a vision model."
-                  >
-                    <AlertCircle className="h-4 w-4 text-red-500" />
+          <InputGroupAddon align="block-start" className="flex-wrap gap-2 px-4 pt-3">
+            {attachments.map((att) => {
+              const blocked = preventSubmit && att.type === 'image';
+              return (
+                <div key={att.id} className="group/att relative inline-block">
+                  <div className={cn(blocked && 'opacity-50 grayscale')}>
+                    <AttachmentThumbnail
+                      attachment={att}
+                      status={att.id in reading ? (reading[att.id] === null ? 'reading' : 'failed') : undefined}
+                    />
                   </div>
-                )}
+                  {blocked && (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <span className="absolute -top-1.5 -left-1.5 z-20 rounded-full bg-card">
+                          <AlertCircle className="size-4 text-destructive" />
+                        </span>
+                      </TooltipTrigger>
+                      <TooltipContent>This model cannot read images. Remove it or choose a vision model.</TooltipContent>
+                    </Tooltip>
+                  )}
+                  <Button
+                    variant="secondary"
+                    size="icon"
+                    onClick={() => removeAttachment(att.id)}
+                    aria-label={`Remove ${att.name}`}
+                    className="absolute -top-1.5 -right-1.5 z-20 size-5 rounded-full border opacity-0 shadow-sm group-hover/att:opacity-100 focus-visible:opacity-100 [&_svg]:size-3"
+                  >
+                    <X />
+                  </Button>
+                </div>
+              );
+            })}
+          </InputGroupAddon>
+        )}
+        {(readErrors.length > 0 || attachError) && (
+          <InputGroupAddon align="block-start" className="px-4 pt-2">
+            <p className="text-xs text-destructive" role="alert">
+              {readErrors.map(([id, e]) => `${attachments.find((a) => a.id === id)?.name}: ${e}`).join(' ')}
+              {readErrors.length > 0 && ' Remove it to send.'}
+              {attachError}
+            </p>
+          </InputGroupAddon>
+        )}
 
-                <button
-                  onClick={() => removeAttachment(att.id)}
-                  aria-label={`Remove ${att.name}`}
-                  className="absolute -top-1 -right-1 p-0.5 rounded-full bg-zinc-800 text-white opacity-0 group-hover/att:opacity-100 focus-visible:opacity-100 transition-opacity shadow-sm z-20"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-        {Object.entries(reading).some(([, e]) => e) && (
-          <div className="px-4 pt-2 text-xs text-red-600" role="alert">
-            {Object.entries(reading)
-              .filter(([, e]) => e)
-              .map(([id, e]) => `${attachments.find((a) => a.id === id)?.name}: ${e}`)
-              .join(' ')}{' '}
-            Remove it to send.
-          </div>
-        )}
-        {attachError && (
-          <div className="px-4 pt-2 text-xs text-red-600" role="alert">{attachError}</div>
-        )}
-
-        {/* Textarea */}
-        <textarea
+        <InputGroupTextarea
           ref={textareaRef}
           value={value}
           onChange={(e) => setValue(e.target.value)}
@@ -315,11 +314,11 @@ export function ChatInput({
           placeholder={placeholder}
           disabled={disabled}
           rows={1}
-          className="w-full px-4 pt-3.5 pb-2 text-sm text-zinc-800 placeholder:text-zinc-400 bg-transparent outline-none resize-none min-h-[44px] max-h-40"
+          aria-label="Message"
+          className="max-h-40 min-h-11 px-4 pt-3.5 pb-2 text-sm"
         />
 
-        {/* Bottom bar */}
-        <div className="flex items-center justify-between px-3 pb-3">
+        <InputGroupAddon align="block-end" className="justify-between px-3 pb-3">
           <div className="flex items-center gap-1">
             <ActionMenu
               sessionId={sessionId}
@@ -328,8 +327,6 @@ export function ChatInput({
               onToggleTool={(tool) => toggleTool(sessionId, tool)}
               direction={dropdownDirection}
             />
-
-            {/* Model selector */}
             <ModelSelector
               models={models}
               selectedModelId={selectedModelId}
@@ -338,25 +335,18 @@ export function ChatInput({
               direction={dropdownDirection}
             />
           </div>
-
-          {/* Send / Stop button */}
-          <button
+          <InputGroupButton
+            variant="default"
+            size="icon-xs"
             onClick={isStreaming ? onStop : handleSubmit}
-            disabled={(!value.trim() && attachments.length === 0 && !isStreaming) || (!isStreaming && reallyPreventSubmit)}
-            className={cn(
-              "flex items-center justify-center h-7 w-7 rounded-full transition-all",
-              isStreaming
-                ? "bg-primary text-primary-foreground hover:bg-primary/90"
-                : (!value.trim() && attachments.length === 0) || reallyPreventSubmit
-                  ? "bg-zinc-100 text-zinc-400 cursor-not-allowed"
-                  : "bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm"
-            )}
-            aria-label={isStreaming ? "Stop generation" : "Send message"}
+            disabled={!isStreaming && !canSend}
+            className="rounded-full"
+            aria-label={isStreaming ? 'Stop the answer' : 'Send message'}
           >
-            {isStreaming ? <Square className="h-3 w-3 fill-current" /> : <ArrowUp className="h-4 w-4" />}
-          </button>
-        </div>
-      </div>
+            {isStreaming ? <Square className="fill-current" /> : <ArrowUp />}
+          </InputGroupButton>
+        </InputGroupAddon>
+      </InputGroup>
     </div>
   );
 }

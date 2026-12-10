@@ -1,4 +1,8 @@
-import { useId } from 'react';
+import { cn } from '@/utils';
+import { Badge } from '@/components/ui/badge';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 /** One numbered passage an answer was given (`Hit` in core/docs.rs). */
 export interface Source {
@@ -63,54 +67,44 @@ export function remarkCitations() {
  * is shown as a warning: that part of the answer has no source.
  */
 export function CitationChip({ n, sources }: { n: number; sources: Source[] }) {
-  const id = useId();
   const source = sources.find((s) => s.n === n);
-  const chip =
-    'inline-flex items-center justify-center min-w-[1.25rem] h-[1.125rem] px-1 mx-[1px] rounded-md ' +
-    'text-[11px] leading-none font-medium tabular-nums align-[0.15em] no-underline transition-colors';
+  const chip = 'mx-px h-[1.125rem] min-w-5 rounded-md px-1 align-[0.15em] text-[11px] leading-none tabular-nums';
 
   if (!source) {
     return (
-      <span
-        className={`${chip} bg-amber-100 text-amber-800`}
-        title={`The model wrote source ${n}, but it was never given a source ${n}. Do not trust this part without checking.`}
-      >
-        {n}?
-      </span>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Badge variant="outline" className={cn(chip, 'border-warning/50 bg-warning/15 text-foreground')}>
+            {n}?
+          </Badge>
+        </TooltipTrigger>
+        <TooltipContent className="max-w-64">
+          The model wrote source {n}, but it was never given a source {n}. Check this part yourself.
+        </TooltipContent>
+      </Tooltip>
     );
   }
   return (
-    <>
-      <button
-        type="button"
-        popoverTarget={id}
-        className={`${chip} bg-zinc-100 text-zinc-600 hover:bg-zinc-200 hover:text-zinc-900`}
-        aria-label={`Source ${n}: ${placeOf(source)}`}
-        title={placeOf(source)}
-      >
-        {n}
-      </button>
-      <span
-        id={id}
-        popover="auto"
-        className="w-[26rem] max-w-[90vw] rounded-lg border border-zinc-200 bg-card p-0 text-left shadow-lg
-          [position-area:block-end_span-inline-end] [position-try-fallbacks:flip-block,flip-inline]
-          supports-[position-area:block-end]:[inset:auto]
-          supports-[position-area:block-end]:m-0
-          supports-[position-area:block-end]:mt-1"
-      >
-        <span className="flex items-baseline gap-2 border-b border-zinc-100 px-3 py-2">
-          <span className="shrink-0 text-xs font-semibold text-zinc-900">Source {n}</span>
-          <span className="truncate text-xs text-zinc-500">{placeOf(source)}</span>
-        </span>
-        <span className="block max-h-72 overflow-auto whitespace-pre-wrap px-3 py-2 text-xs leading-relaxed text-zinc-700 custom-scrollbar">
-          {source.text}
-        </span>
-      </span>
-    </>
+    <Popover>
+      <PopoverTrigger asChild>
+        <Badge asChild variant="secondary" className={cn(chip, 'cursor-pointer hover:bg-accent hover:text-foreground')}>
+          <button type="button" aria-label={`Source ${n}: ${placeOf(source)}`} title={placeOf(source)}>
+            {n}
+          </button>
+        </Badge>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-[26rem] max-w-[90vw] gap-0 p-0">
+        <div className="flex items-baseline gap-2 border-b px-3 py-2">
+          <span className="shrink-0 text-xs font-semibold">Source {n}</span>
+          <span className="truncate text-xs text-muted-foreground">{placeOf(source)}</span>
+        </div>
+        <ScrollArea className="[&>[data-slot=scroll-area-viewport]]:max-h-72">
+          <p className="px-3 py-2 text-xs leading-relaxed whitespace-pre-wrap">{source.text}</p>
+        </ScrollArea>
+      </PopoverContent>
+    </Popover>
   );
 }
-
 /**
  * The answer with a list of the sources it cites, for saving as a file: the
  * [n] marks mean nothing on paper without it.

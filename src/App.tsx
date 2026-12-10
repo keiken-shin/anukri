@@ -2,9 +2,7 @@ import React, { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AppShell } from '@/components/layout/AppShell';
 import { ChatPage } from '@/pages/ChatPage';
-import { SessionsPage } from '@/pages/SessionsPage';
 import { MemoriesPage } from '@/pages/MemoriesPage';
-import { ModelsPage } from '@/pages/ModelsPage';
 import { KnowledgeGraphPage } from '@/pages/KnowledgeGraphPage';
 import { ProjectsPage } from '@/pages/ProjectsPage';
 import { ProjectWorkspacePage } from '@/pages/ProjectWorkspacePage';
@@ -14,6 +12,7 @@ import { useSettingsStore } from '@/stores/settingsStore';
 import { useProviderStore } from '@/stores/providerStore';
 import { useProjectStore } from '@/stores/projectStore';
 import { useRunStore } from '@/stores/runStore';
+import { Toaster } from '@/components/ui/sonner';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 
 function App() {
@@ -54,21 +53,13 @@ function App() {
           <Route path="/projects/:projectId" element={<ProjectWorkspacePage />} />
           <Route path="/chat" element={<ChatPage />} />
           <Route path="/chat/:sessionId" element={<ChatPage />} />
-          <Route path="/sessions" element={<SessionsPage />} />
           <Route path="/memories" element={<MemoriesPage />} />
-          <Route path="/models" element={<ModelsPage />} />
           <Route path="/knowledge-graph" element={<KnowledgeGraphPage />} />
-          {/*
-            The pipeline editor is hidden, not deleted (decision D8). Its
-            topological-sort executor works, but it cannot call tools and it
-            keeps no record of a run, so it is a second, weaker loop beside the
-            real one. Its chaining becomes a recipe for the agent loop later.
-            The files stay in place, so restoring this is one line.
-          */}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
       <ConfirmModal />
+      <Toaster position="bottom-right" />
     </BrowserRouter>
   );
 }
