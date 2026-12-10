@@ -4,7 +4,23 @@ mod db;
 
 use core::run::RunRegistry;
 use db::Database;
+use std::path::PathBuf;
 use tauri::Manager;
+
+/// The folder that holds `verdant.db` and the object store.
+/// The app id changed from `com.verdant.app` to `com.anukri.app` at the rebrand.
+/// Until the data move ships (spec task T6.5), an install that already has the
+/// old folder keeps using it, so nobody loses their chats.
+/// `ANUKRI_DATA_DIR` points the app at another folder, so checks and design
+/// work can run on a copy instead of the user's real data.
+pub(crate) fn data_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    if let Some(dir) = std::env::var_os("ANUKRI_DATA_DIR") {
+        return Ok(PathBuf::from(dir));
+    }
+    let current = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let legacy = current.with_file_name("com.verdant.app");
+    Ok(if legacy.is_dir() { legacy } else { current })
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -14,7 +30,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .setup(|app| {
-            let app_dir = app.path().app_data_dir().expect("Failed to get app data dir");
+            let app_dir = data_dir(app.handle()).expect("Failed to get app data dir");
             std::fs::create_dir_all(&app_dir).expect("Failed to create app data dir");
             let db_path = app_dir.join("verdant.db");
             let db = Database::new(db_path.to_str().unwrap()).expect("Failed to initialize database");

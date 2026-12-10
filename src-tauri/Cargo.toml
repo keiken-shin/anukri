@@ -1,12 +1,12 @@
 [package]
-name = "verdant"
+name = "anukri"
 version = "0.1.0"
-description = "Verdant — A local-first AI workspace"
-authors = ["Verdant"]
+description = "Anukri - a local, private AI workspace"
+authors = ["Anukri"]
 edition = "2021"
 
 [lib]
-name = "verdant_lib"
+name = "anukri_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

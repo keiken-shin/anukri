@@ -1,7 +1,7 @@
 <div align="center">
-  <img src="public/verdant-logo.svg" alt="Verdant Logo" width="120" height="120" />
-  <h1>Verdant</h1>
-  <p><strong>A local-first AI workspace for thinking with local language models</strong></p>
+  <img src="public/anukri-mark.svg" alt="Anukri logo" width="120" height="120" />
+  <h1>Anukri</h1>
+  <p><strong>A local, private AI workspace for reading and writing technical documents</strong></p>
 
   <p>
     <a href="#key-features">Key Features</a> •
@@ -10,19 +10,15 @@
     <a href="#getting-started">Getting Started</a>
   </p>
 
-  <!-- Replace this comment or the source below with your actual demo GIF later -->
-  <div align="center" style="margin: 20px 0;">
-    <img src="./src/assets/visual-demo.gif" alt="Verdant App Workspace Demo" width="80%" style="border-radius: 8px; border: 1px solid #E0E6DD;" />
-  </div>
 </div>
 
 ---
 
-## What is Verdant?
+## What is Anukri?
 
-**Verdant** is a premium, privacy-focused desktop application that turns your local LLMs (powered by Ollama and other local providers) into a structured cognitive playground. 
+**Anukri** (अनुकृ) is a, privacy-focused desktop application that turns your local LLMs (powered by Ollama and other local providers) into a structured cognitive playground. 
 
-Instead of just discarding your conversations, Verdant acts as an offline thinking partner. It saves your sessions into a local SQLite database, automatically extracts key entities and concepts, synthesizes them into an **interactive Knowledge Graph**, and manages a **persistent Memory Bank** to capture long-term context.
+Instead of just discarding your conversations, Anukri acts as an offline thinking partner. It saves your sessions into a local SQLite database, automatically extracts key entities and concepts, synthesizes them into an **interactive Knowledge Graph**, and manages a **persistent Memory Bank** to capture long-term context.
 
 ---
 
@@ -36,10 +32,10 @@ Instead of just discarding your conversations, Verdant acts as an offline thinki
 
 ## What Makes It Different?
 
-Unlike generic chat clients, Verdant is built around **structured memory and visual association**:
+Unlike generic chat clients, Anukri is built around **structured memory and visual association**:
 
-* 🌲 **Sage Green Design System**: A premium, minimalist, and responsive user interface custom-tailored with organic green design tokens for maximum visual comfort.
-* 🧠 **Autonomous Knowledge Graphs**: As you chat, Verdant parses sessions, detects key concepts, and plots them in an interactive graph page powered by React Flow.
+* 🖋️ **Calm, readable design**: Ink blue on warm paper, IBM Plex type bundled with the app, and light, dark and system themes. Built on shadcn/ui and Radix for accessible controls.
+* 🧠 **Autonomous Knowledge Graphs**: As you chat, Anukri parses sessions, detects key concepts, and plots them in an interactive graph page powered by React Flow.
 * 💾 **Completely Offline & Self-Contained**: Backed by a secure Rust-based Tauri core and a local SQLite (`verdant.db`) database.
 * ⚡ **Ultra-Fast Desktop Integration**: Multi-threaded Rust command handlers manage message retrieval, graph extraction, and system hooks with zero cloud lag.
 
@@ -80,7 +76,7 @@ Unlike generic chat clients, Verdant is built around **structured memory and vis
 
 1. **Clone the Repository**
    ```bash
-   git clone https://github.com/yourusername/verdant.git
+   git clone https://github.com/keiken-shin/verdant.git
    cd verdant
    ```
 
@@ -110,5 +106,5 @@ Unlike generic chat clients, Verdant is built around **structured memory and vis
 ---
 
 <div align="center">
-  <sub>Built with 💚 for local and private AI workspaces.</sub>
+  <sub>Built for local and private AI work.</sub>
 </div>

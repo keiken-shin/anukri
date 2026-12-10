@@ -1,11 +1,11 @@
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 use std::fs;
 use std::path::PathBuf;
 use uuid::Uuid;
 use base64::{engine::general_purpose, Engine as _};
 
 pub(crate) fn get_objects_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    let app_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let app_dir = crate::data_dir(app)?;
     let objects_dir = app_dir.join("objects");
     if !objects_dir.exists() {
         fs::create_dir_all(&objects_dir).map_err(|e| e.to_string())?;
