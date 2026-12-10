@@ -16,7 +16,7 @@
 
 ## What is Anukri?
 
-**Anukri** (अनुकृ) is a, privacy-focused desktop application that turns your local LLMs (powered by Ollama and other local providers) into a structured cognitive playground. 
+**Anukri** (अनुकृ) is a privacy-focused desktop application that turns your local LLMs (powered by Ollama and other local providers) into a structured cognitive playground. 
 
 Instead of just discarding your conversations, Anukri acts as an offline thinking partner. It saves your sessions into a local SQLite database, automatically extracts key entities and concepts, synthesizes them into an **interactive Knowledge Graph**, and manages a **persistent Memory Bank** to capture long-term context.
 

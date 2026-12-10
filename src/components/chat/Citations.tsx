@@ -93,7 +93,7 @@ export function CitationChip({ n, sources }: { n: number; sources: Source[] }) {
       <span
         id={id}
         popover="auto"
-        className="w-[26rem] max-w-[90vw] rounded-lg border border-zinc-200 bg-white p-0 text-left shadow-lg
+        className="w-[26rem] max-w-[90vw] rounded-lg border border-zinc-200 bg-card p-0 text-left shadow-lg
           [position-area:block-end_span-inline-end] [position-try-fallbacks:flip-block,flip-inline]
           supports-[position-area:block-end]:[inset:auto]
           supports-[position-area:block-end]:m-0
