@@ -1,17 +1,26 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Wrench, Check } from 'lucide-react';
 import { cn } from '@/utils';
-import { availableTools } from '@/services/toolExecution';
+import { useToolStore } from '@/stores/toolStore';
 
 interface ToolSelectorProps {
   selectedTools: string[];
   onChange: (tools: string[]) => void;
   direction?: 'up' | 'down';
+  /** The chat this picker belongs to. The file tools need its project folder. */
+  sessionId?: string | null;
 }
 
-export function ToolSelector({ selectedTools, onChange, direction = 'up' }: ToolSelectorProps) {
+export function ToolSelector({ selectedTools, onChange, direction = 'up', sessionId }: ToolSelectorProps) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const { tools: availableTools, hasWorkspace, isLoading, fetchTools } = useToolStore();
+
+  // The list comes from Rust, and it depends on the session: a chat with no
+  // project folder is not offered the file tools at all.
+  useEffect(() => {
+    void fetchTools(sessionId ?? null);
+  }, [sessionId, fetchTools]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -63,6 +72,9 @@ export function ToolSelector({ selectedTools, onChange, direction = 'up' }: Tool
             <span className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">Available Tools</span>
           </div>
           <div className="max-h-60 overflow-y-auto">
+            {isLoading && availableTools.length === 0 && (
+              <div className="px-3 py-3 text-xs text-zinc-400">Loading tools…</div>
+            )}
             {availableTools.map(t => {
               const name = t.function.name;
               const isSelected = selectedTools.includes(name);
@@ -86,6 +98,11 @@ export function ToolSelector({ selectedTools, onChange, direction = 'up' }: Tool
               );
             })}
           </div>
+          {!hasWorkspace && (
+            <div className="px-3 py-2 border-t border-zinc-100 text-xs text-zinc-500 leading-relaxed">
+              Set a project folder to let the model read your files.
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -1,11 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { ChatMessage, LLMProvider, Project, ProjectFile, Session, Message } from '@/types';
+import type { ChatMessage, LLMProvider, Session, Message } from '@/types';
 import { parseThinking } from '@/utils';
-
-// We use a heuristic of ~4 chars per token.
-// Local models have small windows, so we cap the total injected context.
-const MAX_FILE_CHARS = 4000;
-const MAX_SUMMARY_CHARS = 600;
 
 const SUMMARY_PROMPT = `You summarize a chat conversation for future reference.
 Write 2-4 sentences capturing the key topics, questions, decisions, and conclusions.
@@ -63,76 +58,33 @@ export async function summarizeFile(
   return parseThinking(response.content).content.trim();
 }
 
-/** Assemble the project system message from instructions + KB files + sibling summaries. */
-export function buildProjectSystemMessage(
-  project: Project,
-  files: (ProjectFile & { content_text?: string })[],
-  siblingSummaries: { title: string; summary: string }[],
-  budgetChars: number = 12000
-): string {
-  const parts: string[] = [];
-
-  if (project.instructions?.trim()) {
-    parts.push(`# Project: ${project.name}\n${project.instructions.trim()}`);
-  } else {
-    parts.push(`# Project: ${project.name}`);
-  }
-  if (project.description?.trim()) {
-    parts.push(project.description.trim());
-  }
-
-  const fileBlocks = files
-    .filter((f) => f.content_text?.trim() || f.summary?.trim())
-    .map((f) => {
-      if (f.include_mode === 'summary' && f.summary?.trim()) {
-        return `## File Summary: ${f.name}\n${f.summary}`;
-      }
-      return `## File: ${f.name}\n${f.content_text!.slice(0, MAX_FILE_CHARS)}`;
-    });
-  if (fileBlocks.length) {
-    parts.push(`# Knowledge base\n${fileBlocks.join('\n\n')}`);
-  }
-
-  const summaryBlocks = siblingSummaries
-    .filter((s) => s.summary.trim())
-    .map((s) => `- ${s.title}: ${s.summary.slice(0, MAX_SUMMARY_CHARS)}`);
-  if (summaryBlocks.length) {
-    parts.push(`# Earlier sessions in this project\n${summaryBlocks.join('\n')}`);
-  }
-
-  // Assembly with budget checking
-  let finalMessage = parts.join('\n\n');
-  if (finalMessage.length > budgetChars) {
-    finalMessage = finalMessage.slice(0, budgetChars) + '\n\n[SYSTEM WARNING: Project context truncated due to model context limits. Some files or summaries may be incomplete.]';
-  }
-
-  return finalMessage;
-}
-
 /**
- * Build the full project context string to inject as a system message.
- * Lazily summarizes any sibling session whose cached summary is stale, persists
- * the result, and returns the assembled message (or null if there's nothing to add).
+ * Write a summary for any chat in this project whose cached one is stale.
+ *
+ * This is all that is left of the old `buildProjectContext`. The prompt
+ * itself is now assembled in Rust (`core/context.rs`), which reads the
+ * summaries this writes, along with the project instructions, the
+ * knowledge-base files and the memory blocks, and fits them to a real token
+ * budget.
+ *
+ * Summarising stays here because it needs another model call, and a call that
+ * can take thirty seconds belongs where the user can see it, not inside a run
+ * that is already waiting on the model.
  */
-export async function buildProjectContext(opts: {
-  project: Project;
-  files: ProjectFile[];
+export async function refreshSiblingSummaries(opts: {
+  projectId: string;
   currentSessionId: string | null;
   provider: LLMProvider;
   modelId: string;
-  budgetTokens?: number;
-}): Promise<string | null> {
-  const { project, files, currentSessionId, provider, modelId } = opts;
+}): Promise<number> {
+  const { projectId, currentSessionId, provider, modelId } = opts;
 
-  const siblings = (await invoke<Session[]>('get_project_sessions', { projectId: project.id }))
-    .filter((s) => s.id !== currentSessionId);
+  const stale = (await invoke<Session[]>('get_project_sessions', { projectId }))
+    .filter((s) => s.id !== currentSessionId)
+    .filter(isStale);
 
-  const summaries: { title: string; summary: string }[] = [];
-  for (const s of siblings) {
-    if (!isStale(s)) {
-      summaries.push({ title: s.title, summary: s.summary! });
-      continue;
-    }
+  let written = 0;
+  for (const s of stale) {
     try {
       const msgs = await invoke<Message[]>('get_messages', { sessionId: s.id });
       if (msgs.length === 0) continue;
@@ -140,34 +92,11 @@ export async function buildProjectContext(opts: {
       const summary = await summarizeSession(chatMsgs, provider, modelId);
       if (summary) {
         await invoke('set_session_summary', { id: s.id, summary });
-        summaries.push({ title: s.title, summary });
+        written += 1;
       }
     } catch (e) {
-      console.error(`Failed to summarize session ${s.id}:`, e);
+      console.error(`Could not summarise the chat "${s.title}":`, e);
     }
   }
-
-  const filesWithContent = await Promise.all(
-    files
-      .filter((f) => f.include_mode !== 'reference')
-      .map(async (f) => {
-        try {
-          const text = await invoke<string>('read_object_text', { id: f.object_id });
-          return { ...f, content_text: text };
-        } catch (e) {
-          console.error(`Failed to read object ${f.object_id}:`, e);
-          return { ...f, content_text: '' };
-        }
-      })
-  );
-
-  const hasContext =
-    project.instructions?.trim() ||
-    project.description?.trim() ||
-    filesWithContent.some((f) => f.content_text?.trim() || f.summary?.trim()) ||
-    summaries.length > 0;
-  if (!hasContext) return null;
-
-  const budgetChars = (opts.budgetTokens || 3000) * 4;
-  return buildProjectSystemMessage(project, filesWithContent, summaries, budgetChars);
+  return written;
 }

@@ -1,7 +1,8 @@
-mod db;
 mod commands;
-mod tools;
+mod core;
+mod db;
 
+use core::run::RunRegistry;
 use db::Database;
 use tauri::Manager;
 
@@ -18,6 +19,8 @@ pub fn run() {
             let db_path = app_dir.join("verdant.db");
             let db = Database::new(db_path.to_str().unwrap()).expect("Failed to initialize database");
             app.manage(db);
+            // Tracks the cancel flag of every run in flight.
+            app.manage(RunRegistry::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -88,8 +91,18 @@ pub fn run() {
             commands::objects::read_object_base64,
             commands::objects::read_object_text,
             commands::objects::delete_object,
-            // Tools
-            tools::execute_tool,
+            // Runs: the agent loop, which now lives in Rust rather than in
+            // ChatPage.tsx. See core/run.rs.
+            core::run::start_run,
+            core::run::cancel_run,
+            core::run::active_runs,
+            core::run::list_tools,
+            core::run::get_memory_blocks,
+            core::run::set_memory_block,
+            core::run::get_context_report,
+            core::run::get_run,
+            core::run::get_session_runs,
+            core::run::get_run_steps,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -8,16 +8,15 @@ import { ContextIndicator } from '@/components/chat/ContextIndicator';
 import { ChatInput } from '@/components/chat/ChatInput';
 import { UserMessage } from '@/components/chat/MessageBubbles';
 import { AssistantMessageGroup } from '@/components/chat/AssistantMessageGroup';
-import { AssistantMessage, ToolMessage, StreamingMessage } from '@/components/chat/MessageBubbles';
 import { SectionLabel } from '@/components/ui/PageHeader';
 import { useSessionStore } from '@/stores/sessionStore';
 import { useMessageStore } from '@/stores/messageStore';
-import { usePersonaStore } from '@/stores/personaStore';
-import { executeToolCall, availableTools } from '@/services/toolExecution';
+import { startRun, CANVAS_SYSTEM_PROMPT } from '@/services/runs';
+import { useRunStore } from '@/stores/runStore';
 import { useProviderStore } from '@/stores/providerStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useProjectStore } from '@/stores/projectStore';
-import { buildProjectContext } from '@/services/sessionContext';
+import { refreshSiblingSummaries } from '@/services/sessionContext';
 import { useModels } from '@/hooks/useModels';
 import type { Message, ChatMessage } from '@/types';
 import { cn } from '@/utils';
@@ -70,10 +69,10 @@ export function ChatPage() {
   const location = useLocation();
 
   const { sessions, createSession, updateSession, deleteSession } = useSessionStore();
-  const { messagesBySession, activeVariantIds, setActiveVariant, streamingContent, isStreaming, streamingSessionId, fetchMessages, addMessage, setIsStreaming, setStreamingSessionId, setStreamingContent, appendStreamingContent, setAbortController, stopStreaming } = useMessageStore();
+  const { messagesBySession, activeVariantIds, setActiveVariant, streamingContent, isStreaming, streamingSessionId, fetchMessages, addMessage, setIsStreaming, setStreamingSessionId, setStreamingContent, stopStreaming } = useMessageStore();
   const { providers, activeModelId, setActiveModel } = useProviderStore();
   const { settings } = useSettingsStore();
-  const { projects, filesByProject, fetchProjectFiles } = useProjectStore();
+  const { projects } = useProjectStore();
   const { models, modelsLoading } = useModels();
   const isCanvasOpen = useCanvasStore(state => state.isOpen);
 
@@ -100,22 +99,6 @@ export function ChatPage() {
     ? projects.find((p) => p.id === currentSession.project_id)
     : undefined;
   const messages = sessionId ? (messagesBySession[sessionId] || EMPTY_MESSAGES) : EMPTY_MESSAGES;
-
-  const baseContextTokens = React.useMemo(() => {
-    let tokens = messages.reduce((acc, m) => acc + Math.ceil(m.content.length / 4), 0);
-    if (project) {
-      const files = filesByProject[project.id] || [];
-      const filesTokens = files.reduce((acc, f) => {
-        if (f.include_mode === 'reference') return acc;
-        if (f.include_mode === 'summary' && f.summary) {
-          return acc + Math.ceil(f.summary.length / 4);
-        }
-        return acc + Math.ceil((f.size || 0) / 4);
-      }, 0);
-      tokens += filesTokens;
-    }
-    return tokens;
-  }, [messages, project, filesByProject]);
 
   // Load messages when session changes
   useEffect(() => {
@@ -277,133 +260,61 @@ export function ChatPage() {
     const ollamaEndpoint = settings.ollama_host || defaultProvider.endpoint;
     const provider = providerRegistry.createOllama(defaultProvider.id, ollamaEndpoint);
 
-    // Project context: prepend a system message with project instructions,
-    // knowledge base, and summaries of sibling sessions (only for project chats).
+    // The prompt is assembled in Rust now: persona, memory blocks, project
+    // instructions, knowledge-base files and earlier-chat summaries are read
+    // from the database there and fitted to a real token budget. This page
+    // used to glue those together and then `slice()` the result, which cut
+    // files in half without telling anyone.
+    //
+    // The one thing Rust cannot do is write a summary, because that needs
+    // another model call. So summaries are refreshed here, and the assembler
+    // reads whatever is cached.
     const sessionProjectId = useSessionStore.getState().sessions.find((s) => s.id === sid)?.project_id;
     if (sessionProjectId) {
-      const proj = useProjectStore.getState().projects.find((p) => p.id === sessionProjectId);
-      if (proj) {
-        try {
-          await fetchProjectFiles(sessionProjectId);
-          const files = useProjectStore.getState().filesByProject[sessionProjectId] || [];
-          const systemMsg = await buildProjectContext({
-            project: proj,
-            files,
-            currentSessionId: sid,
-            provider,
-            modelId: settings.extraction_model || activeModelId || 'llama3',
-            budgetTokens: Math.floor((settings.ollama_num_ctx || 32768) * 0.8), // Leave 20% for history and response
-          });
-          if (systemMsg) history.unshift({ role: 'system', content: systemMsg });
-        } catch (e) {
-          console.error('Failed to build project context:', e);
-        }
+      try {
+        await refreshSiblingSummaries({
+          projectId: sessionProjectId,
+          currentSessionId: sid,
+          provider,
+          modelId: settings.extraction_model || activeModelId || 'llama3',
+        });
+      } catch (e) {
+        console.error('Could not refresh the summaries of earlier chats:', e);
       }
     }
-
-    // Persona context: prepend the persona prompt as a system message.
-    let personas = usePersonaStore.getState().personas;
-    if (personas.length === 0) {
-      await usePersonaStore.getState().fetchPersonas();
-      personas = usePersonaStore.getState().personas;
-    }
-    
-    let personaId = settings.default_persona_id;
-    if (sessionProjectId) {
-      const proj = useProjectStore.getState().projects.find((p) => p.id === sessionProjectId);
-      if (proj && proj.persona_id) {
-        personaId = proj.persona_id;
-      }
-    }
-    
-    const selectedPersona = personas.find(p => p.id === personaId) || personas.find(p => p.id === 'default-assistant');
-    if (selectedPersona && selectedPersona.prompt) {
-      history.unshift({ role: 'system', content: selectedPersona.prompt });
-    }
-
-    const abortCtrl = new AbortController();
-    setAbortController(abortCtrl);
 
     const state = useSessionStore.getState();
     const selectedTools = state.activeToolsBySession[sid] || [];
-    const activeTools = selectedTools.length > 0 
-      ? availableTools.filter(t => selectedTools.includes(t.function.name))
-      : undefined;
 
-    if (selectedTools.includes('canvas')) {
-      history.unshift({ role: 'system', content: 'You have access to an interactive Canvas panel. When asked to create an application, component, or document, you MUST provide the ENTIRE, completely self-contained code in a SINGLE markdown fenced code block (e.g. ```html or ```react). DO NOT break the code into multiple step-by-step snippets or provide partial updates. Output the final, working code all at once so it can be rendered as a single interactive Canvas. IMPORTANT: To help the system track files, you MUST start the code block with a filename comment on the very first line (e.g. <!-- filename="app.html" --> or // filename="utils.js").' });
+    // Hand the turn to the Rust loop and stop here. The loop owns the step cap,
+    // the tool calls, saving the messages and reporting progress, so this page
+    // can unmount without killing the run. `runStore` turns the events back
+    // into the streaming view.
+    setStreamingParentId(userMsg.id);
+    try {
+      await startRun({
+        sessionId: sid,
+        modelId: activeModelId,
+        messages: history,
+        parentMessageId: userMsg.id,
+        toolNames: selectedTools,
+        endpoint: ollamaEndpoint,
+        numCtx: settings.ollama_num_ctx || undefined,
+        extraSystem: selectedTools.includes('canvas') ? CANVAS_SYSTEM_PROMPT : null,
+      });
+    } catch (e) {
+      setIsStreaming(false);
+      setStreamingSessionId(null);
+      setStreamingParentId(null);
+      await addMessage(
+        sid,
+        'assistant',
+        `Error: ${e instanceof Error ? e.message : String(e)}`,
+        activeModelId || undefined,
+        userMsg.id
+      );
     }
-
-    const runStreamLoop = async (currentHistory: typeof history, parentMessageId: string) => {
-      setIsStreaming(true);
-      setStreamingSessionId(sid);
-      setStreamingParentId(parentMessageId);
-      setStreamingContent('');
-      
-      let receivedToolCalls: import('@/types').ToolCall[] | undefined = undefined;
-
-      try {
-        await provider.streamChat(
-          { model: activeModelId, messages: currentHistory, stream: true, tools: activeTools },
-          (chunk) => {
-            if (chunk.content) appendStreamingContent(chunk.content);
-            if (chunk.tool_calls) receivedToolCalls = chunk.tool_calls;
-            if (chunk.done && typeof chunk.prompt_eval_count === 'number') {
-               useMessageStore.getState().setLastContextUsage({
-                 used: chunk.prompt_eval_count + (chunk.eval_count || 0),
-                 total: settings.ollama_num_ctx || 32768,
-               });
-            }
-          },
-          abortCtrl.signal
-        );
-
-        const finalContent = useMessageStore.getState().streamingContent;
-        let nextParentId = parentMessageId;
-        
-        if (finalContent || receivedToolCalls) {
-          const msg = await addMessage(sid, 'assistant', finalContent, activeModelId || undefined, parentMessageId, undefined, receivedToolCalls ? JSON.stringify(receivedToolCalls) : undefined);
-          nextParentId = msg.id;
-        }
-
-        const calls = receivedToolCalls as import('@/types').ToolCall[] | undefined;
-        if (calls && calls.length > 0) {
-          currentHistory.push({
-            role: 'assistant',
-            content: finalContent,
-            tool_calls: calls
-          });
-
-          for (const tc of calls) {
-            setStreamingContent(`Executing tool: ${tc.function.name}...`);
-            const res = await executeToolCall(tc);
-            const toolMsg = await addMessage(sid, 'tool', res, activeModelId || undefined, nextParentId, undefined, undefined, tc.id);
-            nextParentId = toolMsg.id;
-            
-            currentHistory.push({
-              role: 'tool',
-              content: res
-            });
-          }
-          
-          await runStreamLoop(currentHistory, nextParentId);
-        }
-      } catch (e: unknown) {
-        if (e instanceof Error ? e.name !== 'AbortError' : true) {
-          const errorMsg = `Error: ${e instanceof Error ? e.message : (typeof e === 'string' ? e : 'Failed to get response')}`;
-          await addMessage(sid, 'assistant', errorMsg, activeModelId || undefined, parentMessageId);
-        }
-      }
-    };
-    
-    await runStreamLoop(history, userMsg.id);
-
-    setIsStreaming(false);
-    setStreamingSessionId(null);
-    setStreamingParentId(null);
-    setStreamingContent('');
-    setAbortController(null);
-  }, [activeModelId, sessionId, providers, settings.ollama_host, settings.extraction_model, createSession, updateSession, addMessage, fetchProjectFiles, setAbortController, setIsStreaming, setStreamingContent, appendStreamingContent, navigate, setStreamingSessionId]);
+  }, [activeModelId, sessionId, providers, settings.ollama_host, settings.ollama_num_ctx, settings.extraction_model, createSession, updateSession, addMessage, setIsStreaming, setStreamingContent, navigate, setStreamingSessionId, setStreamingParentId]);
 
   // Auto-send an initial prompt passed from the project workspace (one-shot).
   // Gated on activeModelId: on a cold start models may still be loading, and
@@ -435,12 +346,7 @@ export function ChatPage() {
       // For now, let's call a new internal helper or inline the regenerate stream logic.
       
       // We know `handleSend` adds a user message. We don't want that.
-      setIsStreaming(true);
-      setStreamingSessionId(sessionId);
       setStreamingParentId(parentMsg.id);
-      setStreamingContent('');
-      const abortCtrl = new AbortController();
-      setAbortController(abortCtrl);
 
       try {
         const sorted = [...messages].sort((a, b) => a.sort_order - b.sort_order);
@@ -464,53 +370,70 @@ export function ChatPage() {
         const ollamaEndpoint = settings.ollama_host || defaultProvider.endpoint;
         const provider = providerRegistry.createOllama(defaultProvider.id, ollamaEndpoint);
 
-        // Fetch project context if needed
+        // Same as a normal turn: Rust assembles the prompt, this only keeps
+        // the cached summaries current.
         const currentSession = useSessionStore.getState().sessions.find(s => s.id === sessionId);
         if (currentSession?.project_id) {
-          const proj = useProjectStore.getState().projects.find(p => p.id === currentSession.project_id);
-          if (proj) {
-            const files = useProjectStore.getState().filesByProject[proj.id] || [];
-            const systemMsg = await buildProjectContext({
-              project: proj, files, currentSessionId: sessionId, provider, modelId: settings.extraction_model || activeModelId || 'llama3',
-              budgetTokens: Math.floor((settings.ollama_num_ctx || 32768) * 0.8),
+          try {
+            await refreshSiblingSummaries({
+              projectId: currentSession.project_id,
+              currentSessionId: sessionId,
+              provider,
+              modelId: settings.extraction_model || activeModelId || 'llama3',
             });
-            if (systemMsg) history.unshift({ role: 'system', content: systemMsg });
+          } catch (e) {
+            console.error('Could not refresh the summaries of earlier chats:', e);
           }
         }
-        
+
         const state = useSessionStore.getState();
         const selectedTools = state.activeToolsBySession[sessionId] || [];
-        const activeTools = selectedTools.length > 0 
-          ? availableTools.filter(t => selectedTools.includes(t.function.name))
-          : undefined;
 
-        if (selectedTools.includes('canvas')) {
-          history.unshift({ role: 'system', content: 'You have access to an interactive Canvas panel. When asked to create an application, component, or document, you MUST provide the ENTIRE, completely self-contained code in a SINGLE markdown fenced code block (e.g. ```html or ```react). DO NOT break the code into multiple step-by-step snippets or provide partial updates. Output the final, working code all at once so it can be rendered as a single interactive Canvas. IMPORTANT: To help the system track files, you MUST start the code block with a filename comment on the very first line (e.g. <!-- filename="app.html" --> or // filename="utils.js").' });
-        }
-
-        await provider.streamChat(
-          { model: activeModelId || 'llama3', messages: history, stream: true, tools: activeTools },
-          (chunk) => { if (chunk.content) appendStreamingContent(chunk.content); },
-          abortCtrl.signal
-        );
-
-        const finalContent = useMessageStore.getState().streamingContent;
-        if (finalContent) {
-          await addMessage(sessionId, 'assistant', finalContent, activeModelId || undefined, parentMsg.id);
-        }
+        // Same loop as a normal turn. Regenerating used to duplicate the whole
+        // streaming block here, which is why it silently did nothing after a
+        // tool call: that copy never handled tool calls at all.
+        await startRun({
+          sessionId,
+          modelId: activeModelId || 'llama3',
+          messages: history,
+          parentMessageId: parentMsg.id,
+          toolNames: selectedTools,
+          endpoint: ollamaEndpoint,
+          numCtx: settings.ollama_num_ctx || undefined,
+          extraSystem: selectedTools.includes('canvas') ? CANVAS_SYSTEM_PROMPT : null,
+        });
       } catch (e: unknown) {
-        if (e instanceof Error && e.name !== 'AbortError') {
-          await addMessage(sessionId, 'assistant', `Error: ${e.message}`, activeModelId || undefined, parentMsg.id);
-        }
-      } finally {
         setIsStreaming(false);
         setStreamingSessionId(null);
         setStreamingParentId(null);
-        setStreamingContent('');
-        setAbortController(null);
+        await addMessage(
+          sessionId,
+          'assistant',
+          `Error: ${e instanceof Error ? e.message : String(e)}`,
+          activeModelId || undefined,
+          parentMsg.id
+        );
       }
     }
-  }, [sessionId, activePath, messages, providers, settings.ollama_host, settings.extraction_model, activeModelId, setIsStreaming, setStreamingContent, setAbortController, appendStreamingContent, addMessage]);
+  }, [sessionId, activePath, messages, providers, settings.ollama_host, settings.ollama_num_ctx, settings.extraction_model, activeModelId, setIsStreaming, setStreamingContent, setStreamingSessionId, setStreamingParentId, addMessage]);
+
+  /**
+   * Stop the current run.
+   *
+   * The loop is in Rust, so this asks it to stop and then waits. The loop saves
+   * whatever it had already generated and then sends `run_finished`, which is
+   * what clears the streaming state. Clearing it here would throw the partial
+   * reply off the screen before it had been written down, which is the bug the
+   * old stop button had.
+   */
+  const handleStop = useCallback(() => {
+    const run = sessionId ? useRunStore.getState().runForSession(sessionId) : undefined;
+    if (run && run.status === 'running') {
+      void useRunStore.getState().cancel(run.runId);
+      return;
+    }
+    stopStreaming();
+  }, [sessionId, stopStreaming]);
 
   const handleEditMessage = useCallback(async (id: string, content: string) => {
     const msg = messages.find(m => m.id === id);
@@ -680,7 +603,7 @@ export function ChatPage() {
             </>
           )}
         </div>
-        <ContextIndicator />
+        <ContextIndicator sessionId={sessionId} />
       </div>
 
       {/* Messages / Welcome */}
@@ -812,14 +735,12 @@ export function ChatPage() {
         <ChatInput
           sessionId={sessionId || ''}
           onSend={(c, a) => handleSend(c, a, undefined)}
-          onStop={stopStreaming}
+          onStop={handleStop}
           isStreaming={isStreaming && streamingSessionId === sessionId}
           models={models}
           selectedModelId={activeModelId}
           onModelChange={setActiveModel}
-          modelsLoading={modelsLoading}
-          baseContextTokens={baseContextTokens}
-        />
+          modelsLoading={modelsLoading}        />
       </div>
       </div>
 

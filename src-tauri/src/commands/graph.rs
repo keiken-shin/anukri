@@ -77,7 +77,7 @@ fn category_to_color(category: &str) -> String {
 // project_id = None returns the entire graph (global /knowledge-graph page).
 // Some(id) scopes to one project's nodes/edges.
 #[tauri::command]
-pub fn get_graph_data(project_id: Option<String>, db: State<Database>) -> Result<GraphData, String> {
+pub async fn get_graph_data(project_id: Option<String>, db: State<'_, Database>) -> Result<GraphData, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
 
     let mut node_stmt = conn.prepare(
@@ -125,7 +125,7 @@ pub fn get_graph_data(project_id: Option<String>, db: State<Database>) -> Result
 }
 
 #[tauri::command]
-pub fn create_graph_node(input: CreateNodeInput, db: State<Database>) -> Result<GraphNode, String> {
+pub async fn create_graph_node(input: CreateNodeInput, db: State<'_, Database>) -> Result<GraphNode, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let id = uuid::Uuid::new_v4().to_string();
     let now = chrono::Utc::now().to_rfc3339();
@@ -155,7 +155,7 @@ pub fn create_graph_node(input: CreateNodeInput, db: State<Database>) -> Result<
 }
 
 #[tauri::command]
-pub fn update_node_metadata(id: String, metadata: String, db: State<Database>) -> Result<(), String> {
+pub async fn update_node_metadata(id: String, metadata: String, db: State<'_, Database>) -> Result<(), String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let now = chrono::Utc::now().to_rfc3339();
     conn.execute(
@@ -166,7 +166,7 @@ pub fn update_node_metadata(id: String, metadata: String, db: State<Database>) -
 }
 
 #[tauri::command]
-pub fn create_graph_edge(input: CreateEdgeInput, db: State<Database>) -> Result<GraphEdge, String> {
+pub async fn create_graph_edge(input: CreateEdgeInput, db: State<'_, Database>) -> Result<GraphEdge, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let id = uuid::Uuid::new_v4().to_string();
     let now = chrono::Utc::now().to_rfc3339();
@@ -189,7 +189,7 @@ pub fn create_graph_edge(input: CreateEdgeInput, db: State<Database>) -> Result<
 }
 
 #[tauri::command]
-pub fn update_node_positions(positions: Vec<UpdateNodePositionInput>, db: State<Database>) -> Result<(), String> {
+pub async fn update_node_positions(positions: Vec<UpdateNodePositionInput>, db: State<'_, Database>) -> Result<(), String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let now = chrono::Utc::now().to_rfc3339();
     for pos in positions {
@@ -202,7 +202,7 @@ pub fn update_node_positions(positions: Vec<UpdateNodePositionInput>, db: State<
 }
 
 #[tauri::command]
-pub fn delete_graph_node(id: String, db: State<Database>) -> Result<(), String> {
+pub async fn delete_graph_node(id: String, db: State<'_, Database>) -> Result<(), String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     conn.execute("DELETE FROM graph_nodes WHERE id = ?1", params![id])
         .map_err(|e| e.to_string())?;
@@ -210,7 +210,7 @@ pub fn delete_graph_node(id: String, db: State<Database>) -> Result<(), String> 
 }
 
 #[tauri::command]
-pub fn delete_graph_edge(id: String, db: State<Database>) -> Result<(), String> {
+pub async fn delete_graph_edge(id: String, db: State<'_, Database>) -> Result<(), String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     conn.execute("DELETE FROM graph_edges WHERE id = ?1", params![id])
         .map_err(|e| e.to_string())?;
@@ -233,7 +233,7 @@ pub struct ExtractionRecord {
 }
 
 #[tauri::command]
-pub fn record_graph_extraction(input: ExtractionRecord, db: State<Database>) -> Result<(), String> {
+pub async fn record_graph_extraction(input: ExtractionRecord, db: State<'_, Database>) -> Result<(), String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let id = uuid::Uuid::new_v4().to_string();
     let now = chrono::Utc::now().to_rfc3339();

@@ -41,7 +41,7 @@ fn map_persona(row: &rusqlite::Row) -> rusqlite::Result<Persona> {
 }
 
 #[tauri::command]
-pub fn get_personas(db: State<Database>) -> Result<Vec<Persona>, String> {
+pub async fn get_personas(db: State<'_, Database>) -> Result<Vec<Persona>, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let sql = format!("SELECT {PERSONA_COLS} FROM personas ORDER BY name ASC");
     let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
@@ -50,7 +50,7 @@ pub fn get_personas(db: State<Database>) -> Result<Vec<Persona>, String> {
 }
 
 #[tauri::command]
-pub fn create_persona(input: CreatePersonaInput, db: State<Database>) -> Result<Persona, String> {
+pub async fn create_persona(input: CreatePersonaInput, db: State<'_, Database>) -> Result<Persona, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let id = uuid::Uuid::new_v4().to_string();
     let now = chrono::Utc::now().to_rfc3339();
@@ -72,7 +72,7 @@ pub fn create_persona(input: CreatePersonaInput, db: State<Database>) -> Result<
 }
 
 #[tauri::command]
-pub fn update_persona(id: String, input: UpdatePersonaInput, db: State<Database>) -> Result<(), String> {
+pub async fn update_persona(id: String, input: UpdatePersonaInput, db: State<'_, Database>) -> Result<(), String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let now = chrono::Utc::now().to_rfc3339();
 
@@ -92,7 +92,7 @@ pub fn update_persona(id: String, input: UpdatePersonaInput, db: State<Database>
 }
 
 #[tauri::command]
-pub fn delete_persona(id: String, db: State<Database>) -> Result<(), String> {
+pub async fn delete_persona(id: String, db: State<'_, Database>) -> Result<(), String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     
     // Detach from projects

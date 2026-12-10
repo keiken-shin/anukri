@@ -23,8 +23,10 @@ interface ChatInputProps {
   disabled?: boolean;
   placeholder?: string;
   dropdownDirection?: 'up' | 'down';
-  baseContextTokens?: number;
 }
+
+/** Measured on qwen3.8:27b in the Phase 0 gate. Rust corrects it per model; this is only for the warning. */
+const CHARS_PER_TOKEN = 3.22;
 
 export function ChatInput({
   sessionId,
@@ -38,7 +40,6 @@ export function ChatInput({
   disabled,
   placeholder = 'Ask, think aloud, or paste a passage...',
   dropdownDirection = 'up',
-  baseContextTokens = 0,
 }: ChatInputProps) {
   const { settings } = useSettingsStore();
   const { activeToolsBySession, toggleTool } = useSessionStore();
@@ -55,8 +56,15 @@ export function ChatInput({
   const hasImageAttachments = attachments.some(a => a.type === 'image');
   const preventSubmit = hasImageAttachments && !supportsVision;
 
-  const maxContextTokens = settings.ollama_num_ctx || activeModelInfo?.contextLength || 8192;
-  const estimatedTokens = baseContextTokens + Math.ceil(value.length / 4) + (attachments.length * 1000);
+  // Only the new message is judged here. The history, files and memory are
+  // fitted by the assembler in Rust, which trims old messages and drops whole
+  // sections to fit. The one thing it cannot do is shrink the message being
+  // sent, so that is what this warns about. The budget is the window minus the
+  // quarter Rust keeps back for the answer.
+  const maxContextTokens = Math.floor(
+    (settings.ollama_num_ctx || activeModelInfo?.contextLength || 32768) * 0.75
+  );
+  const estimatedTokens = Math.ceil(value.length / CHARS_PER_TOKEN) + attachments.length * 1000;
   const contextRatio = estimatedTokens / maxContextTokens;
   const isContextWarning = contextRatio > 0.8;
   const isContextCritical = contextRatio > 1.0;
@@ -228,8 +236,8 @@ export function ChatInput({
           <AlertCircle className="h-4 w-4 shrink-0" />
           <span>
             {isContextCritical 
-              ? `Estimated context exceeds limits (${Math.round(estimatedTokens).toLocaleString()} / ${maxContextTokens.toLocaleString()} tokens). Please remove attachments or start a new chat.` 
-              : `Context nearing limit (${Math.round(estimatedTokens).toLocaleString()} / ${maxContextTokens.toLocaleString()} tokens).`}
+              ? `This message is too long for the model (about ${estimatedTokens.toLocaleString()} of ${maxContextTokens.toLocaleString()} tokens). Shorten it or remove attachments.`
+              : `This message is long (about ${estimatedTokens.toLocaleString()} of ${maxContextTokens.toLocaleString()} tokens). Older messages may be left out to fit.`}
           </span>
         </div>
       )}

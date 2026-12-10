@@ -31,7 +31,7 @@ pub struct CreateMessageInput {
 }
 
 #[tauri::command]
-pub fn get_messages(session_id: String, db: State<Database>) -> Result<Vec<Message>, String> {
+pub async fn get_messages(session_id: String, db: State<'_, Database>) -> Result<Vec<Message>, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let mut stmt = conn.prepare(
         "SELECT id, session_id, role, content, model_id, created_at, sort_order, parent_id, attachments, tool_calls, tool_call_id
@@ -58,7 +58,7 @@ pub fn get_messages(session_id: String, db: State<Database>) -> Result<Vec<Messa
 }
 
 #[tauri::command]
-pub fn create_message(input: CreateMessageInput, db: State<Database>) -> Result<Message, String> {
+pub async fn create_message(input: CreateMessageInput, db: State<'_, Database>) -> Result<Message, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let id = uuid::Uuid::new_v4().to_string();
     let now = chrono::Utc::now().to_rfc3339();
@@ -101,7 +101,7 @@ pub fn create_message(input: CreateMessageInput, db: State<Database>) -> Result<
 }
 
 #[tauri::command]
-pub fn update_message(id: String, content: String, db: State<Database>) -> Result<(), String> {
+pub async fn update_message(id: String, content: String, db: State<'_, Database>) -> Result<(), String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     conn.execute(
         "UPDATE messages SET content = ?1 WHERE id = ?2",
@@ -111,7 +111,7 @@ pub fn update_message(id: String, content: String, db: State<Database>) -> Resul
 }
 
 #[tauri::command]
-pub fn delete_message(id: String, db: State<Database>) -> Result<(), String> {
+pub async fn delete_message(id: String, db: State<'_, Database>) -> Result<(), String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     conn.execute("DELETE FROM messages WHERE id = ?1", params![id])
         .map_err(|e| e.to_string())?;
@@ -119,7 +119,7 @@ pub fn delete_message(id: String, db: State<Database>) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn delete_messages_from(session_id: String, from_sort_order: i64, db: State<Database>) -> Result<(), String> {
+pub async fn delete_messages_from(session_id: String, from_sort_order: i64, db: State<'_, Database>) -> Result<(), String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     conn.execute(
         "DELETE FROM messages WHERE session_id = ?1 AND sort_order >= ?2",

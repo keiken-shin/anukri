@@ -1,0 +1,1340 @@
+//! The agent loop.
+//!
+//! This replaces `runStreamLoop`, which lived as a recursive closure inside
+//! `src/pages/ChatPage.tsx`. Three things were wrong with it, and all three are
+//! fixed here:
+//!
+//! 1. **It had no step cap.** A model that kept asking for tools looped until
+//!    the user noticed. There is now a cap, it is stored on the run, and
+//!    hitting it is a recorded outcome rather than a hang.
+//! 2. **It died with the page.** Navigating away killed the run mid-tool-call.
+//!    The loop now runs as a background task and writes to the database, so the
+//!    webview is a viewer and not the engine.
+//! 3. **Cancelling threw the work away.** Stopping wrote the string
+//!    "Error: Request cancelled" over the output. Cancelling now saves whatever
+//!    had already been generated and marks the run cancelled.
+//!
+//! The Phase 0 gate also forced one rule that is easy to get wrong: a thinking
+//! model returns its reasoning in a separate field and shares one output budget
+//! with the answer, so `done_reason: "length"` can look exactly like a normal
+//! empty reply. Here it is always a failure, never an answer.
+//!
+//! What this loop does *not* do yet: assemble context. The webview still builds
+//! the message history, exactly as it did before. The context assembler is
+//! Phase 2, and pulling it forward would have meant moving the project, persona
+//! and attachment logic at the same time as the loop.
+
+use crate::core::events::{self, RunEvent};
+use crate::core::{calibration, context};
+use crate::core::ledger;
+use crate::core::tools::{self, ToolContext};
+use crate::db::Database;
+use rusqlite::params;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use tauri::{AppHandle, Manager, State};
+
+/// How many model calls plus tool calls one run may make before it is stopped.
+///
+/// The gate's grounded run used 14 tool calls to answer one question, so a
+/// small cap would cut off legitimate work. This is a runaway guard, not a
+/// budget.
+pub const DEFAULT_STEP_CAP: usize = 32;
+
+/// The gate's grounded run made 14 tool calls to answer one question, with a
+/// model call between batches. A default below that would cut off legitimate
+/// work, so the floor is checked when this file is compiled rather than left to
+/// a test that could be deleted.
+const _: () = assert!(DEFAULT_STEP_CAP > 14 * 2);
+
+const DEFAULT_NUM_CTX: usize = 32_768;
+const TOOL_PREVIEW_CHARS: usize = 600;
+
+// ── wire types ────────────────────────────────────────────────────────────────
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChatMessage {
+    pub role: String,
+    pub content: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub images: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_calls: Option<Value>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct StartRunInput {
+    pub session_id: String,
+    pub model_id: String,
+    /// The history, already assembled by the webview.
+    pub messages: Vec<ChatMessage>,
+    /// The message the first assistant reply hangs off, for the message tree.
+    pub parent_message_id: Option<String>,
+    /// Tool names the user switched on. Empty means no tools at all.
+    #[serde(default)]
+    pub tool_names: Vec<String>,
+    pub endpoint: String,
+    /// A prompt the UI adds for a feature the backend knows nothing about,
+    /// such as the Canvas panel. It goes through the assembler like anything
+    /// else, so it is counted against the budget rather than smuggled in.
+    #[serde(default)]
+    pub extra_system: Option<String>,
+    #[serde(default)]
+    pub num_ctx: Option<usize>,
+    #[serde(default)]
+    pub step_cap: Option<usize>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct RunRow {
+    pub id: String,
+    pub session_id: String,
+    pub model_id: String,
+    pub status: String,
+    pub step_cap: i64,
+    pub steps_used: i64,
+    pub error: Option<String>,
+    pub started_at: String,
+    pub ended_at: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct StepRow {
+    pub id: String,
+    pub run_id: String,
+    pub idx: i64,
+    pub kind: String,
+    pub tool_name: Option<String>,
+    pub status: String,
+    pub detail: Option<String>,
+    pub prompt_tokens: Option<i64>,
+    pub eval_tokens: Option<i64>,
+    pub done_reason: Option<String>,
+    pub started_at: String,
+    pub ended_at: Option<String>,
+}
+
+// ── cancellation ──────────────────────────────────────────────────────────────
+
+/// The cancel flags of every run currently in flight.
+///
+/// A plain `AtomicBool` per run is enough: the loop checks it between streamed
+/// chunks and between steps, so the worst case is one chunk of extra work.
+#[derive(Default)]
+pub struct RunRegistry {
+    inner: Mutex<HashMap<String, Arc<AtomicBool>>>,
+}
+
+impl RunRegistry {
+    fn register(&self, run_id: &str) -> Arc<AtomicBool> {
+        let flag = Arc::new(AtomicBool::new(false));
+        if let Ok(mut map) = self.inner.lock() {
+            map.insert(run_id.to_string(), flag.clone());
+        }
+        flag
+    }
+
+    fn cancel(&self, run_id: &str) -> bool {
+        match self.inner.lock() {
+            Ok(map) => match map.get(run_id) {
+                Some(flag) => {
+                    flag.store(true, Ordering::SeqCst);
+                    true
+                }
+                None => false,
+            },
+            Err(_) => false,
+        }
+    }
+
+    fn done(&self, run_id: &str) {
+        if let Ok(mut map) = self.inner.lock() {
+            map.remove(run_id);
+        }
+    }
+
+    pub fn active(&self) -> Vec<String> {
+        self.inner
+            .lock()
+            .map(|m| m.keys().cloned().collect())
+            .unwrap_or_default()
+    }
+}
+
+// ── one streamed model call ───────────────────────────────────────────────────
+
+#[derive(Debug, Default)]
+struct ModelReply {
+    /// Content as the UI should show it, with reasoning wrapped in `<think>`.
+    display: String,
+    tool_calls: Vec<Value>,
+    prompt_tokens: Option<u64>,
+    eval_tokens: Option<u64>,
+    done_reason: Option<String>,
+    cancelled: bool,
+}
+
+/// Accumulates Ollama's newline-delimited JSON stream.
+///
+/// Pulled out of the network code so the parsing can be tested on a fixed
+/// stream, which is where the `<think>` handling and the `done_reason` rule
+/// actually live.
+#[derive(Default)]
+struct StreamAccumulator {
+    reply: ModelReply,
+    thinking_open: bool,
+    thinking_closed: bool,
+}
+
+impl StreamAccumulator {
+    /// Handle one JSON line. Returns the text to stream to the UI, if any.
+    fn push_line(&mut self, line: &str) -> Option<String> {
+        let v: Value = serde_json::from_str(line).ok()?;
+        let message = v.get("message");
+
+        let mut emitted = String::new();
+
+        let thinking = message
+            .and_then(|m| {
+                m.get("thinking")
+                    .or_else(|| m.get("reasoning_content"))
+            })
+            .and_then(|t| t.as_str())
+            .filter(|t| !t.is_empty());
+
+        if let Some(t) = thinking {
+            if !self.thinking_open {
+                self.thinking_open = true;
+                emitted.push_str("<think>\n");
+            }
+            emitted.push_str(t);
+        }
+
+        let content = message
+            .and_then(|m| m.get("content"))
+            .and_then(|c| c.as_str())
+            .filter(|c| !c.is_empty());
+
+        if let Some(c) = content {
+            if self.thinking_open && !self.thinking_closed {
+                self.thinking_closed = true;
+                emitted.push_str("\n</think>\n\n");
+            }
+            emitted.push_str(c);
+        }
+
+        if let Some(calls) = message.and_then(|m| m.get("tool_calls")).and_then(|c| c.as_array()) {
+            self.reply.tool_calls.extend(calls.iter().cloned());
+        }
+
+        if let Some(n) = v.get("prompt_eval_count").and_then(|n| n.as_u64()) {
+            self.reply.prompt_tokens = Some(n);
+        }
+        if let Some(n) = v.get("eval_count").and_then(|n| n.as_u64()) {
+            self.reply.eval_tokens = Some(n);
+        }
+        if let Some(r) = v.get("done_reason").and_then(|r| r.as_str()) {
+            self.reply.done_reason = Some(r.to_string());
+        }
+
+        if v.get("done").and_then(|d| d.as_bool()).unwrap_or(false)
+            && self.thinking_open
+            && !self.thinking_closed
+        {
+            // The stream ended while still inside the reasoning block. Close
+            // the tag so the UI does not render the rest of the chat as
+            // reasoning.
+            self.thinking_closed = true;
+            emitted.push_str("\n</think>\n");
+        }
+
+        self.reply.display.push_str(&emitted);
+        if emitted.is_empty() {
+            None
+        } else {
+            Some(emitted)
+        }
+    }
+
+    fn finish(self) -> ModelReply {
+        self.reply
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn stream_model_call(
+    app: &AppHandle,
+    endpoint: &str,
+    model_id: &str,
+    system: Option<&str>,
+    messages: &[ChatMessage],
+    tool_defs: &[Value],
+    num_ctx: usize,
+    run_id: &str,
+    cancel: &Arc<AtomicBool>,
+) -> Result<ModelReply, String> {
+    // The assembled system message goes in front on every step. It is held
+    // apart from the history so that trimming old turns can never drop it.
+    let mut wire: Vec<ChatMessage> = Vec::with_capacity(messages.len() + 1);
+    if let Some(s) = system.filter(|s| !s.trim().is_empty()) {
+        wire.push(ChatMessage {
+            role: "system".into(),
+            content: s.to_string(),
+            images: None,
+            tool_calls: None,
+        });
+    }
+    wire.extend_from_slice(messages);
+
+    let mut body = json!({
+        "model": model_id,
+        "messages": wire,
+        "stream": true,
+        "options": { "num_ctx": num_ctx },
+    });
+    if !tool_defs.is_empty() {
+        body["tools"] = json!(tool_defs);
+    }
+
+    let client = reqwest::Client::builder()
+        .build()
+        .map_err(|e| format!("Could not build the HTTP client: {}", e))?;
+
+    let res = client
+        .post(format!("{}/api/chat", endpoint.trim_end_matches('/')))
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| format!("Could not reach the model at {}: {}", endpoint, e))?;
+
+    if !res.status().is_success() {
+        let status = res.status();
+        let text = res.text().await.unwrap_or_default();
+        let detail = serde_json::from_str::<Value>(&text)
+            .ok()
+            .and_then(|v| v.get("error").and_then(|e| e.as_str()).map(String::from))
+            .unwrap_or_else(|| text.chars().take(300).collect());
+        return Err(format!("The model returned HTTP {}: {}", status, detail));
+    }
+
+    let mut acc = StreamAccumulator::default();
+    let mut buffer = String::new();
+    let mut res = res;
+
+    loop {
+        if cancel.load(Ordering::SeqCst) {
+            let mut reply = acc.finish();
+            reply.cancelled = true;
+            return Ok(reply);
+        }
+
+        let chunk = match res.chunk().await {
+            Ok(Some(c)) => c,
+            Ok(None) => break,
+            Err(e) => return Err(format!("The model stream broke: {}", e)),
+        };
+
+        buffer.push_str(&String::from_utf8_lossy(&chunk));
+
+        while let Some(nl) = buffer.find('\n') {
+            let line = buffer[..nl].trim().to_string();
+            buffer.drain(..=nl);
+            if line.is_empty() {
+                continue;
+            }
+            if let Some(text) = acc.push_line(&line) {
+                events::emit(
+                    app,
+                    &RunEvent::Token {
+                        run_id: run_id.to_string(),
+                        text,
+                    },
+                );
+            }
+        }
+    }
+
+    // Whatever is left with no trailing newline is still a line.
+    let tail = buffer.trim().to_string();
+    if !tail.is_empty() {
+        if let Some(text) = acc.push_line(&tail) {
+            events::emit(
+                app,
+                &RunEvent::Token {
+                    run_id: run_id.to_string(),
+                    text,
+                },
+            );
+        }
+    }
+
+    Ok(acc.finish())
+}
+
+// ── the loop ──────────────────────────────────────────────────────────────────
+
+struct RunOutcome {
+    status: &'static str,
+    steps_used: usize,
+    error: Option<String>,
+}
+
+/// Whether the loop may take another step.
+///
+/// This is the runaway guard and the stop button, in one place, so both can be
+/// tested without a model or a database behind them.
+#[derive(Debug, PartialEq, Eq)]
+enum Gate {
+    Proceed,
+    Cancelled,
+    Capped,
+}
+
+fn gate(steps: usize, step_cap: usize, cancelled: bool) -> Gate {
+    // Cancel wins over the cap: if the user pressed stop, say stopped.
+    if cancelled {
+        Gate::Cancelled
+    } else if steps >= step_cap {
+        Gate::Capped
+    } else {
+        Gate::Proceed
+    }
+}
+
+/// What to do once a model call has come back.
+#[derive(Debug, PartialEq, Eq)]
+enum AfterReply {
+    /// Stop the run with this status.
+    Stop(&'static str),
+    /// Run the tool calls the model asked for, then call it again.
+    RunTools,
+}
+
+fn after_reply(cancelled: bool, truncated: bool, has_tool_calls: bool) -> AfterReply {
+    if cancelled {
+        // Partial output has already been saved by this point.
+        AfterReply::Stop("cancelled")
+    } else if truncated {
+        // `done_reason: "length"` is never an answer. The Phase 0 gate proved
+        // it arrives looking like a normal empty reply.
+        AfterReply::Stop("failed")
+    } else if has_tool_calls {
+        AfterReply::RunTools
+    } else {
+        AfterReply::Stop("done")
+    }
+}
+
+fn cap_message(step_cap: usize) -> String {
+    format!(
+        "Stopped after {} steps, the limit for one run. The model kept asking for more tools.",
+        step_cap
+    )
+}
+
+/// Emit an event to the webview and store it if it is durable.
+///
+/// The stored order comes from the database, not from a counter here, so the
+/// event `start_run` writes and the events the spawned loop writes cannot
+/// collide.
+fn publish(app: &AppHandle, db: &Database, event: RunEvent) {
+    events::emit(app, &event);
+    if let Err(e) = ledger::record_event(db, &event) {
+        eprintln!("[run] could not store {}: {}", event.kind(), e);
+    }
+}
+
+// The run's whole starting state. Bundling it into a struct would just be
+// this list with a name in front of it.
+#[allow(clippy::too_many_arguments)]
+async fn drive(
+    app: AppHandle,
+    mut input: StartRunInput,
+    run_id: String,
+    step_cap: usize,
+    num_ctx: usize,
+    ctx: ToolContext,
+    tool_defs: Vec<Value>,
+    cancel: Arc<AtomicBool>,
+) -> RunOutcome {
+    let db = app.state::<Database>();
+    let db: &Database = &db;
+    let mut history = std::mem::take(&mut input.messages);
+    let mut parent = input.parent_message_id.clone();
+    let mut steps = 0usize;
+
+    // Build the prompt on purpose, once, before the first model call. The
+    // system message is kept apart from `history` so that trimming the
+    // conversation on a later step can never throw away the memory blocks or
+    // the project's instructions.
+    let tools_text = if tool_defs.is_empty() {
+        String::new()
+    } else {
+        serde_json::to_string(&tool_defs).unwrap_or_default()
+    };
+    let assembled = context::assemble(
+        db,
+        context::Inputs {
+            num_ctx,
+            model_id: input.model_id.clone(),
+            scope: ctx.scope.clone(),
+            tools: tools_text.clone(),
+            persona: match (
+                ledger::persona_for_session(db, &input.session_id),
+                input.extra_system.clone().filter(|s| !s.trim().is_empty()),
+            ) {
+                (Some(p), Some(e)) => Some(format!("{}\n\n{}", p, e)),
+                (Some(p), None) => Some(p),
+                (None, extra) => extra,
+            },
+            project_instructions: ledger::instructions_for_session(db, &input.session_id),
+            files: ledger::project_files_for_session(
+                db,
+                &input.session_id,
+                crate::commands::objects::get_objects_dir(&app).ok().as_deref(),
+            ),
+            earlier_sessions: ledger::sibling_summaries(db, &input.session_id),
+            messages: history,
+        },
+    );
+    history = assembled.messages;
+    let system = assembled.system.clone();
+    let _ = context::save_report(db, &run_id, &assembled.report);
+    publish(
+        &app,
+        db,
+        RunEvent::ContextReady {
+            run_id: run_id.clone(),
+            report: assembled.report.clone(),
+        },
+    );
+
+    loop {
+        match gate(steps, step_cap, cancel.load(Ordering::SeqCst)) {
+            Gate::Cancelled => {
+                return RunOutcome {
+                    status: "cancelled",
+                    steps_used: steps,
+                    error: None,
+                }
+            }
+            Gate::Capped => {
+                return RunOutcome {
+                    status: "capped",
+                    steps_used: steps,
+                    error: Some(cap_message(step_cap)),
+                }
+            }
+            Gate::Proceed => {}
+        }
+
+        // ── the model call ───────────────────────────────────────────────────
+        steps += 1;
+        let idx = steps;
+        publish(
+            &app,
+            db,
+            RunEvent::StepStarted {
+                run_id: run_id.clone(),
+                idx,
+                step_kind: "model".into(),
+                tool_name: None,
+            },
+        );
+        let step_id = ledger::start_step(db, &run_id, idx, "model", None).unwrap_or_default();
+
+        let reply = stream_model_call(
+            &app,
+            &input.endpoint,
+            &input.model_id,
+            system.as_deref(),
+            &history,
+            &tool_defs,
+            num_ctx,
+            &run_id,
+            &cancel,
+        )
+        .await;
+
+        let reply = match reply {
+            Ok(r) => r,
+            Err(e) => {
+                let _ = ledger::finish_step(db, &step_id, "error", Some(&e), None, None, None);
+                publish(
+                    &app,
+                    db,
+                    RunEvent::StepFinished {
+                        run_id: run_id.clone(),
+                        idx,
+                        status: "error".into(),
+                        detail: Some(e.clone()),
+                        prompt_tokens: None,
+                        eval_tokens: None,
+                        done_reason: None,
+                    },
+                );
+                // Keep the error where the user will see it, in the chat.
+                save_assistant(&app, db, &run_id, &input, &format!("Error: {}", e), None, parent.as_deref());
+                return RunOutcome {
+                    status: "failed",
+                    steps_used: steps,
+                    error: Some(e),
+                };
+            }
+        };
+
+        let truncated = reply.done_reason.as_deref() == Some("length");
+
+        // Save whatever came back, even on cancel, even on truncation. Partial
+        // output is the user's work and is never thrown away.
+        let tool_calls_json = if reply.tool_calls.is_empty() {
+            None
+        } else {
+            serde_json::to_string(&reply.tool_calls).ok()
+        };
+
+        if !reply.display.is_empty() || tool_calls_json.is_some() {
+            if let Some(id) = save_assistant(
+                &app,
+                db,
+                &run_id,
+                &input,
+                &reply.display,
+                tool_calls_json.as_deref(),
+                parent.as_deref(),
+            ) {
+                parent = Some(id);
+            }
+        }
+
+        let status = if reply.cancelled {
+            "cancelled"
+        } else if truncated {
+            "error"
+        } else {
+            "ok"
+        };
+
+        // `done_reason: "length"` means the answer was cut off at the output
+        // limit. The Phase 0 gate proved this arrives looking like a perfectly
+        // normal empty reply, so it is recorded and surfaced, never accepted.
+        let detail = if truncated {
+            Some(
+                "The model ran out of output budget, so this answer is cut off. \
+                 On a thinking model the hidden reasoning shares that budget."
+                    .to_string(),
+            )
+        } else {
+            None
+        };
+
+        // Correct this model's characters-per-token from what it actually
+        // read. The next prompt is budgeted a little more accurately than
+        // this one was.
+        if let Some(pt) = reply.prompt_tokens {
+            // The stored ratio is for text, so the tool definitions, which
+            // Ollama counts as prompt tokens, are taken out of the sample.
+            let sent: usize = system.as_deref().map(|s| s.chars().count()).unwrap_or(0)
+                + history.iter().map(|m| m.content.chars().count()).sum::<usize>();
+            let text = calibration::text_tokens(pt as usize, tools_text.chars().count());
+            calibration::record(db, &input.model_id, sent, text);
+        }
+
+        let _ = ledger::finish_step(
+            db,
+            &step_id,
+            status,
+            detail.as_deref(),
+            reply.prompt_tokens,
+            reply.eval_tokens,
+            reply.done_reason.as_deref(),
+        );
+        publish(
+            &app,
+            db,
+            RunEvent::StepFinished {
+                run_id: run_id.clone(),
+                idx,
+                status: status.into(),
+                detail: detail.clone(),
+                prompt_tokens: reply.prompt_tokens,
+                eval_tokens: reply.eval_tokens,
+                done_reason: reply.done_reason.clone(),
+            },
+        );
+
+        match after_reply(reply.cancelled, truncated, !reply.tool_calls.is_empty()) {
+            AfterReply::Stop(status) => {
+                return RunOutcome {
+                    status,
+                    steps_used: steps,
+                    // Only the truncation case has something to explain. A
+                    // cancel and a clean finish are not errors.
+                    error: if status == "failed" { detail } else { None },
+                }
+            }
+            AfterReply::RunTools => {}
+        }
+
+        // ── the tool calls ───────────────────────────────────────────────────
+        history.push(ChatMessage {
+            role: "assistant".into(),
+            content: reply.display.clone(),
+            images: None,
+            tool_calls: Some(json!(reply.tool_calls)),
+        });
+
+        for call in &reply.tool_calls {
+            // The same guard applies inside the tool batch. A model can ask
+            // for twenty tools in one reply, and each one is a step.
+            match gate(steps, step_cap, cancel.load(Ordering::SeqCst)) {
+                Gate::Cancelled => {
+                    return RunOutcome {
+                        status: "cancelled",
+                        steps_used: steps,
+                        error: None,
+                    }
+                }
+                Gate::Capped => {
+                    return RunOutcome {
+                        status: "capped",
+                        steps_used: steps,
+                        error: Some(cap_message(step_cap)),
+                    }
+                }
+                Gate::Proceed => {}
+            }
+
+            steps += 1;
+            let t_idx = steps;
+            let name = call
+                .get("function")
+                .and_then(|f| f.get("name"))
+                .and_then(|n| n.as_str())
+                .unwrap_or("")
+                .to_string();
+            let args = normalise_arguments(call);
+
+            publish(&app, db,
+                RunEvent::StepStarted {
+                    run_id: run_id.clone(),
+                    idx: t_idx,
+                    step_kind: "tool".into(),
+                    tool_name: Some(name.clone()),
+                },
+            );
+            publish(&app, db,
+                RunEvent::ToolCall {
+                    run_id: run_id.clone(),
+                    idx: t_idx,
+                    tool_name: name.clone(),
+                    arguments: args.to_string(),
+                },
+            );
+
+            let t_step = ledger::start_step(db, &run_id, t_idx, "tool", Some(&name)).unwrap_or_default();
+
+            // A tool the user did not switch on is refused here rather than
+            // run. The model is told why, which is something it can act on.
+            let result = if !input.tool_names.iter().any(|n| n == &name) {
+                json!({
+                    "error": format!(
+                        "The tool \"{}\" is not enabled for this chat. Enabled: {}.",
+                        name,
+                        if input.tool_names.is_empty() { "none".to_string() } else { input.tool_names.join(", ") }
+                    )
+                })
+            } else {
+                tools::execute(&name, &args, &ctx, db).await
+            };
+
+            let ok = result.get("error").is_none();
+            let payload = serde_json::to_string(&result).unwrap_or_else(|_| "{}".into());
+
+            let _ = ledger::finish_step(
+                db,
+                &t_step,
+                if ok { "ok" } else { "error" },
+                result.get("error").and_then(|e| e.as_str()),
+                None,
+                None,
+                None,
+            );
+            publish(&app, db,
+                RunEvent::ToolResult {
+                    run_id: run_id.clone(),
+                    idx: t_idx,
+                    tool_name: name.clone(),
+                    ok,
+                    preview: events::preview(&payload, TOOL_PREVIEW_CHARS),
+                },
+            );
+            publish(&app, db,
+                RunEvent::StepFinished {
+                    run_id: run_id.clone(),
+                    idx: t_idx,
+                    status: if ok { "ok".into() } else { "error".into() },
+                    detail: result.get("error").and_then(|e| e.as_str()).map(String::from),
+                    prompt_tokens: None,
+                    eval_tokens: None,
+                    done_reason: None,
+                },
+            );
+
+            let call_id = call.get("id").and_then(|i| i.as_str());
+            if let Ok(id) = ledger::append_message(
+                db,
+                &input.session_id,
+                "tool",
+                &payload,
+                Some(&input.model_id),
+                parent.as_deref(),
+                None,
+                call_id,
+            ) {
+                publish(
+                    &app,
+                    db,
+                    RunEvent::MessageSaved {
+                        run_id: run_id.clone(),
+                        message_id: id.clone(),
+                        role: "tool".into(),
+                    },
+                );
+                parent = Some(id);
+            }
+
+            history.push(ChatMessage {
+                role: "tool".into(),
+                content: payload,
+                images: None,
+                tool_calls: None,
+            });
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn save_assistant(
+    app: &AppHandle,
+    db: &Database,
+    run_id: &str,
+    input: &StartRunInput,
+    content: &str,
+    tool_calls: Option<&str>,
+    parent: Option<&str>,
+) -> Option<String> {
+    match ledger::append_message(
+        db,
+        &input.session_id,
+        "assistant",
+        content,
+        Some(&input.model_id),
+        parent,
+        tool_calls,
+        None,
+    ) {
+        Ok(id) => {
+            publish(app, db,
+                RunEvent::MessageSaved {
+                    run_id: run_id.to_string(),
+                    message_id: id.clone(),
+                    role: "assistant".into(),
+                },
+            );
+            Some(id)
+        }
+        Err(e) => {
+            eprintln!("[run] could not save the assistant message: {}", e);
+            None
+        }
+    }
+}
+
+/// Ollama sends tool arguments as an object, but some models send a JSON
+/// string instead. Accept both so a formatting quirk is not a failed run.
+fn normalise_arguments(call: &Value) -> Value {
+    let raw = call
+        .get("function")
+        .and_then(|f| f.get("arguments"))
+        .cloned()
+        .unwrap_or_else(|| json!({}));
+
+    match &raw {
+        Value::String(s) => serde_json::from_str(s).unwrap_or_else(|_| json!({})),
+        Value::Object(_) => raw,
+        Value::Null => json!({}),
+        _ => json!({}),
+    }
+}
+
+// ── commands ──────────────────────────────────────────────────────────────────
+
+/// Start a run and return its id straight away.
+///
+/// The loop itself is spawned, so this command does not hold the IPC thread
+/// and the webview is free to navigate away.
+#[tauri::command]
+pub async fn start_run(app: AppHandle, input: StartRunInput) -> Result<String, String> {
+    if input.messages.is_empty() {
+        return Err("A run needs at least one message.".into());
+    }
+
+    let run_id = uuid::Uuid::new_v4().to_string();
+
+    let (step_cap, num_ctx, root, scope) = {
+        let db = app.state::<Database>();
+        let step_cap = input
+            .step_cap
+            .or_else(|| {
+                ledger::setting(&db, "run_step_cap").and_then(|v| v.parse::<usize>().ok())
+            })
+            .filter(|c| *c > 0)
+            .unwrap_or(DEFAULT_STEP_CAP);
+
+        let num_ctx = input
+            .num_ctx
+            .or_else(|| {
+                ledger::setting(&db, "ollama_num_ctx").and_then(|v| v.parse::<usize>().ok())
+            })
+            .filter(|c| *c > 0)
+            .unwrap_or(DEFAULT_NUM_CTX);
+
+        let root = ledger::workspace_root_for_session(&db, &input.session_id);
+        let scope = ledger::project_for_session(&db, &input.session_id);
+
+        ledger::create_run(&db, &run_id, &input.session_id, &input.model_id, step_cap)?;
+        (step_cap, num_ctx, root, scope)
+    };
+
+    let ctx = ToolContext::with_root(root).in_scope(scope);
+
+    // Only offer what the user switched on and what this session can actually
+    // use. A file tool with no workspace is never advertised.
+    let tool_defs: Vec<Value> = tools::definitions(&ctx)
+        .into_iter()
+        .filter(|d| {
+            d["function"]["name"]
+                .as_str()
+                .map(|n| input.tool_names.iter().any(|want| want == n))
+                .unwrap_or(false)
+        })
+        .collect();
+
+    let offered: Vec<String> = tool_defs
+        .iter()
+        .filter_map(|d| d["function"]["name"].as_str().map(String::from))
+        .collect();
+
+    let registry = app.state::<RunRegistry>();
+    let cancel = registry.register(&run_id);
+
+    {
+        let db = app.state::<Database>();
+        publish(&app, &db,
+            RunEvent::RunStarted {
+                run_id: run_id.clone(),
+                session_id: input.session_id.clone(),
+                model_id: input.model_id.clone(),
+                step_cap,
+                tools: offered,
+            },
+        );
+    }
+
+    let spawn_app = app.clone();
+    let spawn_run_id = run_id.clone();
+    tauri::async_runtime::spawn(async move {
+        let outcome = drive(
+            spawn_app.clone(),
+            input,
+            spawn_run_id.clone(),
+            step_cap,
+            num_ctx,
+            ctx,
+            tool_defs,
+            cancel,
+        )
+        .await;
+
+        let db = spawn_app.state::<Database>();
+        let _ = ledger::finish_run(
+            &db,
+            &spawn_run_id,
+            outcome.status,
+            outcome.steps_used,
+            outcome.error.as_deref(),
+        );
+
+        publish(&spawn_app, &db,
+            RunEvent::RunFinished {
+                run_id: spawn_run_id.clone(),
+                status: outcome.status.to_string(),
+                steps_used: outcome.steps_used,
+                error: outcome.error,
+            },
+        );
+
+        spawn_app.state::<RunRegistry>().done(&spawn_run_id);
+    });
+
+    Ok(run_id)
+}
+
+/// Ask a run to stop. Whatever it has produced so far is kept.
+#[tauri::command]
+pub async fn cancel_run(run_id: String, registry: State<'_, RunRegistry>) -> Result<bool, String> {
+    Ok(registry.cancel(&run_id))
+}
+
+/// Runs still in flight, so a reopened window can tell what is working.
+#[tauri::command]
+pub async fn active_runs(registry: State<'_, RunRegistry>) -> Result<Vec<String>, String> {
+    Ok(registry.active())
+}
+
+/// The tools this build knows about, and whether this session could use them.
+#[tauri::command]
+pub async fn list_tools(session_id: Option<String>, db: State<'_, Database>) -> Result<Value, String> {
+    let root = session_id
+        .as_deref()
+        .and_then(|s| ledger::workspace_root_for_session(&db, s));
+    let ctx = ToolContext::with_root(root);
+    Ok(json!({
+        "available": tools::definitions(&ctx),
+        "all": tools::all_names(),
+        "has_workspace": ctx.root.is_some(),
+    }))
+}
+
+/// The memory blocks for a session, for the UI to show and let the user edit.
+#[tauri::command]
+pub async fn get_memory_blocks(
+    session_id: Option<String>,
+    project_id: Option<String>,
+    db: State<'_, Database>,
+) -> Result<Vec<crate::core::blocks::Block>, String> {
+    crate::core::blocks::load(&db, &scope_for(&db, session_id, project_id))
+}
+
+/// Which blocks a screen is looking at.
+///
+/// A project screen names its project outright. A chat has to be asked which
+/// project it belongs to, and a loose chat belongs to none, which is the
+/// global scope.
+fn scope_for(db: &Database, session_id: Option<String>, project_id: Option<String>) -> String {
+    project_id
+        .filter(|p| !p.trim().is_empty())
+        .or_else(|| {
+            session_id
+                .as_deref()
+                .and_then(|s| ledger::project_for_session(db, s))
+        })
+        .unwrap_or_else(|| crate::core::blocks::GLOBAL.to_string())
+}
+
+/// Let the user correct a block by hand.
+///
+/// The agent writes through tools, which refuse an overflow. A person editing
+/// their own notes gets the same cap, because the cap is what keeps memory
+/// from quietly eating the context window.
+#[tauri::command]
+pub async fn set_memory_block(
+    session_id: Option<String>,
+    project_id: Option<String>,
+    label: String,
+    content: String,
+    db: State<'_, Database>,
+) -> Result<crate::core::blocks::Block, String> {
+    let scope = scope_for(&db, session_id, project_id);
+    crate::core::blocks::set(&db, &scope, &label, &content)
+}
+
+/// What the assembler decided for a session's latest run: what went in, what
+/// was cut, and why. This is how the chat header shows the budget again after
+/// a reload, when the live event is long gone.
+#[tauri::command]
+pub async fn get_context_report(
+    session_id: String,
+    db: State<'_, Database>,
+) -> Result<Option<context::ContextReport>, String> {
+    context::latest_report(&db, &session_id)
+}
+
+#[tauri::command]
+pub async fn get_run(run_id: String, db: State<'_, Database>) -> Result<Option<RunRow>, String> {
+    let conn = db.conn.lock().map_err(|e| e.to_string())?;
+    let row = conn.query_row(
+        "SELECT id, session_id, model_id, status, step_cap, steps_used, error, started_at, ended_at
+         FROM runs WHERE id = ?1",
+        params![run_id],
+        map_run,
+    );
+    match row {
+        Ok(r) => Ok(Some(r)),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+#[tauri::command]
+pub async fn get_session_runs(
+    session_id: String,
+    db: State<'_, Database>,
+) -> Result<Vec<RunRow>, String> {
+    let conn = db.conn.lock().map_err(|e| e.to_string())?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT id, session_id, model_id, status, step_cap, steps_used, error, started_at, ended_at
+             FROM runs WHERE session_id = ?1 ORDER BY started_at DESC",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map(params![session_id], map_run)
+        .map_err(|e| e.to_string())?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn get_run_steps(run_id: String, db: State<'_, Database>) -> Result<Vec<StepRow>, String> {
+    let conn = db.conn.lock().map_err(|e| e.to_string())?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT id, run_id, idx, kind, tool_name, status, detail, prompt_tokens, eval_tokens,
+                    done_reason, started_at, ended_at
+             FROM steps WHERE run_id = ?1 ORDER BY idx ASC",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map(params![run_id], |row| {
+            Ok(StepRow {
+                id: row.get(0)?,
+                run_id: row.get(1)?,
+                idx: row.get(2)?,
+                kind: row.get(3)?,
+                tool_name: row.get(4)?,
+                status: row.get(5)?,
+                detail: row.get(6)?,
+                prompt_tokens: row.get(7)?,
+                eval_tokens: row.get(8)?,
+                done_reason: row.get(9)?,
+                started_at: row.get(10)?,
+                ended_at: row.get(11)?,
+            })
+        })
+        .map_err(|e| e.to_string())?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+}
+
+fn map_run(row: &rusqlite::Row) -> rusqlite::Result<RunRow> {
+    Ok(RunRow {
+        id: row.get(0)?,
+        session_id: row.get(1)?,
+        model_id: row.get(2)?,
+        status: row.get(3)?,
+        step_cap: row.get(4)?,
+        steps_used: row.get(5)?,
+        error: row.get(6)?,
+        started_at: row.get(7)?,
+        ended_at: row.get(8)?,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lines(acc: &mut StreamAccumulator, raw: &[&str]) -> String {
+        let mut out = String::new();
+        for l in raw {
+            if let Some(t) = acc.push_line(l) {
+                out.push_str(&t);
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn plain_content_streams_through_unchanged() {
+        let mut acc = StreamAccumulator::default();
+        let streamed = lines(
+            &mut acc,
+            &[
+                r#"{"message":{"role":"assistant","content":"Hello"}}"#,
+                r#"{"message":{"role":"assistant","content":" world"},"done":true,"done_reason":"stop","prompt_eval_count":11,"eval_count":2}"#,
+            ],
+        );
+        assert_eq!(streamed, "Hello world");
+        let reply = acc.finish();
+        assert_eq!(reply.display, "Hello world");
+        assert_eq!(reply.prompt_tokens, Some(11));
+        assert_eq!(reply.eval_tokens, Some(2));
+        assert_eq!(reply.done_reason.as_deref(), Some("stop"));
+        assert!(reply.tool_calls.is_empty());
+    }
+
+    #[test]
+    fn reasoning_is_wrapped_and_closed_before_the_answer() {
+        let mut acc = StreamAccumulator::default();
+        lines(
+            &mut acc,
+            &[
+                r#"{"message":{"thinking":"Let me check."}}"#,
+                r#"{"message":{"thinking":" Still checking."}}"#,
+                r#"{"message":{"content":"The answer is 7."},"done":true,"done_reason":"stop"}"#,
+            ],
+        );
+        let reply = acc.finish();
+        assert_eq!(
+            reply.display,
+            "<think>\nLet me check. Still checking.\n</think>\n\nThe answer is 7."
+        );
+    }
+
+    #[test]
+    fn the_older_reasoning_field_name_also_works() {
+        let mut acc = StreamAccumulator::default();
+        lines(
+            &mut acc,
+            &[
+                r#"{"message":{"reasoning_content":"hmm"}}"#,
+                r#"{"message":{"content":"ok"},"done":true}"#,
+            ],
+        );
+        assert_eq!(acc.finish().display, "<think>\nhmm\n</think>\n\nok");
+    }
+
+    #[test]
+    fn a_stream_that_ends_inside_reasoning_still_closes_the_tag() {
+        // This is the shape of the bug the Phase 0 gate hit: all of the output
+        // budget went to reasoning and no answer ever arrived.
+        let mut acc = StreamAccumulator::default();
+        lines(
+            &mut acc,
+            &[
+                r#"{"message":{"thinking":"The user is asking"}}"#,
+                r#"{"message":{"content":""},"done":true,"done_reason":"length","eval_count":32}"#,
+            ],
+        );
+        let reply = acc.finish();
+        assert!(reply.display.starts_with("<think>\n"));
+        assert!(
+            reply.display.ends_with("</think>\n"),
+            "an unclosed think tag would make the UI render the rest of the chat as reasoning"
+        );
+        // And the loop can see it was cut off rather than empty.
+        assert_eq!(reply.done_reason.as_deref(), Some("length"));
+    }
+
+    #[test]
+    fn tool_calls_are_collected() {
+        let mut acc = StreamAccumulator::default();
+        lines(
+            &mut acc,
+            &[
+                r#"{"message":{"content":"","tool_calls":[{"function":{"name":"list_dir","arguments":{"path":"."}}}]},"done":true,"done_reason":"stop"}"#,
+            ],
+        );
+        let reply = acc.finish();
+        assert_eq!(reply.tool_calls.len(), 1);
+        assert_eq!(reply.tool_calls[0]["function"]["name"], "list_dir");
+    }
+
+    #[test]
+    fn malformed_lines_are_skipped_not_fatal() {
+        let mut acc = StreamAccumulator::default();
+        let streamed = lines(
+            &mut acc,
+            &[
+                "not json at all",
+                "{\"half\": ",
+                r#"{"message":{"content":"fine"},"done":true}"#,
+            ],
+        );
+        assert_eq!(streamed, "fine");
+    }
+
+    #[test]
+    fn arguments_sent_as_a_json_string_are_accepted() {
+        // Some models return arguments as a string rather than an object.
+        let call = json!({"function":{"name":"read_file","arguments":"{\"path\":\"src/main.rs\"}"}});
+        assert_eq!(normalise_arguments(&call)["path"], "src/main.rs");
+
+        let call = json!({"function":{"name":"read_file","arguments":{"path":"a.txt"}}});
+        assert_eq!(normalise_arguments(&call)["path"], "a.txt");
+
+        // Nonsense becomes an empty object, so the tool reports a missing
+        // argument instead of the run dying.
+        let call = json!({"function":{"name":"read_file","arguments":42}});
+        assert_eq!(normalise_arguments(&call), json!({}));
+        let call = json!({"function":{"name":"read_file"}});
+        assert_eq!(normalise_arguments(&call), json!({}));
+    }
+
+    #[test]
+    fn the_registry_tracks_and_cancels_a_run() {
+        let reg = RunRegistry::default();
+        let flag = reg.register("r1");
+        assert!(!flag.load(Ordering::SeqCst));
+        assert_eq!(reg.active(), vec!["r1".to_string()]);
+
+        assert!(reg.cancel("r1"));
+        assert!(flag.load(Ordering::SeqCst), "the loop reads this flag to stop");
+
+        // Cancelling something that is not running is reported, not an error.
+        assert!(!reg.cancel("nope"));
+
+        reg.done("r1");
+        assert!(reg.active().is_empty());
+    }
+
+    #[test]
+    fn the_cap_stops_a_runaway_loop() {
+        // This is the bug that was in ChatPage.tsx: the loop recursed with no
+        // limit, so a model that kept asking for tools ran until noticed.
+        assert_eq!(gate(0, 4, false), Gate::Proceed);
+        assert_eq!(gate(3, 4, false), Gate::Proceed);
+        assert_eq!(gate(4, 4, false), Gate::Capped);
+        assert_eq!(gate(99, 4, false), Gate::Capped);
+        assert!(cap_message(4).contains("4 steps"));
+    }
+
+    #[test]
+    fn cancel_stops_the_loop_and_outranks_the_cap() {
+        assert_eq!(gate(0, 4, true), Gate::Cancelled);
+        // Even at the cap, a cancelled run is reported as cancelled, because
+        // that is what the user did.
+        assert_eq!(gate(4, 4, true), Gate::Cancelled);
+    }
+
+    #[test]
+    fn a_cap_of_zero_cannot_run_forever() {
+        assert_eq!(gate(0, 0, false), Gate::Capped);
+    }
+
+    #[test]
+    fn a_reply_with_no_tool_calls_finishes_the_run() {
+        assert_eq!(after_reply(false, false, false), AfterReply::Stop("done"));
+        assert_eq!(after_reply(false, false, true), AfterReply::RunTools);
+    }
+
+    #[test]
+    fn a_truncated_reply_fails_the_run_even_with_tool_calls() {
+        // done_reason "length" is never an answer. Carrying on from a cut-off
+        // reply would act on half a thought.
+        assert_eq!(after_reply(false, true, false), AfterReply::Stop("failed"));
+        assert_eq!(after_reply(false, true, true), AfterReply::Stop("failed"));
+    }
+
+    #[test]
+    fn cancelling_mid_reply_reports_cancelled_not_failed() {
+        // Partial output is saved before this decision is taken, so the user
+        // keeps the work either way.
+        assert_eq!(after_reply(true, false, false), AfterReply::Stop("cancelled"));
+        assert_eq!(after_reply(true, true, true), AfterReply::Stop("cancelled"));
+    }
+
+}

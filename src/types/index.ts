@@ -23,6 +23,14 @@ export interface Project {
   color?: string;
   is_pinned: boolean;
   persona_id?: string;
+  /**
+   * The folder on disk this project works in.
+   *
+   * The model's file tools are confined to it. When it is empty, the file
+   * tools are not offered to the model at all, so a project with no folder
+   * behaves exactly as the app did before Phase 1.
+   */
+  workspace_root?: string;
   last_opened_at?: string;
   created_at: string;
   updated_at: string;

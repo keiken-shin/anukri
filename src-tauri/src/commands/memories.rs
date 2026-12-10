@@ -21,7 +21,7 @@ pub struct CreateMemoryInput {
 }
 
 #[tauri::command]
-pub fn get_memories(db: State<Database>) -> Result<Vec<Memory>, String> {
+pub async fn get_memories(db: State<'_, Database>) -> Result<Vec<Memory>, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let mut stmt = conn.prepare(
         "SELECT id, content, category, source_session, created_at, updated_at
@@ -43,7 +43,7 @@ pub fn get_memories(db: State<Database>) -> Result<Vec<Memory>, String> {
 }
 
 #[tauri::command]
-pub fn create_memory(input: CreateMemoryInput, db: State<Database>) -> Result<Memory, String> {
+pub async fn create_memory(input: CreateMemoryInput, db: State<'_, Database>) -> Result<Memory, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let id = uuid::Uuid::new_v4().to_string();
     let now = chrono::Utc::now().to_rfc3339();
@@ -66,7 +66,7 @@ pub fn create_memory(input: CreateMemoryInput, db: State<Database>) -> Result<Me
 }
 
 #[tauri::command]
-pub fn update_memory(id: String, content: String, category: Option<String>, db: State<Database>) -> Result<(), String> {
+pub async fn update_memory(id: String, content: String, category: Option<String>, db: State<'_, Database>) -> Result<(), String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let now = chrono::Utc::now().to_rfc3339();
 
@@ -85,7 +85,7 @@ pub fn update_memory(id: String, content: String, category: Option<String>, db: 
 }
 
 #[tauri::command]
-pub fn delete_memory(id: String, db: State<Database>) -> Result<(), String> {
+pub async fn delete_memory(id: String, db: State<'_, Database>) -> Result<(), String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     conn.execute("DELETE FROM memories WHERE id = ?1", params![id])
         .map_err(|e| e.to_string())?;
@@ -93,7 +93,7 @@ pub fn delete_memory(id: String, db: State<Database>) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn search_memories(query: String, db: State<Database>) -> Result<Vec<Memory>, String> {
+pub async fn search_memories(query: String, db: State<'_, Database>) -> Result<Vec<Memory>, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let pattern = format!("%{}%", query);
     let mut stmt = conn.prepare(

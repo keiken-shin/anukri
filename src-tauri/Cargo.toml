@@ -25,6 +25,9 @@ uuid = { version = "1", features = ["v4"] }
 chrono = { version = "0.4", features = ["serde"] }
 tokio = { version = "1", features = ["full"] }
 base64 = "0.22.1"
-reqwest = { version = "0.12", features = ["json", "blocking"] }
+reqwest = { version = "0.12", features = ["json"] }
 scraper = "0.19"
 urlencoding = "2"
+# Glob matching for the glob_files and grep_files tools. A hand-written matcher
+# for *, ** and ? is not "a few lines" and gets the edge cases wrong.
+glob = "0.3"

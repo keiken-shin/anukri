@@ -29,7 +29,7 @@ pub struct CreateProjectFileInput {
 }
 
 #[tauri::command]
-pub fn get_project_files(project_id: String, db: State<Database>) -> Result<Vec<ProjectFile>, String> {
+pub async fn get_project_files(project_id: String, db: State<'_, Database>) -> Result<Vec<ProjectFile>, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let mut stmt = conn.prepare(
         "SELECT id, project_id, name, ext, size, object_id, include_mode, summary, created_at
@@ -54,7 +54,7 @@ pub fn get_project_files(project_id: String, db: State<Database>) -> Result<Vec<
 }
 
 #[tauri::command]
-pub fn create_project_file(input: CreateProjectFileInput, db: State<Database>) -> Result<ProjectFile, String> {
+pub async fn create_project_file(input: CreateProjectFileInput, db: State<'_, Database>) -> Result<ProjectFile, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let id = uuid::Uuid::new_v4().to_string();
     let now = chrono::Utc::now().to_rfc3339();
@@ -81,7 +81,7 @@ pub fn create_project_file(input: CreateProjectFileInput, db: State<Database>) -
 }
 
 #[tauri::command]
-pub fn delete_project_file(id: String, db: State<Database>) -> Result<(), String> {
+pub async fn delete_project_file(id: String, db: State<'_, Database>) -> Result<(), String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     conn.execute("DELETE FROM project_files WHERE id = ?1", params![id])
         .map_err(|e| e.to_string())?;
@@ -89,7 +89,7 @@ pub fn delete_project_file(id: String, db: State<Database>) -> Result<(), String
 }
 
 #[tauri::command]
-pub fn update_project_file_mode(id: String, mode: String, db: State<Database>) -> Result<(), String> {
+pub async fn update_project_file_mode(id: String, mode: String, db: State<'_, Database>) -> Result<(), String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     conn.execute(
         "UPDATE project_files SET include_mode = ?1 WHERE id = ?2",
@@ -100,7 +100,7 @@ pub fn update_project_file_mode(id: String, mode: String, db: State<Database>) -
 }
 
 #[tauri::command]
-pub fn update_project_file_summary(id: String, summary: String, db: State<Database>) -> Result<(), String> {
+pub async fn update_project_file_summary(id: String, summary: String, db: State<'_, Database>) -> Result<(), String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     conn.execute(
         "UPDATE project_files SET summary = ?1 WHERE id = ?2",

@@ -5,13 +5,11 @@ import type { Message } from '@/types';
 interface MessageStore {
   messagesBySession: Record<string, Message[]>;
   activeVariantIds: Record<string, Record<string, string>>; // session_id -> { parent_id -> selected_child_id }
-  lastContextUsage: { used: number; total: number } | null;
   streamingContent: string;
   isStreaming: boolean;
   streamingSessionId: string | null;
   abortController: AbortController | null;
 
-  setLastContextUsage: (usage: { used: number; total: number } | null) => void;
   fetchMessages: (sessionId: string) => Promise<void>;
   addMessage: (sessionId: string, role: 'user' | 'assistant' | 'system' | 'tool', content: string, modelId?: string, parentId?: string | null, attachments?: string, tool_calls?: string, tool_call_id?: string) => Promise<Message>;
   setActiveVariant: (sessionId: string, parentId: string, childId: string) => void;
@@ -29,13 +27,10 @@ interface MessageStore {
 export const useMessageStore = create<MessageStore>((set, get) => ({
   messagesBySession: {},
   activeVariantIds: {},
-  lastContextUsage: null,
   streamingContent: '',
   isStreaming: false,
   streamingSessionId: null,
   abortController: null,
-
-  setLastContextUsage: (usage) => set({ lastContextUsage: usage }),
 
   fetchMessages: async (sessionId) => {
     const messages = await invoke<Message[]>('get_messages', { sessionId });
@@ -111,6 +106,14 @@ export const useMessageStore = create<MessageStore>((set, get) => ({
   setStreamingSessionId: (id) => set({ streamingSessionId: id }),
   setAbortController: (ctrl) => set({ abortController: ctrl }),
 
+  /**
+   * Stop anything this store still drives itself.
+   *
+   * The agent loop is no longer one of those: it runs in Rust, and stopping it
+   * goes through `runStore.cancel` so the partial output gets saved first. The
+   * abort controller here is only for the side errands that still stream from
+   * the webview, such as summarising a session.
+   */
   stopStreaming: () => {
     const { abortController } = get();
     if (abortController) abortController.abort();

@@ -1,0 +1,708 @@
+# Local Harness Restructure Plan
+
+Date: 2026-11-23
+Status: DRAFT for consensus
+Owner: Anubhav
+Supersedes: `docs/superpowers/specs/2026-08-21-verdant-intelligence-core-design.md` (see section 11)
+
+## 0. How to read this
+
+Section 6 holds the decisions that change the work.
+If you do not answer them, the recommended option is taken.
+Section 7 is the build order.
+Section 9 is the task list, and it is the tracker until GitHub issues exist.
+
+## 1. Thesis
+
+A harness that spends free local tokens to make a mediocre model reliable.
+
+The app is a compiler for a weak model.
+It takes a vague human goal and lowers it into steps so small the model cannot get them wrong.
+It checks each step mechanically before taking the next one.
+The prompt is treated as a small, fixed box of memory, and one module decides what goes in it.
+
+The edge is defensible because it is uneconomic in the cloud.
+No paid API will retry every step three times and run a critic pass by default.
+A local GPU will.
+
+## 2. Verified ground truth
+
+All items in this section were checked on 2026-11-23 unless marked otherwise.
+
+### 2.1 Machine and models
+
+Ollama `0.34.0`, reachable at `http://127.0.0.1:11434`.
+
+| Model | Size on disk | Params | Quant | Declared capabilities |
+|---|---|---|---|---|
+| `qwen3.8:27b` | 16.5 GB | 27.3B | Q4_K_M | completion, vision, tools, thinking |
+| `ornith:9b` | 5.2 GB | 9.0B | Q4_K_M | (not queried) |
+| `glm-ocr:latest` | 2.1 GB | 1.1B | F16 | (not queried) |
+
+The 27B weights plus the 9B weights come to 21.7 GB, which fits in the 24 GB card.
+So a large worker model and a small helper model can both stay resident.
+
+`qwen3.8:27b` declares `qwen35.context_length = 262144`.
+That number is not reachable on this hardware, because the weights already take 16.5 GB and the KV cache must fit in what is left.
+The real usable window is unknown and must be measured in Phase 0.
+
+Schema-constrained output works.
+A JSON schema was posted in Ollama's `format` field to `ornith:9b` at temperature 0.
+It returned valid, parseable JSON on the first attempt.
+
+### 2.2 Code state
+
+Repository `keiken-shin/verdant`, at commit `a1344f8` dated 2026-08-22, working tree clean.
+Nothing has been built since that date.
+`gh issue list` returns no open issues, so there is no tracker.
+
+What exists and works:
+
+- Chat with sessions, message trees, variants, forking, and streaming from Ollama.
+- Projects with instructions, a knowledge base of files, and personas.
+- A canvas panel that renders multi-version artifacts.
+- A pipeline editor that really runs, with a topological sort and prompt chaining at `src/components/pipelines/PipelineEditor.tsx:72`.
+- A knowledge graph built by one LLM call per session at `src/services/graphExtraction.ts:31`.
+- A memories table with a CRUD page.
+
+What is missing or broken, verified in code:
+
+- One tool exists, `web_search`, at `src-tauri/src/tools/mod.rs:8`.
+- The agent loop is a recursive closure inside a React page at `src/pages/ChatPage.tsx:337`, and it has no step cap.
+- Memories never reach any prompt. Nothing reads them into context.
+- The knowledge graph is never read back into a prompt. It only feeds the React Flow page.
+- Context overflow is handled by slicing the string and appending a warning, at `src/services/sessionContext.ts:105`.
+- Every Tauri command is a synchronous `pub fn` holding a single mutex, so one slow command blocks all IPC.
+- `fork_session` copies messages with a SELECT that omits `tool_calls` and `tool_call_id`, at `src-tauri/src/commands/sessions.rs:223`, so forking a tool-using chat loses the tool calls.
+- There are no tests and no lint step.
+
+Carried from the 2026-09-17 audit, not re-verified today:
+
+- Stop saves "Error: Request cancelled" and loses the output.
+- Tools toggled before the first message are ignored.
+- Regenerate after a tool call does nothing.
+- `read_object_*` commands will read any path on disk.
+- File "Summarize" always fails, because it looks up provider id `ollama` while the seed row is `provider-ollama-default`.
+- `src-tauri/target` is about 7.5 GB and stale from an older checkout path.
+
+## 3. What the app is, and is not
+
+Is:
+
+- A local-first desktop app with a GUI, for chat, co-work, and code.
+- An agent harness: a loop, tools, permissions, memory, skills, and checks.
+- Honest about a small model, with a visible context budget and visible receipts.
+
+Is not:
+
+- An inference engine. Ollama does that.
+- A model benchmark or a leaderboard.
+- A cockpit that drives cloud agents such as Claude Code or Codex.
+- Multi-user, a server, or remotely hosted.
+
+## 4. The four principles
+
+Every later decision in this document follows from these.
+
+**P1. The context window is the scarce resource. Treat it like RAM.**
+The prompt is a small fixed box.
+Memory blocks, the code map, file excerpts, history, and skills all bid for space.
+One module decides who gets in, and it reports what it cut.
+This is why memory is organised as blocks: a block is a fixed-size slot that the agent rewrites, while a chat log only grows.
+
+**P2. Tokens are free. Buy reliability with them.**
+Retry with the error fed back into the prompt.
+Run a step more than once and keep the attempt that passes a check.
+Run a cheap critic pass on the small model.
+
+**P3. Constrain the output. Do not ask politely.**
+Every tool call and every structured decision goes through Ollama's `format` field with a JSON schema.
+Malformed tool calls stop being possible, instead of being handled.
+
+**P4. The harness plans. The model does one small step.**
+The task list lives in SQLite, not in the model's head.
+The model receives one step plus only the context that step needs.
+
+## 5. Architecture
+
+### 5.1 Three modules
+
+**Context assembler.**
+Input: the task, and a token budget.
+Output: the exact prompt, plus a record of what was included and what was cut.
+Sources bid for space in a fixed priority order, each with a hard cap.
+This module does not exist today in any form.
+
+**The loop.**
+One user turn becomes many model calls over minutes, with retries and samples.
+It runs outside the React tree, so navigating or reloading the UI cannot kill a run.
+It emits events; the UI subscribes and renders.
+
+**The checker.**
+Every step makes a claim, and every claim type has one cheap mechanical check.
+A model's opinion of its own work is not a check.
+
+### 5.2 Where the code lives
+
+The loop goes into Rust, inside the existing Tauri process.
+No separate daemon, and no second language runtime.
+
+This is a deliberate reversal of the 2026-08-21 draft, which chose a TypeScript daemon.
+That choice existed only because the vendor SDKs it had to call were TypeScript-native.
+There are no vendor SDKs now.
+Ollama is a plain HTTP API, tree-sitter is a Rust library, and Tokio is already a dependency.
+
+Proposed layout under `src-tauri/src/`:
+
+```
+core/
+  loop.rs        run lifecycle, steps, retries, cancel, step cap
+  events.rs      the event type and the emitter to the webview
+  context.rs     the context assembler: sources, priorities, caps, calibration
+  blocks.rs      memory blocks: read, agent edits, compaction
+  check/         one file per checker (schema, diff, tests, typecheck)
+  tools/         one file per tool (read_file, edit_file, run_command, web_search)
+  permission.rs  the safe / ask / auto policy and the allow-list
+  map.rs         tree-sitter symbol map (Phase 4)
+  ledger.rs      runs, steps, events, checks tables
+```
+
+The React side keeps the stores pattern and gains one store, `runStore`, keyed by run id.
+`messageStore` keeps its single streaming slot for plain chat and is not reworked.
+
+### 5.3 One database
+
+New tables go into the existing `verdant.db`, with migrations.
+The 2026-08-21 draft wanted a second database only because it wanted a second process.
+One process means one database.
+The file is renamed at the rebrand, in Phase 6.
+
+## 6. Decisions requested
+
+If you do not answer, the recommended option is taken.
+
+**D1. Loop location: Rust in-process, or a Node sidecar daemon?**
+Recommended: Rust in-process.
+Fewer moving parts, one binary to ship, no port and no auth token, and the Rust toolchain is already set up.
+Cost: background runs stop when the app quits. That is accepted for v1.
+
+**D2. Token counting: calibrated character estimate, or a real tokenizer?**
+Recommended: calibrated estimate.
+Keep the existing four-characters-per-token rule, then correct the ratio from the `prompt_eval_count` that Ollama returns after every call.
+This is self-correcting and adds no dependency.
+A real tokenizer crate is the upgrade path if the error stays above about 10 percent.
+
+**D3. Memory blocks in v1: how many, and who edits them?**
+Recommended: three fixed blocks, agent-editable, each with a hard character cap.
+`persona`, `user_facts`, and `task_state`.
+Two tools, `memory_append` and `memory_replace`.
+When a block exceeds its cap, the small model compacts it.
+
+**D4. Checkers in v1: which ones?**
+Recommended: three.
+JSON schema conformance, which is already proven to work.
+Diff applies, using `git apply --check`.
+Tests and typecheck, detected from `package.json` scripts and `Cargo.toml`.
+Quote grounding and memory contradiction checks are deferred to v2.
+
+**D5. Kind B graph: rewrite or reuse?**
+Recommended: reuse.
+Keep `src/services/graphExtraction.ts` as it is, point it at memory indexing, and add dedupe on write.
+Without dedupe the index fills with near-duplicate nodes and gets worse than plain text search.
+
+**D6. Code map in v1 or v2?**
+Recommended: Phase 4, with two tree-sitter grammars, Rust and TypeScript.
+Those are this repository's own languages, so the app can dogfood on itself.
+
+**D7. Isolation for file edits and commands?**
+Recommended: a git worktree per run, plus an allow-list, plus a confirm gate.
+Windows 11 Home has no Windows Sandbox, so worktrees are the practical isolation.
+
+**D8. Pipeline editor: delete or hide?**
+Recommended: hide.
+Remove the route and the sidebar entry, and leave the files in place.
+It is a one-line change and it is reversible.
+Its chaining logic moves into the loop as a recipe file.
+
+## 7. Phases
+
+### Phase 0. Reality gate
+
+Goal: find out whether the thesis is true, before building on it.
+Budget: about one day.
+No app changes. Standalone scripts only, checked in under `scripts/gate/`.
+
+Work:
+
+1. Pick three real tasks, one chat, one co-work, one code.
+2. Measure the real usable context window for `qwen3.8:27b`, by raising `num_ctx` until the GPU refuses or output quality collapses.
+3. Run each task five times through a plain loop. Record the pass rate. This is the baseline.
+4. Add only two things: schema-constrained output, and one mechanical check with a retry.
+5. Run each task five times again. Record.
+
+Done when: both numbers exist in `docs/gate/2026-11-xx-gate-results.md`, with the raw transcripts.
+
+Gate: if the pass rate does not move, stop and rethink the thesis.
+This result is reported either way, including a bad one.
+
+**DONE, 2026-11-23. Results: `docs/gate/2026-11-23-gate-results.md`.**
+
+The gate passes, and it corrected this plan on two points.
+
+A sixth step was added during the run, because steps 3 to 5 as written above
+could not answer the question. Step 4's two things, schema plus a checked
+retry, gave **zero** correctness lift: 0.67 against 0.67. The one task that
+was hard failed under both conditions, because nothing in the loop let the
+model find out which file paths were real.
+Adding one read-only `list_dir` tool took that task from 0 out of 5 to 5 out
+of 5, every run on the first attempt.
+
+So the thesis holds in a narrower form: **a local model becomes reliable when
+it can look things up, not when its output is constrained.**
+
+What this changes below:
+
+- Phase 1, the tools and the loop, is the whole bet. It comes before the
+  context assembler, not after it.
+- The schema layer stays, but re-justified. It buys about 11 times faster
+  generation and parser safety. It buys no accuracy.
+- The usable context window is **32768**, not the advertised 262144, and
+  recall across it is reliable, 12 of 12.
+- Characters per token is **3.22**, measured. The `~4` heuristic in
+  `src/services/sessionContext.ts` under-counts tokens by about 24%.
+- A thinking model returns its reasoning in a separate field and shares one
+  token budget with it. A low output cap returns an empty answer and no error.
+  The loop must treat `done_reason: "length"` as a failure.
+
+### Phase 1. Get the loop out of React
+
+Goal: a run survives UI navigation, can be cancelled cleanly, and cannot loop forever.
+
+Work:
+
+- Add `core/loop.rs`, `core/events.rs`, and the `runs`, `steps`, and `events` tables.
+- Move the logic of `runStreamLoop` from `src/pages/ChatPage.tsx:337` into Rust, with a step cap.
+- Stream events to the webview; add `runStore` on the React side.
+- Make the commands async so one slow call stops blocking IPC.
+- Fix the `fork_session` SELECT at `src-tauri/src/commands/sessions.rs:223` to carry `tool_calls` and `tool_call_id`.
+- Fix stop, so cancelling keeps the partial output instead of saving an error string.
+- Hide the pipeline editor route.
+
+Done when: a tool-using run completes with the chat page closed, stop keeps partial output, forking keeps tool calls, and `cargo test` covers the step cap and the cancel path.
+
+**BUILT, 2026-12-09.** What landed, and what it cost.
+
+New Rust module `src-tauri/src/core/`:
+
+| File | What it holds |
+|---|---|
+| `tools/mod.rs` | the registry, and the path guard that confines every file tool to the project folder |
+| `tools/files.rs` | `list_dir`, `read_file`, `glob_files`, `grep_files` |
+| `tools/web.rs` | `web_search`, moved off the blocking HTTP client |
+| `run.rs` | the loop: streaming, step cap, cancel, tool dispatch, the commands |
+| `events.rs` | `RunEvent` and the single `run://event` channel |
+| `ledger.rs` | the `runs`, `steps` and `run_events` writes |
+
+Migration `010_runs.sql` adds `runs`, `steps`, `run_events` and
+`projects.workspace_root`.
+
+On the React side, `runStore` listens on one app-level event channel and feeds
+the existing streaming slots, so the chat UI did not have to change.
+`toolStore` fetches the tool list from Rust, which removed the hard-coded
+single-tool array in `src/services/toolExecution.ts`; that file is gone.
+
+**Five read-only tools, and nothing that writes.**
+`edit_file` and `run_command` are deliberately not here. They need the
+worktree isolation and the permission gate of decision D7, and shipping them
+without that is the one shortcut in this plan that would actually be unsafe.
+So Phase 1 makes the model able to *look*, which is exactly what the gate
+measured as the thing that matters, and no more.
+
+**Deviations from the plan above, with reasons:**
+
+- `loop.rs` is `run.rs`, because `loop` is a Rust keyword.
+- `context.rs`, `blocks.rs`, `check/`, `permission.rs` and `map.rs` are not
+  here. They belong to later phases, and the gate's result moved tools ahead
+  of all of them.
+- The plan said one file per tool. Four of the five share one path guard and
+  one directory walker, so splitting them would have duplicated the security
+  boundary four times. They live in `files.rs` together.
+- The context assembler did **not** move. The webview still builds the message
+  history, as it always did. That is Phase 2, and pulling it forward would have
+  meant moving the project, persona and attachment logic in the same change as
+  the loop.
+
+**Also fixed on the way, from the 2026-09-17 audit:**
+
+- `fork_session` dropped `tool_calls`, `tool_call_id` **and** `attachments`.
+  All three are now carried across. The attachment loss was a second instance
+  of the same bug that the audit had not recorded.
+- Every Tauri command is now `async`. All 56 of them used to run on the main
+  thread holding the one database mutex, so a slow call froze the whole UI.
+  This was not optional once the loop started writing from a background task.
+- `web_search` used `reqwest::blocking`. Called from the async loop that panics
+  at runtime, so it had to move to the async client.
+- Stop no longer writes `"Error: Request cancelled"` over the output.
+
+**Known gaps, carried forward:**
+
+- There is still no linter. Turning on TypeScript's unused-code checks reports
+  70 findings across the repo, almost all pre-existing, so it is its own task
+  rather than a side effect of this one. Dead code inside the files this phase
+  touched was removed.
+- The step cap and the cancel path are covered by `cargo test` at the level of
+  the decision functions, `gate` and `after_reply`, which the loop itself
+  calls. The loop as a whole is covered end to end by
+  `scripts/e2e/phase1.mjs` against the real app rather than by a unit test,
+  because faking a streaming model and a Tauri app handle costs more than it
+  proves.
+
+### How Phase 1 was verified
+
+`cargo test`: 46 tests. `cargo clippy --all-targets`: clean. `npx tsc`: clean.
+`npm run build`: clean.
+
+`scripts/e2e/phase1.mjs` drives the real app over WebView2 CDP, against the
+real database and `qwen3.8:27b` on the real Ollama. What it proved:
+
+| Claim | Evidence |
+|---|---|
+| A tool-using run completes without its chat page open | `status=done steps=3/32`, the webview sat on another route the whole time |
+| The model really calls a tool | `1:model=ok 2:tool(list_dir)=ok 3:model=ok` |
+| The tool returns the truth | `list_dir` on `src-tauri/src` returned `commands/ core/ db.rs lib.rs main.rs`, which is correct |
+| The model uses what it read | it answered with those five names and nothing invented |
+| Steps are recorded with token counts | `866p/58e done=stop`, `973p/158e done=stop` |
+| Stopping keeps the partial output | cancelled mid-generation, 4209 characters kept, no error string written over it |
+| A stopped run says so | run status `cancelled` |
+| Forking keeps tool calls | original 1 message with `tool_calls`, fork 1. Before the fix this was 0 |
+| The file tools cannot escape the folder | `read_file` with `../../../../Windows/...` returns an error, and nothing from outside appears in any tool output |
+| No run is left hanging | `active_runs` empty after every case |
+
+Two things went wrong in the checking itself and are worth recording, because
+both looked like product failures and neither was:
+
+1. The first run reported everything broken. Ollama's container had stopped.
+   The script now refuses to start unless the model answers a real request
+   first, so a dead model can never again be read as a broken loop.
+2. The escape check reported a leak. It was scanning the assistant's prose, and
+   the model had written `127.0.0.1 localhost` from its own memory while
+   explaining what a hosts file contains. No tool call was made at all. The
+   check now reads only tool output. The guard itself is proved deterministically
+   by `every_file_tool_refuses_to_escape_the_project` in `cargo test`, because
+   the model often refuses before the guard is ever reached.
+
+A third interruption was self-inflicted and is a note for future work in this
+repo: editing anything under `src-tauri/` or creating a file anywhere in the
+project while `tauri dev` is running restarts or kills the app underneath a
+test. `vite.config.ts` now excludes `scripts/`, `docs/` and `dist/` from the
+watcher, which removes the second half of that problem.
+
+### Phase 2. Context assembler and memory blocks
+
+Goal: the prompt is built on purpose, and memories finally reach it.
+
+Work:
+
+- Add `core/context.rs` with sources, a priority order, hard caps, and the calibration from `prompt_eval_count`.
+- Add `core/blocks.rs` and the three blocks from D3, with the two edit tools.
+- Replace the truncation at `src/services/sessionContext.ts:105` with a call into the assembler.
+- Show the budget in the UI: what went in, what was cut, how many tokens are left.
+
+Done when: a chat recalls a fact written to a block in an earlier session, and the UI shows a true budget breakdown.
+
+**BUILT AND VERIFIED, 2026-12-10.** `scripts/e2e/phase2.mjs` passes 21 of 21 against the real app.
+
+New files:
+
+| File | What it holds |
+|---|---|
+| `core/context.rs` | the assembler: sources in priority order, whole-section drops with a reason, oldest-first message trim, the saved report |
+| `core/blocks.rs` | the three memory blocks, with hard caps |
+| `core/calibration.rs` | per-model characters per token, corrected from `prompt_eval_count` |
+| `core/tools/memory.rs` | `memory_append` and `memory_replace` |
+| `migrations/011_context.sql` | `memory_blocks`, `model_calibration`, `context_reports` |
+| `src/components/memory/MemoryBlocks.tsx` | the block editor, on project settings and on the Memories page |
+| `scripts/e2e/phase2.mjs` | the end-to-end check |
+
+Priority order: tool definitions, persona, memory, project instructions, project files, earlier chats.
+The conversation is promised half the budget before the optional sections are offered any.
+A quarter of the window is kept back for the answer, because a thinking model spends it on hidden reasoning.
+
+**Deviations from the plan above, with reasons:**
+
+- Block compaction on the small model (T2.5) is not built, on purpose.
+  A full block refuses the write and tells the model to use `memory_replace`.
+  Compaction would let a 9B model decide which of the user's facts to throw away, with no check and no undo.
+  This needs your sign-off.
+- The context assembler runs once, at the start of a run.
+  Tool results added during the run are not re-budgeted.
+  Each tool output is capped at about 7500 tokens, so this only bites on a long run with many large reads. Tracked as T2.15.
+
+**Found and fixed during the audit of the first draft of this phase:**
+
+- The Rust port read project files from the old `content_text` column. Files added since the object store arrived keep that column empty, so **no file text reached any prompt**. It now reads the object store, and accepts an object id only as a bare file name.
+- It also ignored each file's include mode. A file marked "reference only" was sent anyway, and a file marked "summary" sent its full text.
+- Tool definitions are part of the prompt but were not counted, either in the budget or in calibration. Both count them now.
+- The saved report dropped the free tokens, the ratio and the trim count, so the UI could not show it again after a reload. The whole report is stored now.
+- The breakdown panel was written but never placed. It is now the chat header's context pill, which used to show the last call's tokens against the whole window, for whichever chat ran last.
+- The send box still estimated the whole history at 4 characters per token, and refused to send a long chat that the assembler would have trimmed. It now judges only the new message, at 3.22.
+- Deleting a project left its memory blocks behind.
+- Chats outside a project write to the global blocks, but nothing let the user see or edit those. The Memories page now does.
+
+**Found by the end-to-end run, and fixed:**
+
+- Tool definitions are JSON, and JSON costs far more tokens per character than text. Measured on `qwen3.8:27b`:
+
+  | Text | Characters per token |
+  |---|---|
+  | Prose, this spec | 3.71 |
+  | Code, `context.rs` | 3.86 |
+  | Tool definitions, as sent | 2.53 |
+
+  Counting them at the text ratio under-counted their cost. Folding them into calibration dragged the text ratio from 3.22 down to 2.92 after a single tool-using chat, so every later estimate got worse, not better.
+  Tools now have their own ratio, `TOOL_CHARS_PER_TOKEN = 2.53`, and are taken out of every calibration sample.
+- The text ratio of 3.22 from the Phase 0 gate is low for plain prose and code, which read at 3.7 to 3.9. It is kept as the starting point because it errs on the safe side, over-counting, and calibration moves it up from there.
+
+### How Phase 2 was verified
+
+`cargo test`: 95 tests. `cargo clippy --all-targets`: clean. `npx tsc`: clean. `npm run build`: clean.
+
+One fact checked against the real Ollama before relying on it: `prompt_eval_count` reports the full prompt even when the prompt is cached. Two identical calls both reported 1215. So calibration does not drift on the second step of a run.
+
+`scripts/e2e/phase2.mjs` drives the real app over WebView2 CDP, against the real database and `qwen3.8:27b`. What it proved:
+
+| Claim | Evidence |
+|---|---|
+| The model writes to memory with a tool | `2:tool(memory_append)=ok`, block now `The user's cat is called Biscuit.` |
+| A separate, later chat recalls it | answer `Your cat is Biscuit, and the build server is Pumpernickel.` |
+| A project file's text reaches the prompt | the same answer; the name lives only in the file, in the object store |
+| A project's memory stays in that project | the global blocks do not contain the fact |
+| The report adds up | sections sum to 2589, budget 24576, free 21987 |
+| The estimate is close to the truth | estimated 2589, model read 2287, 13% over, the safe direction |
+| Tools are charged when on, and not when off | 512 tokens with two memory tools, no tool section without |
+| The header shows the report after a full reload | pill `11%`, panel lists memory, project files, conversation |
+| The panel opens under the pill and closes on Escape | measured boxes, then `:popover-open` count 0 |
+| Deleting a project takes its memory | no orphan blocks left in the database |
+
+The first run failed the estimate check at 26%, which is how the tool-ratio fault above was found.
+That check also used a 105-token prompt, where the chat template's own 13 tokens are over a tenth of the count, so the script now uses a real-sized file.
+
+`scripts/e2e/phase1.mjs` still passes, 23 of 23, after its tool counts were updated from five to seven.
+All test data from both scripts was removed, and the database was checked for leftovers.
+A backup taken before migration 11 is at `%APPDATA%\com.verdant.app\backup-phase2-sqlite-20261210\`.
+
+### Phase 3. Tools, checks, and isolation
+
+Goal: the app can change files and run commands, safely, and prove what it did.
+
+Work:
+
+- Tools: `read_file`, `edit_file`, `run_command`, and keep `web_search`.
+- `core/permission.rs` with the safe, ask, and auto policies and the command allow-list.
+- A git worktree per run, with approve and discard.
+- The three checkers from D4, with retry on failure.
+- Fix the path traversal in `read_object_*`.
+
+Done when: a run edits a file in a worktree, runs the tests, fails a check, retries, passes, and you approve the diff.
+
+### Phase 4. The code map
+
+Goal: a big repository fits in a small prompt.
+
+Work:
+
+- `core/map.rs` with tree-sitter for Rust and TypeScript.
+- Symbols, definitions, references, and imports, built deterministically and cached.
+- Register the map as a context source, so the assembler can query it.
+- Re-point the graph page at the map.
+
+Done when: a question about this repository is answered using the map, with no full file in the prompt, and the graph page draws the map.
+
+### Phase 5. Surfaces
+
+Goal: the three faces, on the same core.
+
+Work:
+
+- A run view: the event stream, the diff, the check results, and inline permission prompts.
+- A task list the harness owns, visible and editable.
+- Keep the canvas as it is.
+- Point the graph page at two indexes: the code map, and the memory index.
+- Role split: `qwen3.8:27b` works, `ornith:9b` summarises, extracts, titles, critiques, and dedupes.
+
+Done when: all three task types from Phase 0 run from the GUI, start to finish.
+
+### Phase 6. Cut and rebrand
+
+Goal: one name, one commit.
+Blocked on you: there is no new name yet.
+
+Work:
+
+- Rename the app, the app id, the window title, the repository, and `verdant.db`.
+- Remove the pipeline editor files.
+- Rewrite `README.md` around the harness, not around the knowledge graph.
+- Add a migration that renames the database file in place.
+
+Done when: a fresh clone builds and runs under the new name, and an existing install migrates without data loss.
+
+## 8. What happens to each existing feature
+
+| Feature | Decision |
+|---|---|
+| Chat, sessions, message trees, variants | Keep. The loop moves underneath them. |
+| Canvas | Keep as is. It is the output surface. |
+| Projects and knowledge base files | Keep. They become context sources with caps. |
+| Personas | Keep, and promote to agent definitions. |
+| Memories | Promote. From a CRUD page to blocks in the prompt. |
+| Knowledge graph | Keep, and split. Kind A parser map for code, Kind B extraction for the memory index. |
+| Pipeline editor | Hide in Phase 1, delete in Phase 6. Its chaining becomes a recipe file. |
+| `web_search` tool | Keep. It joins three new tools. |
+
+## 9. Task list
+
+This is the tracker until GitHub issues exist.
+State is one of: planned, in progress, done, deferred, blocked.
+
+### Phase 0
+- T0.1 Pick three gate tasks. **done, needs your sign-off.** Three repo-grounded tasks were used: `inventory`, `patch`, `tasklist`. Two of them, `inventory` and `patch`, turned out to sit at 100% under the plain baseline, so they measure nothing and should be replaced for any future gate. That is tracked as T0.7.
+- T0.2 Measure the real usable context window. **done.** Two axes. Axis 1, VRAM fit: 32768. Axis 2, recall: 12 of 12 hits, and 3.22 characters per token.
+- T0.3 Baseline runs, five each. **done.** 0.67 overall.
+- T0.4 Add constrained output and one check, rerun. **done.** 0.67 overall. Zero lift.
+- T0.5 Write the gate results file. **done.** `docs/gate/2026-11-23-gate-results.md`.
+- T0.6 Add a tool-equipped condition and rerun. **done.** Not in the original plan. Added because T0.3 and T0.4 could not answer the question. 5 of 5, up from 0 of 5.
+- T0.7 Replace the two saturated gate tasks before any future gate run. **deferred.** Not needed to proceed, only to measure again later.
+- T0.8 Replace the 4-chars-per-token heuristic in `src/services/sessionContext.ts` with the measured 3.22. **done in Phase 2.** Rust starts at 3.22 and calibrates per model. The send box uses 3.22.
+- T0.9 Treat `done_reason: "length"` as a failure in the loop, and budget for reasoning tokens on thinking models. **planned**, belongs to Phase 1.
+
+### Phase 1
+- T1.1 `runs`, `steps`, `events` tables and migrations. **done.** `migrations/010_runs.sql`, schema version 10.
+- T1.2 `core/events.rs` and the webview emitter. **done.** One channel, `run://event`. Token events are emitted but not stored.
+- T1.3 The loop with a step cap. **done.** `core/run.rs`, not `loop.rs`: `loop` is a Rust keyword. Default cap 32 steps, stored per run, overridable by the `run_step_cap` setting.
+- T1.4 `runStore` on the React side. **done.** Plus `toolStore`, which was not planned but is needed so the tool list has one source of truth instead of two.
+- T1.5 Make Tauri commands async. **done.** All 56.
+- T1.6 Fix `fork_session` tool call columns. **done.** It also dropped `attachments`, which the audit had not recorded. All three columns are carried across now.
+- T1.7 Fix stop, keep partial output. **done.** The loop saves the partial reply before it reports `cancelled`, and the UI waits for `run_finished` instead of clearing the screen itself.
+- T1.8 Hide the pipeline editor route. **done.** Route and sidebar entry removed, files untouched.
+- T1.9 The read-only tool surface. **done.** Not in the original plan; it is here because the Phase 0 gate moved tools ahead of everything else. Five tools: `list_dir`, `read_file`, `glob_files`, `grep_files`, `web_search`, all confined to the project folder.
+- T1.10 `projects.workspace_root` and a folder picker in Project Settings. **done.** Not in the original plan, and the file tools are dead without it: they need a folder to be confined to.
+- T1.11 Move `web_search` to the async HTTP client. **done.** Not in the original plan. `reqwest::blocking` panics when called from the async loop.
+- T1.12 End-to-end check against the real app. **done.** `scripts/e2e/phase1.mjs`, driven over WebView2 CDP with the repo's own Playwright.
+- T0.9 (scheduled here) Treat `done_reason: "length"` as a failure. **done.** The step is recorded as an error, the run stops, and the partial text is kept.
+- T1.13 Add a linter. **deferred, not done.** The repo has none. TypeScript's unused-code checks report 70 findings, nearly all pre-existing in files this phase did not touch, so this is its own task. Dead code inside the touched files was removed.
+- T1.14 Write tools (`edit_file`, `run_command`). **deliberately not done.** They need the worktree isolation and permission gate of D7. Scheduled with that work, not here.
+
+### Phase 2
+- T2.1 `core/context.rs` with priorities and caps. **done.**
+- T2.2 Token calibration from `prompt_eval_count`. **done.** `core/calibration.rs`, per model, counts tool definitions.
+- T2.3 `core/blocks.rs` and the three blocks. **done.** Per project, plus a global scope for loose chats.
+- T2.4 `memory_append` and `memory_replace` tools. **done.**
+- T2.5 Block compaction on the small model. **deliberately not done, needs your sign-off.** A full block refuses the write instead. See the Phase 2 section.
+- T2.6 Replace the truncation in `sessionContext.ts`. **done.** The prompt is built in Rust; the file keeps only the summary writers.
+- T2.7 Context budget UI. **done.** The chat header pill opens a per-source breakdown, and reads the stored report after a reload.
+- T2.8 Read project files from the object store. **done.** Not in the plan; the first draft sent no file text at all.
+- T2.9 Respect each file's include mode. **done.** Not in the plan; a regression from the TypeScript version.
+- T2.10 Count tool definitions in the budget. **done.** Not in the plan.
+- T2.11 Send box judges only the new message, at 3.22. **done.** Not in the plan.
+- T2.12 Global memory editor on the Memories page. **done.** Not in the plan.
+- T2.13 Deleting a project removes its memory blocks. **done.** Not in the plan.
+- T2.14 End-to-end check, `scripts/e2e/phase2.mjs`. **done.** 21 of 21.
+- T2.19 Tool definitions get their own token ratio and leave calibration. **done.** Found by T2.14.
+- T2.15 Re-budget tool results added during a run. **deferred.** Each tool output is already capped at about 7500 tokens.
+- T2.16 Chats inside a project do not see the global blocks, so a fact about you saved in a loose chat is unknown in a project. **planned, needs your decision** on whether `user_facts` should be global.
+- T2.17 The old `memories` list still never reaches a prompt. The page now says so. **planned, needs your decision:** move its rows into blocks, or delete the list.
+- T2.18 Image attachments are not counted in the budget. **deferred.** Calibration already ignores the samples they distort.
+
+### Phase 3
+- T3.1 `read_file`, `edit_file`, `run_command` tools. planned.
+- T3.2 `core/permission.rs` and the allow-list. planned.
+- T3.3 Worktree per run, approve and discard. planned.
+- T3.4 Schema checker. planned.
+- T3.5 Diff-applies checker. planned.
+- T3.6 Tests and typecheck checker with detection. planned.
+- T3.7 Retry on failed check. planned.
+- T3.8 Fix `read_object_*` path traversal. planned.
+
+### Phase 4
+- T4.1 tree-sitter for Rust and TypeScript. planned.
+- T4.2 Symbol map build and cache. planned.
+- T4.3 Register the map as a context source. planned.
+- T4.4 Re-point the graph page at the map. planned.
+
+### Phase 5
+- T5.1 Run view. planned.
+- T5.2 Harness task list. planned.
+- T5.3 Memory index view on the graph page. planned.
+- T5.4 Kind B dedupe on write. planned.
+- T5.5 Two-model role split. planned.
+
+### Phase 6
+- T6.1 Choose the new name. blocked on you.
+- T6.2 Rename app, app id, repository, database. blocked on T6.1.
+- T6.3 Delete the pipeline editor files. planned.
+- T6.4 Rewrite `README.md`. planned.
+- T6.5 Database rename migration. planned.
+
+### Carried bugs, not yet scheduled
+- T9.1 Tools toggled before the first message are ignored. planned, Phase 1 candidate.
+- T9.2 Regenerate after a tool call does nothing. planned, Phase 1 candidate.
+- T9.3 File "Summarize" fails on a provider id mismatch. **fixed in Phase 2**, not yet clicked in the app. It now picks the default provider, as the chat does.
+- T9.4 Ordered list numbering and font ligatures render wrong. deferred.
+- T9.5 Pipelines page double sidebar. deferred, the page is being hidden.
+- T9.6 Clean the stale 7.5 GB `src-tauri/target`. planned, do before Phase 1.
+- T9.7 The chat header leaves a wide gap between the chat title and the model name, because the hidden rename and delete buttons still take up space. planned. Seen in the Phase 2 screenshot.
+
+### Dropped on purpose
+- Multi-vendor adapters for Claude Code, Codex, and ACP. dropped. No longer the product.
+- Quota-aware router and quota sensors. dropped. One local arm, free tokens.
+- Cross-vendor leaderboard, posteriors, and priors. dropped.
+- Duels across vendors. dropped. May return later as one model against two prompts.
+
+## 10. Risks
+
+| Risk | Mitigation |
+|---|---|
+| The model is too weak and no harness saves it | Phase 0 measures this first, and the result is reported either way |
+| The real context window is far smaller than hoped | Phase 0 measures it; the assembler is built around a budget, not around a fixed number |
+| Both models do not stay resident under load | Verified they fit by weight, 21.7 GB of 24 GB; measure again with KV cache during Phase 0 |
+| Scope creep rebuilds all five old half-features | Section 8 is the contract; the pipeline editor is hidden in Phase 1 |
+| Rust is slower to write than TypeScript for this | Accepted. One process and one language beats a second runtime to install and supervise |
+| A long run blocks the UI | Phase 1 makes commands async and moves the loop off the main thread |
+| The Kind B index rots into duplicates | Dedupe on write, T5.4 |
+
+## 11. What is taken from the 2026-08-21 draft
+
+The draft answered a different question.
+It built a cockpit that drives other vendors' agents and scores them.
+This plan builds the agent itself.
+So the draft is a parts bin, not a foundation.
+
+Taken:
+
+1. The `RunEvent` type at draft line 96. One page of types, reused for `core/events.rs`.
+2. The permission policy at draft line 109. The safe, ask, and auto split, and the command allow-list.
+3. Three verified facts: no Windows Sandbox on Windows 11 Home so worktrees are the isolation; LLM verifiers rubber-stamped 49 percent of grader-failing work; chains pay off when a cheap executor is paired with a test verifier.
+4. The bug list in `docs/research/verdant-audit.md`.
+
+Dropped: adapters, the router, posteriors, duels, quota sensors, the leaderboard, the priors file, and the TypeScript daemon.
+
+One finding in the draft argues for this plan rather than against it.
+Draft line 16 says the routing arm must be the harness, model, config, and workflow together, not the model, because the same model swings more than 20 points across harnesses.
+That is the evidence that harness quality dominates model quality.
+
+## 12. Testing
+
+Stdlib only. No new frameworks.
+
+- Rust: `cargo test`. One test per non-trivial module, and it must fail if that module's logic breaks.
+- Required by Phase 1: step cap, cancel path, event ordering, `fork_session` column coverage.
+- Required by Phase 2: priority and cap selection, token calibration maths.
+- Required by Phase 3: permission allow-list decisions, each checker, worktree create and discard.
+- End to end: Playwright is already in `devDependencies`. One run per task type, driven over WebView2 CDP.
+- Add a lint step. There is none today.
+
+## 13. Blocked on you
+
+- The new name. Phase 6 cannot start without it.
+- Which three tasks to use for the Phase 0 gate. Pick ones you actually care about, not toy tasks.
+- The decisions in section 6, if you disagree with any recommendation.

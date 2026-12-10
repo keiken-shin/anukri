@@ -10,7 +10,7 @@ pub struct Setting {
 }
 
 #[tauri::command]
-pub fn get_settings(db: State<Database>) -> Result<Vec<Setting>, String> {
+pub async fn get_settings(db: State<'_, Database>) -> Result<Vec<Setting>, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let mut stmt = conn.prepare("SELECT key, value FROM settings").map_err(|e| e.to_string())?;
     let settings = stmt.query_map([], |row| {
@@ -23,7 +23,7 @@ pub fn get_settings(db: State<Database>) -> Result<Vec<Setting>, String> {
 }
 
 #[tauri::command]
-pub fn get_setting(key: String, db: State<Database>) -> Result<Option<String>, String> {
+pub async fn get_setting(key: String, db: State<'_, Database>) -> Result<Option<String>, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let result = conn.query_row(
         "SELECT value FROM settings WHERE key = ?1",
@@ -38,7 +38,7 @@ pub fn get_setting(key: String, db: State<Database>) -> Result<Option<String>, S
 }
 
 #[tauri::command]
-pub fn set_setting(key: String, value: String, db: State<Database>) -> Result<(), String> {
+pub async fn set_setting(key: String, value: String, db: State<'_, Database>) -> Result<(), String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let now = chrono::Utc::now().to_rfc3339();
     conn.execute(

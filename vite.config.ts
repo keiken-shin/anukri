@@ -25,7 +25,15 @@ export default defineConfig(async () => ({
         }
       : undefined,
     watch: {
-      ignored: ["**/src-tauri/**"],
+      // None of these feed the frontend bundle, and watching them is actively
+      // harmful: creating a file under scripts/ while the dev server is up
+      // killed it with EBUSY, which took the running app down with it.
+      ignored: [
+        "**/src-tauri/**",
+        "**/scripts/**",
+        "**/docs/**",
+        "**/dist/**",
+      ],
     },
   },
 }));

@@ -25,7 +25,7 @@ pub struct UpdateProviderInput {
 }
 
 #[tauri::command]
-pub fn get_providers(db: State<Database>) -> Result<Vec<Provider>, String> {
+pub async fn get_providers(db: State<'_, Database>) -> Result<Vec<Provider>, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let mut stmt = conn.prepare(
         "SELECT id, name, type, endpoint, api_key, is_default, config_json, created_at, updated_at
@@ -50,7 +50,7 @@ pub fn get_providers(db: State<Database>) -> Result<Vec<Provider>, String> {
 }
 
 #[tauri::command]
-pub fn update_provider(id: String, input: UpdateProviderInput, db: State<Database>) -> Result<(), String> {
+pub async fn update_provider(id: String, input: UpdateProviderInput, db: State<'_, Database>) -> Result<(), String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let now = chrono::Utc::now().to_rfc3339();
 

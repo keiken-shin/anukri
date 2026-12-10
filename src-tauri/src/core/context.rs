@@ -1,0 +1,590 @@
+//! The context assembler.
+//!
+//! Before this, the prompt was built in TypeScript by gluing strings together
+//! and then calling `.slice()` on the result when it got too long. That has
+//! three faults, and all three are fixed here:
+//!
+//! 1. **`slice` cuts by character, in the middle of whatever happens to be
+//!    last.** Half a file, half a sentence. The model cannot tell that
+//!    something was cut, so it answers as if the half-sentence were the whole
+//!    truth.
+//! 2. **The budget was a guess**: 4 characters per token, against a measured
+//!    3.22 for this model. That under-counts tokens by about 24%, always in
+//!    the direction that overflows the window.
+//! 3. **Nothing reported what went in.** A bad answer could not be traced
+//!    back to a prompt that was missing the one file that mattered.
+//!
+//! The rule here is: **a section is either in whole, or out and named.** No
+//! section is ever half included, except the conversation itself, which is
+//! trimmed a whole message at a time from the oldest end.
+
+use crate::core::run::ChatMessage;
+use crate::core::{blocks, calibration};
+use crate::db::Database;
+use serde::{Deserialize, Serialize};
+
+/// How much of the window to keep back for the model's own answer.
+///
+/// A thinking model spends this budget on hidden reasoning before it writes a
+/// single visible word, which the Phase 0 gate found out the hard way: with
+/// too small an allowance the call returns empty content and
+/// `done_reason: "length"`, with no error anywhere. A quarter of the window
+/// is enough for a long answer with reasoning in front of it.
+pub const OUTPUT_RESERVE: f64 = 0.25;
+
+/// What a section is, in the order it is offered the budget.
+///
+/// Order is priority. The list is deliberately short, and the reasoning for
+/// the order is: identity first, because it changes how everything else is
+/// read; then memory, which is small, fixed, and the whole point of this
+/// phase; then what the user told this project to do; then the conversation,
+/// which is what they are actually looking at; then reference material, which
+/// is the largest and the least missed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    /// The tool definitions. Not part of the system text, but Ollama puts them
+    /// in the prompt all the same, so they are paid for first and never cut:
+    /// the user switched those tools on.
+    Tools,
+    Persona,
+    Memory,
+    ProjectInstructions,
+    Conversation,
+    Files,
+    EarlierSessions,
+}
+
+impl Kind {
+    pub fn label(&self) -> &'static str {
+        match self {
+            Kind::Tools => "tool definitions",
+            Kind::Persona => "persona",
+            Kind::Memory => "memory",
+            Kind::ProjectInstructions => "project instructions",
+            Kind::Conversation => "conversation",
+            Kind::Files => "project files",
+            Kind::EarlierSessions => "earlier sessions",
+        }
+    }
+}
+
+/// One candidate piece of the prompt.
+#[derive(Debug, Clone)]
+pub struct Section {
+    pub kind: Kind,
+    pub text: String,
+}
+
+/// What the assembler decided about one section. This is what the UI shows
+/// and what gets written to `context_reports`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SectionReport {
+    pub kind: Kind,
+    pub label: String,
+    pub included: bool,
+    pub tokens: usize,
+    /// Present only when the section did not make it in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dropped_reason: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ContextReport {
+    pub budget_tokens: usize,
+    pub used_tokens: usize,
+    pub chars_per_token: f64,
+    pub sections: Vec<SectionReport>,
+    /// How many of the conversation's oldest messages were left out.
+    pub messages_dropped: usize,
+    /// Budget minus what was used, carried so the UI shows the assembler's
+    /// own number rather than one of its own.
+    pub free_tokens: usize,
+}
+
+/// Everything the assembler needs, gathered by the caller.
+pub struct Inputs {
+    pub num_ctx: usize,
+    pub model_id: String,
+    pub scope: String,
+    /// The tool definitions exactly as they will be sent, or empty.
+    pub tools: String,
+    pub persona: Option<String>,
+    pub project_instructions: Option<String>,
+    pub files: Vec<(String, String)>,
+    pub earlier_sessions: Vec<(String, String)>,
+    pub messages: Vec<ChatMessage>,
+}
+
+pub struct Assembled {
+    pub system: Option<String>,
+    pub messages: Vec<ChatMessage>,
+    pub report: ContextReport,
+}
+
+fn tokens_for(text: &str, chars_per_token: f64) -> usize {
+    (text.chars().count() as f64 / chars_per_token).ceil() as usize
+}
+
+/// Build the prompt.
+pub fn assemble(db: &Database, input: Inputs) -> Assembled {
+    let cpt = calibration::chars_per_token(db, &input.model_id);
+    let budget = ((input.num_ctx as f64) * (1.0 - OUTPUT_RESERVE)) as usize;
+
+    // Gather the candidates, in priority order.
+    let mut candidates: Vec<Section> = Vec::new();
+
+    if let Some(p) = input.persona.as_ref().filter(|p| !p.trim().is_empty()) {
+        candidates.push(Section { kind: Kind::Persona, text: p.trim().to_string() });
+    }
+
+    if let Ok(bs) = blocks::load(db, &input.scope) {
+        if let Some(text) = blocks::render(&bs) {
+            candidates.push(Section { kind: Kind::Memory, text });
+        }
+    }
+
+    if let Some(i) = input.project_instructions.as_ref().filter(|p| !p.trim().is_empty()) {
+        candidates.push(Section {
+            kind: Kind::ProjectInstructions,
+            text: format!("# Project\n{}", i.trim()),
+        });
+    }
+
+    if !input.files.is_empty() {
+        let body = input
+            .files
+            .iter()
+            .map(|(name, text)| format!("## {}\n{}", name, text.trim()))
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        candidates.push(Section {
+            kind: Kind::Files,
+            text: format!("# Project files\n{}", body),
+        });
+    }
+
+    if !input.earlier_sessions.is_empty() {
+        let body = input
+            .earlier_sessions
+            .iter()
+            .map(|(title, summary)| format!("- {}: {}", title, summary.trim()))
+            .collect::<Vec<_>>()
+            .join("\n");
+        candidates.push(Section {
+            kind: Kind::EarlierSessions,
+            text: format!("# Earlier chats in this project\n{}", body),
+        });
+    }
+
+    // Fill the budget. The conversation is handled separately, because it is
+    // the one thing that may be partly included.
+    let mut used = 0usize;
+    let mut reports: Vec<SectionReport> = Vec::new();
+    let mut kept: Vec<Section> = Vec::new();
+
+    if !input.tools.is_empty() {
+        used = tokens_for(&input.tools, crate::core::TOOL_CHARS_PER_TOKEN);
+        reports.push(SectionReport {
+            kind: Kind::Tools,
+            label: Kind::Tools.label().to_string(),
+            included: true,
+            tokens: used,
+            dropped_reason: None,
+        });
+    }
+
+    // The conversation's share is reserved before the optional material gets
+    // a look in. Without this, a large set of project files could push out the
+    // question the user just asked, which is never the right trade.
+    let conversation_floor = budget / 2;
+
+    for s in candidates {
+        let cost = tokens_for(&s.text, cpt);
+        let room = budget.saturating_sub(used + conversation_floor);
+        if cost <= room {
+            used += cost;
+            reports.push(SectionReport {
+                kind: s.kind,
+                label: s.kind.label().to_string(),
+                included: true,
+                tokens: cost,
+                dropped_reason: None,
+            });
+            kept.push(s);
+        } else {
+            reports.push(SectionReport {
+                kind: s.kind,
+                label: s.kind.label().to_string(),
+                included: false,
+                tokens: cost,
+                dropped_reason: Some(format!(
+                    "needs {} tokens, {} free once the conversation is kept whole",
+                    cost, room
+                )),
+            });
+        }
+    }
+
+    let system = if kept.is_empty() {
+        None
+    } else {
+        Some(kept.iter().map(|s| s.text.as_str()).collect::<Vec<_>>().join("\n\n"))
+    };
+
+    // Trim the conversation from the oldest end until it fits.
+    let room_for_chat = budget.saturating_sub(used);
+    let (messages, dropped) = trim_messages(input.messages, room_for_chat, cpt);
+    let chat_tokens: usize = messages.iter().map(|m| tokens_for(&m.content, cpt)).sum();
+    used += chat_tokens;
+
+    reports.push(SectionReport {
+        kind: Kind::Conversation,
+        label: Kind::Conversation.label().to_string(),
+        included: true,
+        tokens: chat_tokens,
+        dropped_reason: if dropped > 0 {
+            Some(format!("{} older messages left out to fit", dropped))
+        } else {
+            None
+        },
+    });
+
+    Assembled {
+        system,
+        messages,
+        report: ContextReport {
+            budget_tokens: budget,
+            used_tokens: used,
+            chars_per_token: cpt,
+            sections: reports,
+            messages_dropped: dropped,
+            free_tokens: budget.saturating_sub(used),
+        },
+    }
+}
+
+/// Keep the newest messages that fit.
+///
+/// The last message is always kept, however long it is. It is the thing the
+/// user just asked, and a prompt without it is not a smaller prompt, it is the
+/// wrong prompt.
+///
+/// A `tool` message is never kept without the assistant message that asked for
+/// it. Ollama rejects an orphan tool result, so a trim that split the pair
+/// would turn a long chat into a hard error.
+fn trim_messages(messages: Vec<ChatMessage>, room: usize, cpt: f64) -> (Vec<ChatMessage>, usize) {
+    if messages.is_empty() {
+        return (messages, 0);
+    }
+
+    let costs: Vec<usize> = messages.iter().map(|m| tokens_for(&m.content, cpt)).collect();
+    let total: usize = costs.iter().sum();
+    if total <= room {
+        return (messages, 0);
+    }
+
+    // Walk back from the newest, taking what fits.
+    let mut start = messages.len() - 1;
+    let mut running = costs[start];
+    while start > 0 {
+        let next = start - 1;
+        if running + costs[next] > room {
+            break;
+        }
+        running += costs[next];
+        start = next;
+    }
+
+    // Never begin on a tool result whose request has just been cut away.
+    while start < messages.len() && messages[start].role == "tool" {
+        start += 1;
+    }
+
+    (messages[start..].to_vec(), start)
+}
+
+/// Save what was decided, so a bad answer can be traced to its prompt.
+pub fn save_report(db: &Database, run_id: &str, report: &ContextReport) -> Result<(), String> {
+    let conn = db.conn.lock().map_err(|e| e.to_string())?;
+    conn.execute(
+        "INSERT OR REPLACE INTO context_reports
+           (run_id, budget_tokens, used_tokens, report, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5)",
+        rusqlite::params![
+            run_id,
+            report.budget_tokens as i64,
+            report.used_tokens as i64,
+            serde_json::to_string(report).map_err(|e| e.to_string())?,
+            chrono::Utc::now().to_rfc3339(),
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// The report of a session's most recent run, if it has one.
+pub fn latest_report(db: &Database, session_id: &str) -> Result<Option<ContextReport>, String> {
+    let conn = db.conn.lock().map_err(|e| e.to_string())?;
+    let row = conn.query_row(
+        "SELECT c.report FROM context_reports c JOIN runs r ON r.id = c.run_id
+         WHERE r.session_id = ?1 ORDER BY r.started_at DESC, c.created_at DESC LIMIT 1",
+        rusqlite::params![session_id],
+        |r| r.get::<_, String>(0),
+    );
+    match row {
+        Ok(text) => serde_json::from_str(&text).map(Some).map_err(|e| e.to_string()),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn db() -> Database {
+        Database::new(":memory:").unwrap()
+    }
+
+    fn msg(role: &str, content: &str) -> ChatMessage {
+        ChatMessage {
+            role: role.into(),
+            content: content.into(),
+            images: None,
+            tool_calls: None,
+        }
+    }
+
+    fn base(num_ctx: usize) -> Inputs {
+        Inputs {
+            num_ctx,
+            model_id: "test-model".into(),
+            scope: String::new(),
+            tools: String::new(),
+            persona: None,
+            project_instructions: None,
+            files: vec![],
+            earlier_sessions: vec![],
+            messages: vec![msg("user", "Hello.")],
+        }
+    }
+
+    #[test]
+    fn a_quarter_of_the_window_is_kept_for_the_answer() {
+        let out = assemble(&db(), base(32768));
+        assert_eq!(out.report.budget_tokens, 24576);
+    }
+
+    #[test]
+    fn nothing_to_add_means_no_system_message() {
+        let out = assemble(&db(), base(32768));
+        assert!(out.system.is_none());
+    }
+
+    #[test]
+    fn memory_blocks_reach_the_prompt() {
+        // This is the whole point of Phase 2. Before it, a memory was stored
+        // and never read.
+        let d = db();
+        blocks::append(&d, "", "user_facts", "Works on Windows 11.").unwrap();
+
+        let out = assemble(&d, base(32768));
+        let system = out.system.expect("memory should produce a system message");
+        assert!(system.contains("Works on Windows 11."));
+        assert!(out.report.sections.iter().any(|s| s.kind == Kind::Memory && s.included));
+    }
+
+    #[test]
+    fn an_empty_memory_costs_nothing() {
+        let out = assemble(&db(), base(32768));
+        assert!(!out.report.sections.iter().any(|s| s.kind == Kind::Memory));
+    }
+
+    #[test]
+    fn sections_go_in_in_priority_order() {
+        let d = db();
+        blocks::append(&d, "", "persona", "Be brief.").unwrap();
+        let mut i = base(32768);
+        i.persona = Some("System persona.".into());
+        i.project_instructions = Some("Follow the house style.".into());
+        i.files = vec![("notes.md".into(), "Some notes.".into())];
+
+        let out = assemble(&d, i);
+        let order: Vec<Kind> = out
+            .report
+            .sections
+            .iter()
+            .filter(|s| s.included && s.kind != Kind::Conversation)
+            .map(|s| s.kind)
+            .collect();
+        assert_eq!(
+            order,
+            vec![Kind::Persona, Kind::Memory, Kind::ProjectInstructions, Kind::Files]
+        );
+    }
+
+    #[test]
+    fn a_section_that_does_not_fit_is_dropped_whole_and_named() {
+        // The old code sliced the joined string, so the reader got half a
+        // file and no sign that anything was missing.
+        let mut i = base(2000);
+        i.files = vec![("huge.txt".into(), "x".repeat(200_000))];
+        i.project_instructions = Some("Short and important.".into());
+
+        let out = assemble(&db(), i);
+        let system = out.system.unwrap();
+        assert!(system.contains("Short and important."));
+        assert!(!system.contains("xxxx"), "a dropped file must not appear in part");
+
+        let files = out.report.sections.iter().find(|s| s.kind == Kind::Files).unwrap();
+        assert!(!files.included);
+        assert!(files.dropped_reason.is_some(), "a drop must say why");
+    }
+
+    #[test]
+    fn tool_definitions_are_paid_for_and_never_cut() {
+        // Ollama sends them inside the prompt, so a budget that ignores them
+        // reports room that is not there.
+        let mut i = base(2000);
+        // 2529 / 2.53 = 999.6, so exactly 1000 once rounded up. 2530 lands a
+        // hair over 1000 in floating point.
+        i.tools = "t".repeat(2529);
+        i.files = vec![("big.md".into(), "f".repeat(2000))];
+        let out = assemble(&db(), i);
+
+        let tools = &out.report.sections[0];
+        assert_eq!(tools.kind, Kind::Tools);
+        assert!(tools.included);
+        // At the tools' own ratio, not the prose one, which would say 786.
+        assert_eq!(tools.tokens, 1000);
+        let files = out.report.sections.iter().find(|s| s.kind == Kind::Files).unwrap();
+        assert!(!files.included, "the tools used up the room the file needed");
+        assert!(out.report.used_tokens >= 1000);
+    }
+
+    #[test]
+    fn the_newest_messages_survive_a_trim() {
+        let mut i = base(2000);
+        i.messages = (0..200)
+            .map(|n| msg("user", &format!("Message number {} {}", n, "padding ".repeat(20))))
+            .collect();
+
+        let out = assemble(&db(), i);
+        assert!(out.report.messages_dropped > 0, "this should have needed a trim");
+        let last = out.messages.last().unwrap();
+        assert!(last.content.contains("number 199"), "the newest message must survive");
+        assert!(
+            !out.messages.iter().any(|m| m.content.contains("number 0 ")),
+            "the oldest should have gone first"
+        );
+    }
+
+    #[test]
+    fn the_latest_message_is_kept_even_when_it_alone_is_too_big() {
+        let mut i = base(1000);
+        i.messages = vec![msg("user", &"q".repeat(100_000))];
+        let out = assemble(&db(), i);
+        assert_eq!(out.messages.len(), 1, "dropping the question is never right");
+    }
+
+    #[test]
+    fn a_trim_never_leaves_a_tool_result_without_its_request() {
+        // Ollama rejects a tool message with no preceding tool call, so this
+        // would turn a long chat into a hard error.
+        let mut i = base(300);
+        let pad = "padding ".repeat(60);
+        i.messages = vec![
+            msg("user", &format!("old {}", pad)),
+            msg("assistant", &format!("calling a tool {}", pad)),
+            msg("tool", &format!("tool output {}", pad)),
+            msg("assistant", &format!("answer {}", pad)),
+            msg("user", "And now?"),
+        ];
+
+        let out = assemble(&db(), i);
+        assert_ne!(out.messages[0].role, "tool", "a run would fail on an orphan tool result");
+    }
+
+    #[test]
+    fn the_conversation_is_never_squeezed_out_by_reference_material() {
+        let mut i = base(4000);
+        i.files = vec![("big.md".into(), "y".repeat(20_000))];
+        i.messages = vec![msg("user", "What does the file say?")];
+
+        let out = assemble(&db(), i);
+        assert_eq!(out.messages.len(), 1);
+        assert!(out.report.used_tokens <= out.report.budget_tokens);
+    }
+
+    #[test]
+    fn the_report_adds_up_and_stays_inside_the_budget() {
+        let d = db();
+        blocks::append(&d, "", "user_facts", "A fact.").unwrap();
+        let mut i = base(8000);
+        i.persona = Some("Persona.".into());
+        i.files = vec![("a.md".into(), "content ".repeat(100))];
+        i.messages = (0..20).map(|n| msg("user", &format!("m{}", n))).collect();
+
+        let out = assemble(&d, i);
+        let summed: usize = out.report.sections.iter().filter(|s| s.included).map(|s| s.tokens).sum();
+        assert_eq!(summed, out.report.used_tokens);
+        assert!(out.report.used_tokens <= out.report.budget_tokens);
+        assert!(out.report.free_tokens > 0);
+    }
+
+    #[test]
+    fn the_measured_ratio_is_used_not_the_old_guess_of_four() {
+        let out = assemble(&db(), base(32768));
+        assert!((out.report.chars_per_token - crate::core::CHARS_PER_TOKEN).abs() < 0.001);
+        assert!(
+            out.report.chars_per_token < 4.0,
+            "4.0 was the guess that under-counted tokens by about 24%"
+        );
+    }
+
+    #[test]
+    fn the_report_can_be_saved_and_is_tied_to_its_run() {
+        let d = db();
+        let out = assemble(&d, base(32768));
+        // No such run, so the foreign key must refuse it rather than store an
+        // orphan report.
+        assert!(save_report(&d, "no-such-run", &out.report).is_err());
+    }
+
+    #[test]
+    fn a_saved_report_comes_back_whole_for_its_session() {
+        // The chat header reads this after a reload, so every field the UI
+        // shows has to survive the round trip, not just the totals.
+        let d = db();
+        d.conn
+            .lock()
+            .unwrap()
+            .execute(
+                "INSERT INTO sessions (id, created_at, updated_at) VALUES ('s1', '', '')",
+                [],
+            )
+            .unwrap();
+        crate::core::ledger::create_run(&d, "r1", "s1", "m", 8).unwrap();
+
+        let mut i = base(2000);
+        i.files = vec![("huge.txt".into(), "x".repeat(200_000))];
+        let out = assemble(&d, i);
+        save_report(&d, "r1", &out.report).unwrap();
+
+        let back = latest_report(&d, "s1").unwrap().expect("the report should be found");
+        assert_eq!(back.free_tokens, out.report.free_tokens);
+        assert_eq!(back.chars_per_token, out.report.chars_per_token);
+        assert_eq!(back.sections.len(), out.report.sections.len());
+        assert!(back.sections.iter().any(|s| s.dropped_reason.is_some()));
+
+        assert!(latest_report(&d, "no-such-session").unwrap().is_none());
+    }
+
+    #[test]
+    fn chars_for_tokens_is_the_inverse_of_the_estimate() {
+        let chars = crate::core::chars_for_tokens(1000);
+        let back = tokens_for(&"x".repeat(chars), crate::core::CHARS_PER_TOKEN);
+        assert!(back.abs_diff(1000) <= 1);
+    }
+}

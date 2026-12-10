@@ -7,7 +7,6 @@ import {
   Brain,
   Network,
   Cpu,
-  Workflow,
   Settings,
   MoreHorizontal,
   Edit2,
@@ -333,14 +332,10 @@ export function Sidebar() {
           active={isActive("/models")}
         />
 
-        {/* Pipelines */}
-        <NavItem
-          icon={<Workflow className="h-4 w-4" />}
-          label="Pipelines"
-          to="/pipelines"
-          active={isActive("/pipelines")}
-        />
-
+        {/*
+          Pipelines is hidden while the agent loop takes over its job
+          (decision D8). The page and its editor are untouched on disk.
+        */}
 
         {/* Projects (pinned + recent), each expandable to its sessions */}
         {!sidebarCollapsed && projects.length > 0 && (

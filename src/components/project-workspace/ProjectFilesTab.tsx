@@ -40,7 +40,9 @@ export function ProjectFilesTab({ project, files }: ProjectFilesTabProps) {
   const handleSummarize = async (file: ProjectFile) => {
     if (summarizing[file.id]) return;
     
-    const defaultProvider = providers.find((p) => p.id === 'ollama');
+    // The seeded row's id is `provider-ollama-default`, never `ollama`, so the
+    // old lookup by id always failed. Pick the provider the way the chat does.
+    const defaultProvider = providers.find((p) => p.is_default) || providers[0];
     if (!defaultProvider) {
       alert("Ollama provider not found. Please ensure it is enabled in Settings.");
       return;

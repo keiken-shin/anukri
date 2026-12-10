@@ -40,7 +40,7 @@ pub struct ImportData {
 // ─── Export Commands ────────────────────────────────────────────────────────
 
 #[tauri::command]
-pub fn export_session_json(session_id: String, db: State<Database>) -> Result<String, String> {
+pub async fn export_session_json(session_id: String, db: State<'_, Database>) -> Result<String, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
 
     let session: Session = conn.query_row(
@@ -72,7 +72,7 @@ pub fn export_session_json(session_id: String, db: State<Database>) -> Result<St
 }
 
 #[tauri::command]
-pub fn export_session_markdown(session_id: String, db: State<Database>) -> Result<String, String> {
+pub async fn export_session_markdown(session_id: String, db: State<'_, Database>) -> Result<String, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
 
     let (title, model_id): (String, Option<String>) = conn.query_row(
@@ -110,7 +110,7 @@ pub fn export_session_markdown(session_id: String, db: State<Database>) -> Resul
 }
 
 #[tauri::command]
-pub fn export_memories_json(db: State<Database>) -> Result<String, String> {
+pub async fn export_memories_json(db: State<'_, Database>) -> Result<String, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let mut stmt = conn.prepare(
         "SELECT id, content, category, source_session, created_at, updated_at FROM memories ORDER BY created_at DESC"
@@ -128,7 +128,7 @@ pub fn export_memories_json(db: State<Database>) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub fn export_graph_json(db: State<Database>) -> Result<String, String> {
+pub async fn export_graph_json(db: State<'_, Database>) -> Result<String, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
 
     let mut node_stmt = conn.prepare(

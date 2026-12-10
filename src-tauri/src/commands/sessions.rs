@@ -64,7 +64,7 @@ fn map_session(row: &rusqlite::Row) -> rusqlite::Result<Session> {
 }
 
 #[tauri::command]
-pub fn get_sessions(db: State<Database>) -> Result<Vec<Session>, String> {
+pub async fn get_sessions(db: State<'_, Database>) -> Result<Vec<Session>, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let sql = format!(
         "SELECT {SESSION_COLS} FROM sessions ORDER BY is_pinned DESC, updated_at DESC"
@@ -75,7 +75,7 @@ pub fn get_sessions(db: State<Database>) -> Result<Vec<Session>, String> {
 }
 
 #[tauri::command]
-pub fn get_project_sessions(project_id: String, db: State<Database>) -> Result<Vec<Session>, String> {
+pub async fn get_project_sessions(project_id: String, db: State<'_, Database>) -> Result<Vec<Session>, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let sql = format!(
         "SELECT {SESSION_COLS} FROM sessions WHERE project_id = ?1 ORDER BY is_pinned DESC, updated_at DESC"
@@ -86,7 +86,7 @@ pub fn get_project_sessions(project_id: String, db: State<Database>) -> Result<V
 }
 
 #[tauri::command]
-pub fn get_session(id: String, db: State<Database>) -> Result<Option<Session>, String> {
+pub async fn get_session(id: String, db: State<'_, Database>) -> Result<Option<Session>, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let sql = format!("SELECT {SESSION_COLS} FROM sessions WHERE id = ?1");
     let result = conn.query_row(&sql, params![id], map_session);
@@ -98,7 +98,7 @@ pub fn get_session(id: String, db: State<Database>) -> Result<Option<Session>, S
 }
 
 #[tauri::command]
-pub fn create_session(input: CreateSessionInput, db: State<Database>) -> Result<Session, String> {
+pub async fn create_session(input: CreateSessionInput, db: State<'_, Database>) -> Result<Session, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let id = uuid::Uuid::new_v4().to_string();
     let now = chrono::Utc::now().to_rfc3339();
@@ -127,7 +127,7 @@ pub fn create_session(input: CreateSessionInput, db: State<Database>) -> Result<
 }
 
 #[tauri::command]
-pub fn update_session(id: String, input: UpdateSessionInput, db: State<Database>) -> Result<(), String> {
+pub async fn update_session(id: String, input: UpdateSessionInput, db: State<'_, Database>) -> Result<(), String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let now = chrono::Utc::now().to_rfc3339();
 
@@ -161,7 +161,7 @@ pub fn update_session(id: String, input: UpdateSessionInput, db: State<Database>
 // Persist a session's cached summary. summary_updated_at stamps the cache so
 // callers can detect staleness vs the session's own updated_at.
 #[tauri::command]
-pub fn set_session_summary(id: String, summary: String, db: State<Database>) -> Result<(), String> {
+pub async fn set_session_summary(id: String, summary: String, db: State<'_, Database>) -> Result<(), String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let now = chrono::Utc::now().to_rfc3339();
     conn.execute(
@@ -172,7 +172,7 @@ pub fn set_session_summary(id: String, summary: String, db: State<Database>) -> 
 }
 
 #[tauri::command]
-pub fn delete_session(id: String, db: State<Database>) -> Result<(), String> {
+pub async fn delete_session(id: String, db: State<'_, Database>) -> Result<(), String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     conn.execute("DELETE FROM sessions WHERE id = ?1", params![id])
         .map_err(|e| e.to_string())?;
@@ -180,7 +180,7 @@ pub fn delete_session(id: String, db: State<Database>) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn search_sessions(query: String, db: State<Database>) -> Result<Vec<Session>, String> {
+pub async fn search_sessions(query: String, db: State<'_, Database>) -> Result<Vec<Session>, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let pattern = format!("%{}%", query);
     let sql = format!(
@@ -192,7 +192,7 @@ pub fn search_sessions(query: String, db: State<Database>) -> Result<Vec<Session
 }
 
 #[tauri::command]
-pub fn fork_session(input: ForkSessionInput, db: State<Database>) -> Result<Session, String> {
+pub async fn fork_session(input: ForkSessionInput, db: State<'_, Database>) -> Result<Session, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     
     // 1. Get original session
@@ -219,13 +219,19 @@ pub fn fork_session(input: ForkSessionInput, db: State<Database>) -> Result<Sess
     // We map old_id -> new_id to rewrite parent_ids.
     let mut id_map = std::collections::HashMap::new();
 
+    // attachments, tool_calls and tool_call_id are carried across too. Without
+    // them, forking a chat that used tools silently dropped every tool call and
+    // every attachment, and the branch ended in an empty assistant message.
     let mut select_stmt = conn.prepare(
-        "SELECT role, content, model_id, created_at, sort_order, parent_id FROM messages WHERE id = ?1"
+        "SELECT role, content, model_id, created_at, sort_order, parent_id,
+                attachments, tool_calls, tool_call_id
+         FROM messages WHERE id = ?1"
     ).map_err(|e| e.to_string())?;
 
     let mut insert_stmt = conn.prepare(
-        "INSERT INTO messages (id, session_id, role, content, model_id, created_at, sort_order, parent_id)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)"
+        "INSERT INTO messages (id, session_id, role, content, model_id, created_at, sort_order,
+                               parent_id, attachments, tool_calls, tool_call_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)"
     ).map_err(|e| e.to_string())?;
 
     for old_id in input.message_ids {
@@ -238,11 +244,15 @@ pub fn fork_session(input: ForkSessionInput, db: State<Database>) -> Result<Sess
             let created_at: String = row.get(3).unwrap();
             let sort_order: i64 = row.get(4).unwrap();
             let old_parent_id: Option<String> = row.get(5).unwrap();
+            let attachments: Option<String> = row.get(6).unwrap();
+            let tool_calls: Option<String> = row.get(7).unwrap();
+            let tool_call_id: Option<String> = row.get(8).unwrap();
 
             let new_parent_id = old_parent_id.and_then(|p| id_map.get(&p).cloned());
 
             insert_stmt.execute(params![
-                new_msg_id, new_session_id, role, content, model_id, created_at, sort_order, new_parent_id
+                new_msg_id, new_session_id, role, content, model_id, created_at, sort_order,
+                new_parent_id, attachments, tool_calls, tool_call_id
             ]).map_err(|e| e.to_string())?;
 
             id_map.insert(old_id, new_msg_id);

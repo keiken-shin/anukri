@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Brain, Trash2, Pencil, Check, X, Plus, Download, Upload } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { MemoryBlocks } from '@/components/memory/MemoryBlocks';
 import { Badge } from '@/components/ui/Badge';
 import { useMemoryStore } from '@/stores/memoryStore';
 import { formatRelativeTime, cn } from '@/utils';
@@ -182,10 +183,21 @@ export function MemoriesPage() {
         }
       />
 
+      <div className="mb-10">
+        <h3 className="text-xs font-semibold tracking-wider text-zinc-500 uppercase mb-4">
+          Memory for chats outside a project
+        </h3>
+        {/* No session and no project means the global scope. A project's own
+            blocks are edited in that project's settings. */}
+        <MemoryBlocks />
+      </div>
+
       <div>
+        <h3 className="text-xs font-semibold tracking-wider text-zinc-500 uppercase mb-1">Saved notes</h3>
+        <p className="text-sm text-zinc-500 mb-4">Kept here for you. These are not sent to the model.</p>
         {memories.length === 0 ? (
           <div className="py-8 text-center text-zinc-400 text-sm">
-            No memories yet. Verdant will remember things as you chat, or you can add them manually.
+            No saved notes.
           </div>
         ) : (
           memories.map((memory) => (

@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use uuid::Uuid;
 use base64::{engine::general_purpose, Engine as _};
 
-fn get_objects_dir(app: &AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn get_objects_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let app_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     let objects_dir = app_dir.join("objects");
     if !objects_dir.exists() {
@@ -14,7 +14,7 @@ fn get_objects_dir(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 #[tauri::command]
-pub fn store_object(data: Vec<u8>, app: AppHandle) -> Result<String, String> {
+pub async fn store_object(data: Vec<u8>, app: AppHandle) -> Result<String, String> {
     let objects_dir = get_objects_dir(&app)?;
     let id = Uuid::new_v4().to_string();
     let file_path = objects_dir.join(&id);
@@ -25,7 +25,7 @@ pub fn store_object(data: Vec<u8>, app: AppHandle) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub fn read_object_base64(id: String, app: AppHandle) -> Result<String, String> {
+pub async fn read_object_base64(id: String, app: AppHandle) -> Result<String, String> {
     let objects_dir = get_objects_dir(&app)?;
     let file_path = objects_dir.join(&id);
     
@@ -36,7 +36,7 @@ pub fn read_object_base64(id: String, app: AppHandle) -> Result<String, String> 
 }
 
 #[tauri::command]
-pub fn read_object_text(id: String, app: AppHandle) -> Result<String, String> {
+pub async fn read_object_text(id: String, app: AppHandle) -> Result<String, String> {
     let objects_dir = get_objects_dir(&app)?;
     let file_path = objects_dir.join(&id);
     
@@ -46,7 +46,7 @@ pub fn read_object_text(id: String, app: AppHandle) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub fn delete_object(id: String, app: AppHandle) -> Result<(), String> {
+pub async fn delete_object(id: String, app: AppHandle) -> Result<(), String> {
     let objects_dir = get_objects_dir(&app)?;
     let file_path = objects_dir.join(&id);
     
