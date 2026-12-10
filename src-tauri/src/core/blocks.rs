@@ -14,10 +14,13 @@
 //!
 //! - there are exactly three of them, with known labels;
 //! - each has a hard character cap;
-//! - writing past the cap is **refused**, not silently truncated.
+//! - writing past the cap is never silently truncated.
 //!
-//! On that last point this deliberately departs from D3, which said the small
-//! model should compact a block that overflows. See `append` for why.
+//! When an append does not fit, the memory tool compacts the block with the
+//! model and tries again (`compact`). The old text is kept in
+//! `memory_block_history` first, and the result must pass mechanical checks,
+//! so a bad compaction is refused, and a good one can still be undone.
+//! `user_facts` always lives in the global scope; see `GLOBAL_LABEL`.
 
 use crate::db::Database;
 use rusqlite::params;
@@ -56,6 +59,21 @@ pub const BLOCKS: &[BlockSpec] = &[
     },
 ];
 
+/// The block that is about the person, not the work. It follows them into
+/// every chat, in a project or not (decided 2026-12-10, T2.16). The other
+/// blocks stay in their own scope, so a project's state is not shared with
+/// other projects unless the user copies it across.
+pub const GLOBAL_LABEL: &str = "user_facts";
+
+/// Where a block actually lives, given the scope a chat is in.
+fn home<'a>(scope: &'a str, label: &str) -> &'a str {
+    if label == GLOBAL_LABEL {
+        GLOBAL
+    } else {
+        scope
+    }
+}
+
 pub fn spec(label: &str) -> Option<&'static BlockSpec> {
     BLOCKS.iter().find(|b| b.label == label)
 }
@@ -89,15 +107,17 @@ impl Block {
 /// project behaves the same as an old one.
 pub fn load(db: &Database, scope: &str) -> Result<Vec<Block>, String> {
     ensure(db, scope)?;
+    ensure(db, GLOBAL)?;
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let mut stmt = conn
         .prepare(
             "SELECT id, scope, label, content, char_cap, updated_at
-             FROM memory_blocks WHERE scope = ?1",
+             FROM memory_blocks
+             WHERE (scope = ?1 AND label <> ?2) OR (scope = '' AND label = ?2)",
         )
         .map_err(|e| e.to_string())?;
     let rows = stmt
-        .query_map(params![scope], |row| {
+        .query_map(params![scope, GLOBAL_LABEL], |row| {
             Ok(Block {
                 id: row.get(0)?,
                 scope: row.get(1)?,
@@ -146,7 +166,7 @@ fn write(db: &Database, scope: &str, label: &str, content: &str) -> Result<(), S
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     conn.execute(
         "UPDATE memory_blocks SET content = ?1, updated_at = ?2 WHERE scope = ?3 AND label = ?4",
-        params![content, chrono::Utc::now().to_rfc3339(), scope, label],
+        params![content, chrono::Utc::now().to_rfc3339(), home(scope, label), label],
     )
     .map_err(|e| e.to_string())?;
     Ok(())
@@ -154,17 +174,9 @@ fn write(db: &Database, scope: &str, label: &str, content: &str) -> Result<(), S
 
 /// Add a line to a block.
 ///
-/// If it would not fit, this **refuses** and says how much room there is.
-///
-/// D3 proposed compacting the block with the small model instead. That is not
-/// done here, on purpose. Compaction means handing a 9B model the user's
-/// durable facts and asking it to decide which ones to throw away, with no
-/// check on the result and no way to get them back. The Phase 0 gate measured
-/// exactly this class of judgement and found it worthless: LLM self-assessment
-/// added nothing, while a mechanical check plus a clear error was what let the
-/// model correct itself. A refusal is mechanical, reversible, and tells the
-/// agent precisely what to do next, which is to use `memory_replace` to make
-/// room.
+/// If it would not fit, this refuses and says how much room there is. The
+/// memory tool then compacts the block and tries once more; this function
+/// itself never calls the model, so it stays synchronous and testable.
 pub fn append(db: &Database, scope: &str, label: &str, text: &str) -> Result<Block, String> {
     let block = get(db, scope, label)?;
     let addition = text.trim();
@@ -224,6 +236,7 @@ pub fn replace(
         ));
     }
 
+    save_history(db, scope, label, &block.content, "replaced")?;
     let updated = block.content.replacen(old, new, 1);
     let trimmed: String = updated
         .lines()
@@ -261,6 +274,116 @@ pub fn set(db: &Database, scope: &str, label: &str, content: &str) -> Result<Blo
     }
     write(db, scope, label, trimmed)?;
     get(db, scope, label)
+}
+
+/// Keep the text a block had before a destructive change, so it can be undone.
+fn save_history(db: &Database, scope: &str, label: &str, content: &str, reason: &str) -> Result<(), String> {
+    if content.trim().is_empty() {
+        return Ok(());
+    }
+    let conn = db.conn.lock().map_err(|e| e.to_string())?;
+    conn.execute(
+        "INSERT INTO memory_block_history (scope, label, content, reason, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![home(scope, label), label, content, reason, chrono::Utc::now().to_rfc3339()],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// How many earlier versions of a block can be restored.
+pub fn history_count(db: &Database, scope: &str, label: &str) -> usize {
+    let Ok(conn) = db.conn.lock() else { return 0 };
+    conn.query_row(
+        "SELECT COUNT(*) FROM memory_block_history WHERE scope = ?1 AND label = ?2",
+        params![home(scope, label), label],
+        |r| r.get::<_, i64>(0),
+    )
+    .map(|n| n as usize)
+    .unwrap_or(0)
+}
+
+/// Put back the version a block had before its last compaction or edit by the
+/// model. That version is taken off the history, so undoing twice steps back
+/// twice.
+pub fn undo(db: &Database, scope: &str, label: &str) -> Result<Block, String> {
+    let (id, content) = {
+        let conn = db.conn.lock().map_err(|e| e.to_string())?;
+        conn.query_row(
+            "SELECT id, content FROM memory_block_history WHERE scope = ?1 AND label = ?2
+             ORDER BY id DESC LIMIT 1",
+            params![home(scope, label), label],
+            |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)),
+        )
+        .map_err(|_| format!("\"{}\" has no earlier version to go back to.", label))?
+    };
+    write(db, scope, label, &content)?;
+    let conn = db.conn.lock().map_err(|e| e.to_string())?;
+    conn.execute("DELETE FROM memory_block_history WHERE id = ?1", params![id])
+        .map_err(|e| e.to_string())?;
+    drop(conn);
+    get(db, scope, label)
+}
+
+/// What compaction aims for: well under the cap, so the next few facts fit
+/// without compacting again straight away.
+pub fn compaction_target(cap: usize) -> usize {
+    cap * 6 / 10
+}
+
+const COMPACT_PROMPT: &str = "You tidy a list of notes that an assistant keeps between chats. \
+Rewrite the notes so they are shorter. Rules: keep every fact that is still true; merge \
+duplicates; when two notes disagree, keep the later one; keep names, numbers and dates exactly; \
+one short fact per line; no headings, no commentary. Reply with the notes only.";
+
+/// Shorten a full block with the model, keeping the old text for undo.
+///
+/// Decided 2026-12-10 (T2.5): a full block must not stop the work. The checks
+/// here are mechanical: the result must be non-empty and must actually fit the
+/// target. If it does not, nothing is written and the caller gets an error,
+/// so a bad compaction can never shrink memory into nonsense silently.
+pub async fn compact(
+    db: &Database,
+    endpoint: &str,
+    model: &str,
+    scope: &str,
+    label: &str,
+) -> Result<Block, String> {
+    let block = get(db, scope, label)?;
+    let target = compaction_target(block.char_cap as usize);
+    let user = format!(
+        "Notes ({} characters). Rewrite them in at most {} characters.\n\n{}",
+        block.used(),
+        target,
+        block.content
+    );
+    let out = crate::core::ollama::chat_once(endpoint, model, COMPACT_PROMPT, &user).await?;
+    let cleaned: String = out
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n");
+    check_compaction(&block.content, &cleaned, target)?;
+
+    save_history(db, scope, label, &block.content, "compacted")?;
+    write(db, scope, label, &cleaned)?;
+    get(db, scope, label)
+}
+
+/// The mechanical checks a compaction result must pass.
+fn check_compaction(before: &str, after: &str, target: usize) -> Result<(), String> {
+    let n = after.chars().count();
+    if n == 0 {
+        return Err("Compaction returned nothing, so the notes were left as they were.".into());
+    }
+    if n > target || n >= before.chars().count() {
+        return Err(format!(
+            "Compaction came back at {} characters, not under {}, so the notes were left as they were.",
+            n, target
+        ));
+    }
+    Ok(())
 }
 
 /// Render the blocks for the prompt. Empty blocks are left out entirely:
@@ -311,16 +434,33 @@ mod tests {
     }
 
     #[test]
-    fn scopes_are_separate() {
+    fn project_blocks_stay_in_their_project() {
         let d = db();
-        append(&d, GLOBAL, "user_facts", "Global fact.").unwrap();
-        append(&d, "project-1", "user_facts", "Project fact.").unwrap();
+        append(&d, "project-1", "task_state", "Drafting the spec.").unwrap();
 
-        assert_eq!(get(&d, GLOBAL, "user_facts").unwrap().content, "Global fact.");
-        assert_eq!(
-            get(&d, "project-1", "user_facts").unwrap().content,
-            "Project fact."
-        );
+        assert_eq!(get(&d, "project-1", "task_state").unwrap().content, "Drafting the spec.");
+        assert_eq!(get(&d, "project-2", "task_state").unwrap().content, "");
+        assert_eq!(get(&d, GLOBAL, "task_state").unwrap().content, "");
+    }
+
+    #[test]
+    fn user_facts_follow_the_person_everywhere() {
+        // A fact about the person, saved from inside a project, is known in a
+        // loose chat and in every other project.
+        let d = db();
+        append(&d, "project-1", "user_facts", "Works on Windows.").unwrap();
+        append(&d, GLOBAL, "user_facts", "Prefers short answers.").unwrap();
+
+        for scope in [GLOBAL, "project-1", "project-2"] {
+            assert_eq!(
+                get(&d, scope, "user_facts").unwrap().content,
+                "Works on Windows.\nPrefers short answers.",
+                "scope {:?}",
+                scope
+            );
+        }
+        let in_project = load(&d, "project-2").unwrap();
+        assert_eq!(in_project.len(), 3, "still exactly one block per label");
     }
 
     #[test]
@@ -415,6 +555,39 @@ mod tests {
         append(&d, GLOBAL, "persona", "short").unwrap();
         let err = replace(&d, GLOBAL, "persona", "short", &"x".repeat(cap + 1)).unwrap_err();
         assert!(err.contains("over its limit"), "{}", err);
+    }
+
+    #[test]
+    fn a_replace_by_the_model_can_be_undone() {
+        let d = db();
+        append(&d, "p", "task_state", "Step 1 done.").unwrap();
+        replace(&d, "p", "task_state", "Step 1 done.", "").unwrap();
+        assert_eq!(get(&d, "p", "task_state").unwrap().content, "");
+        assert_eq!(history_count(&d, "p", "task_state"), 1);
+
+        let back = undo(&d, "p", "task_state").unwrap();
+        assert_eq!(back.content, "Step 1 done.");
+        assert_eq!(history_count(&d, "p", "task_state"), 0);
+        assert!(undo(&d, "p", "task_state").is_err(), "nothing left to undo");
+    }
+
+    #[test]
+    fn user_facts_history_is_global_too() {
+        let d = db();
+        append(&d, "p1", "user_facts", "Old fact.").unwrap();
+        replace(&d, "p1", "user_facts", "Old", "New").unwrap();
+        // Undone from a different project: it is the same block.
+        assert_eq!(undo(&d, "p2", "user_facts").unwrap().content, "Old fact.");
+    }
+
+    #[test]
+    fn a_compaction_must_really_be_shorter() {
+        let before = "a".repeat(2000);
+        assert!(check_compaction(&before, "short", 1200).is_ok());
+        assert!(check_compaction(&before, "", 1200).is_err(), "empty is refused");
+        assert!(check_compaction(&before, &"b".repeat(1500), 1200).is_err(), "over target");
+        assert!(check_compaction("tiny", "tiny!", 1200).is_err(), "not shorter");
+        assert_eq!(compaction_target(2500), 1500);
     }
 
     #[test]

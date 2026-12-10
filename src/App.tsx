@@ -9,7 +9,6 @@ import { KnowledgeGraphPage } from '@/pages/KnowledgeGraphPage';
 import { ProjectsPage } from '@/pages/ProjectsPage';
 import { ProjectWorkspacePage } from '@/pages/ProjectWorkspacePage';
 import { useSessionStore } from '@/stores/sessionStore';
-import { useMemoryStore } from '@/stores/memoryStore';
 import { useGraphStore } from '@/stores/graphStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useProviderStore } from '@/stores/providerStore';
@@ -19,7 +18,6 @@ import { ConfirmModal } from '@/components/ui/ConfirmModal';
 
 function App() {
   const { fetchSessions } = useSessionStore();
-  const { fetchMemories } = useMemoryStore();
   const { fetchGraph } = useGraphStore();
   const { fetchSettings } = useSettingsStore();
   const { fetchProviders } = useProviderStore();
@@ -40,7 +38,6 @@ function App() {
       await fetchProviders();
       await fetchProjects();
       await fetchSessions();
-      await fetchMemories();
       await fetchGraph();
     };
     init().catch(console.error);

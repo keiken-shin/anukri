@@ -31,3 +31,7 @@ urlencoding = "2"
 # Glob matching for the glob_files and grep_files tools. A hand-written matcher
 # for *, ** and ? is not "a few lines" and gets the edge cases wrong.
 glob = "0.3"
+pdf-extract = "0.12.1"
+calamine = "0.40.0"
+zip = "9.9.0"
+quick-xml = "0.42.0"

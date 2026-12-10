@@ -170,6 +170,10 @@ pub async fn delete_project(id: String, db: State<'_, Database>) -> Result<(), S
     // key (the global scope is ''), so they would outlive it unseen.
     conn.execute("DELETE FROM memory_blocks WHERE scope = ?1", params![id])
         .map_err(|e| e.to_string())?;
+    // The same for the documents read from its files. The chats stay, so
+    // documents attached in them stay too.
+    conn.execute("DELETE FROM documents WHERE owner = ?1", params![id])
+        .map_err(|e| e.to_string())?;
     conn.execute("DELETE FROM projects WHERE id = ?1", params![id])
         .map_err(|e| e.to_string())?;
     Ok(())

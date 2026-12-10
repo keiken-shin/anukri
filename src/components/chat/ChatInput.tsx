@@ -9,6 +9,7 @@ import { ActionMenu } from './ActionMenu';
 import { AttachmentThumbnail } from './AttachmentThumbnail';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useSessionStore } from '@/stores/sessionStore';
+import { DOC_EXTS, IMAGE_EXTS, indexDocument } from '@/services/documents';
 import type { ModelInfo, Attachment } from '@/types';
 
 interface ChatInputProps {
@@ -46,6 +47,10 @@ export function ChatInput({
   const [value, setValue] = useState('');
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [isDragging, setIsDragging] = useState(false);
+  // Documents still being read, by attachment id: null while reading, the
+  // reason when reading failed. Sending waits until this is empty.
+  const [reading, setReading] = useState<Record<string, string | null>>({});
+  const [attachError, setAttachError] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const selectedTools = activeToolsBySession[sessionId] || [];
@@ -69,7 +74,8 @@ export function ChatInput({
   const isContextWarning = contextRatio > 0.8;
   const isContextCritical = contextRatio > 1.0;
   
-  const reallyPreventSubmit = preventSubmit || isContextCritical;
+  const stillReading = Object.keys(reading).length > 0;
+  const reallyPreventSubmit = preventSubmit || isContextCritical || stillReading;
 
   const handleSubmit = () => {
     const trimmed = value.trim();
@@ -80,71 +86,73 @@ export function ChatInput({
     
     setValue('');
     setAttachments([]);
+    setAttachError(null);
     // Reset textarea height
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
     }
   };
 
-  const handleAttach = async () => {
-    const extensions = supportsVision 
-      ? ['png', 'jpg', 'jpeg', 'webp', 'txt', 'md', 'csv', 'json']
-      : ['txt', 'md', 'csv', 'json'];
+  /**
+   * Store a file and, for a document, start reading it straight away, so a
+   * long PDF is ready by the time the message is typed.
+   */
+  const addFile = async (bytes: Uint8Array, name: string, mimeIsImage = false) => {
+    const ext = name.includes('.') ? name.split('.').pop()!.toLowerCase() : '';
+    const isImage = IMAGE_EXTS.includes(ext) || mimeIsImage;
+    if (!isImage && !DOC_EXTS.includes(ext)) {
+      setAttachError(`"${name}" cannot be read. Attach PDF, Word, Excel, text or image files.`);
+      return;
+    }
+    try {
+      const objectId = await invoke<string>('store_object', { data: Array.from(bytes) });
+      const att: Attachment = { id: crypto.randomUUID(), type: isImage ? 'image' : 'document', name, objectId };
+      setAttachments((prev) => [...prev, att]);
+      if (isImage) return;
+      setReading((r) => ({ ...r, [att.id]: null }));
+      indexDocument(objectId, name)
+        .then(() => setReading(({ [att.id]: _, ...rest }) => rest))
+        .catch((e) => setReading((r) => ({ ...r, [att.id]: e instanceof Error ? e.message : String(e) })));
+    } catch (e) {
+      setAttachError(`"${name}" could not be attached: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
 
+  const handleAttach = async () => {
+    const extensions = supportsVision ? [...DOC_EXTS, ...IMAGE_EXTS] : DOC_EXTS;
     const selected = await open({
       multiple: true,
-      filters: [{ name: 'Allowed Files', extensions }],
+      filters: [{ name: 'Documents and images', extensions }],
     });
     if (!selected) return;
-    const files = Array.isArray(selected) ? selected : [selected];
-
-    for (const filePath of files) {
+    setAttachError(null);
+    for (const filePath of Array.isArray(selected) ? selected : [selected]) {
+      const name = filePath.split(/[\\/]/).pop() || filePath;
       try {
-        const bytes = await readFile(filePath);
-        const name = filePath.split(/[\\/]/).pop() || filePath;
-        const ext = name.includes('.') ? name.split('.').pop()!.toLowerCase() : '';
-        const type = ['png', 'jpg', 'jpeg', 'webp'].includes(ext) ? 'image' : 'text';
-        
-        const objectId = await invoke<string>('store_object', { data: Array.from(bytes) });
-        
-        const newAtt: Attachment = {
-          id: Math.random().toString(36).substring(7),
-          type,
-          name,
-          objectId,
-        };
-        setAttachments((prev) => [...prev, newAtt]);
+        await addFile(await readFile(filePath), name);
       } catch (e) {
-        console.error('Failed to attach file:', e);
+        setAttachError(`"${name}" could not be opened: ${e instanceof Error ? e.message : String(e)}`);
       }
     }
   };
 
   const removeAttachment = (id: string) => {
+    const att = attachments.find((a) => a.id === id);
+    // A removed document must not leave its text behind. Only unsent ones
+    // are touched, so this is safe for any attachment.
+    if (att?.type === 'document') {
+      invoke('discard_attachment', { objectId: att.objectId }).catch((e) => console.error('Could not discard', e));
+    } else if (att?.type === 'image') {
+      invoke('delete_object', { id: att.objectId }).catch((e) => console.error('Could not discard', e));
+    }
     setAttachments((prev) => prev.filter((a) => a.id !== id));
+    setReading(({ [id]: _, ...rest }) => rest);
   };
 
   const processDomFiles = async (files: File[]) => {
+    setAttachError(null);
     for (const file of files) {
-      try {
-        const buffer = await file.arrayBuffer();
-        const bytes = new Uint8Array(buffer);
-        const name = file.name;
-        const ext = name.includes('.') ? name.split('.').pop()!.toLowerCase() : '';
-        const type = ['png', 'jpg', 'jpeg', 'webp'].includes(ext) || file.type.startsWith('image/') ? 'image' : 'text';
-        
-        const objectId = await invoke<string>('store_object', { data: Array.from(bytes) });
-        
-        const newAtt: Attachment = {
-          id: Math.random().toString(36).substring(7),
-          type,
-          name,
-          objectId,
-        };
-        setAttachments((prev) => [...prev, newAtt]);
-      } catch (e) {
-        console.error('Failed to attach DOM file:', e);
-      }
+      await addFile(new Uint8Array(await file.arrayBuffer()), file.name, file.type.startsWith('image/'));
     }
   };
 
@@ -258,9 +266,12 @@ export function ChatInput({
                 )}
               >
                 <div className={cn("transition-all", preventSubmit && att.type === 'image' ? "grayscale opacity-50" : "")}>
-                  <AttachmentThumbnail attachment={att} />
+                  <AttachmentThumbnail
+                    attachment={att}
+                    status={att.id in reading ? (reading[att.id] === null ? 'reading' : 'failed') : undefined}
+                  />
                 </div>
-                
+
                 {preventSubmit && att.type === 'image' && (
                   <div 
                     className="absolute -top-1.5 -left-1.5 p-[1px] bg-white rounded-full shadow-sm z-20 cursor-help"
@@ -272,13 +283,26 @@ export function ChatInput({
 
                 <button
                   onClick={() => removeAttachment(att.id)}
-                  className="absolute -top-1 -right-1 p-0.5 rounded-full bg-zinc-800 text-white opacity-0 group-hover/att:opacity-100 transition-opacity shadow-sm z-20"
+                  aria-label={`Remove ${att.name}`}
+                  className="absolute -top-1 -right-1 p-0.5 rounded-full bg-zinc-800 text-white opacity-0 group-hover/att:opacity-100 focus-visible:opacity-100 transition-opacity shadow-sm z-20"
                 >
                   <X className="h-3 w-3" />
                 </button>
               </div>
             ))}
           </div>
+        )}
+        {Object.entries(reading).some(([, e]) => e) && (
+          <div className="px-4 pt-2 text-xs text-red-600" role="alert">
+            {Object.entries(reading)
+              .filter(([, e]) => e)
+              .map(([id, e]) => `${attachments.find((a) => a.id === id)?.name}: ${e}`)
+              .join(' ')}{' '}
+            Remove it to send.
+          </div>
+        )}
+        {attachError && (
+          <div className="px-4 pt-2 text-xs text-red-600" role="alert">{attachError}</div>
         )}
 
         {/* Textarea */}

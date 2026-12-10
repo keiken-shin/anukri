@@ -447,6 +447,27 @@ fn publish(app: &AppHandle, db: &Database, event: RunEvent) {
     }
 }
 
+/// Passages searched for before each answer: about 4,500 tokens at most, so
+/// they never take more than a fifth of the budget.
+const AUTO_PASSAGES: usize = 8;
+
+/// What to search the documents for: the user's last message. A short one
+/// ("and the second?") means little alone, so the message before it is added.
+fn search_query(history: &[ChatMessage]) -> String {
+    // Attachments are appended to the message text; they are not the question.
+    let mut users = history
+        .iter()
+        .rev()
+        .filter(|m| m.role == "user")
+        .map(|m| m.content.split("\n\n--- Attachment:").next().unwrap_or_default().trim());
+    let last = users.next().unwrap_or_default();
+    let q = match users.next() {
+        Some(prev) if last.chars().count() < 60 => format!("{}\n{}", prev, last),
+        _ => last.to_string(),
+    };
+    q.chars().take(2000).collect()
+}
+
 // The run's whole starting state. Bundling it into a struct would just be
 // this list with a name in front of it.
 #[allow(clippy::too_many_arguments)]
@@ -475,6 +496,21 @@ async fn drive(
     } else {
         serde_json::to_string(&tool_defs).unwrap_or_default()
     };
+    // Search the documents with what the user just asked. A failed search
+    // must not stop the answer: the report says why passages are missing.
+    let (documents, documents_error) = match crate::core::docs::retrieve(
+        db,
+        &input.endpoint,
+        &input.session_id,
+        &search_query(&history),
+        true,
+        AUTO_PASSAGES,
+    )
+    .await
+    {
+        Ok(hits) => (hits, None),
+        Err(e) => (vec![], Some(e)),
+    };
     let assembled = context::assemble(
         db,
         context::Inputs {
@@ -491,6 +527,8 @@ async fn drive(
                 (None, extra) => extra,
             },
             project_instructions: ledger::instructions_for_session(db, &input.session_id),
+            documents,
+            documents_error,
             files: ledger::project_files_for_session(
                 db,
                 &input.session_id,
@@ -885,7 +923,7 @@ pub async fn start_run(app: AppHandle, input: StartRunInput) -> Result<String, S
 
     let run_id = uuid::Uuid::new_v4().to_string();
 
-    let (step_cap, num_ctx, root, scope) = {
+    let (step_cap, num_ctx, root, scope, helper_model) = {
         let db = app.state::<Database>();
         let step_cap = input
             .step_cap
@@ -905,12 +943,26 @@ pub async fn start_run(app: AppHandle, input: StartRunInput) -> Result<String, S
 
         let root = ledger::workspace_root_for_session(&db, &input.session_id);
         let scope = ledger::project_for_session(&db, &input.session_id);
+        let helper_model = ledger::setting(&db, "extraction_model")
+            .filter(|m| !m.trim().is_empty())
+            .unwrap_or_else(|| input.model_id.clone());
 
         ledger::create_run(&db, &run_id, &input.session_id, &input.model_id, step_cap)?;
-        (step_cap, num_ctx, root, scope)
+        (step_cap, num_ctx, root, scope, helper_model)
     };
 
-    let ctx = ToolContext::with_root(root).in_scope(scope);
+    let mut ctx = ToolContext::with_root(root).in_scope(scope);
+    ctx.endpoint = input.endpoint.clone();
+    ctx.helper_model = helper_model;
+    ctx.session_id = input.session_id.clone();
+    ctx.documents = crate::core::docs::names_for_session(&app.state::<Database>(), &input.session_id);
+
+    // Searching the chat's own documents is why they were added, so it needs
+    // no switch: with documents present, the search tool is on.
+    let mut input = input;
+    if !ctx.documents.is_empty() && !input.tool_names.iter().any(|n| n == tools::documents::NAME) {
+        input.tool_names.push(tools::documents::NAME.to_string());
+    }
 
     // Only offer what the user switched on and what this session can actually
     // use. A file tool with no workspace is never advertised.
@@ -1010,14 +1062,46 @@ pub async fn list_tools(session_id: Option<String>, db: State<'_, Database>) -> 
     }))
 }
 
+/// A block as the UI shows it: its text, plus how many earlier versions can
+/// be restored.
+#[derive(Serialize)]
+pub struct BlockView {
+    #[serde(flatten)]
+    block: crate::core::blocks::Block,
+    history: usize,
+}
+
 /// The memory blocks for a session, for the UI to show and let the user edit.
 #[tauri::command]
 pub async fn get_memory_blocks(
     session_id: Option<String>,
     project_id: Option<String>,
     db: State<'_, Database>,
-) -> Result<Vec<crate::core::blocks::Block>, String> {
-    crate::core::blocks::load(&db, &scope_for(&db, session_id, project_id))
+) -> Result<Vec<BlockView>, String> {
+    let scope = scope_for(&db, session_id, project_id);
+    Ok(crate::core::blocks::load(&db, &scope)?
+        .into_iter()
+        .map(|b| BlockView {
+            history: crate::core::blocks::history_count(&db, &scope, &b.label),
+            block: b,
+        })
+        .collect())
+}
+
+/// Put back the version a block had before its last compaction or edit.
+#[tauri::command]
+pub async fn undo_memory_block(
+    session_id: Option<String>,
+    project_id: Option<String>,
+    label: String,
+    db: State<'_, Database>,
+) -> Result<BlockView, String> {
+    let scope = scope_for(&db, session_id, project_id);
+    let block = crate::core::blocks::undo(&db, &scope, &label)?;
+    Ok(BlockView {
+        history: crate::core::blocks::history_count(&db, &scope, &label),
+        block,
+    })
 }
 
 /// Which blocks a screen is looking at.
@@ -1048,9 +1132,13 @@ pub async fn set_memory_block(
     label: String,
     content: String,
     db: State<'_, Database>,
-) -> Result<crate::core::blocks::Block, String> {
+) -> Result<BlockView, String> {
     let scope = scope_for(&db, session_id, project_id);
-    crate::core::blocks::set(&db, &scope, &label, &content)
+    let block = crate::core::blocks::set(&db, &scope, &label, &content)?;
+    Ok(BlockView {
+        history: crate::core::blocks::history_count(&db, &scope, &label),
+        block,
+    })
 }
 
 /// What the assembler decided for a session's latest run: what went in, what

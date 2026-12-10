@@ -201,6 +201,15 @@ export function ChatPage() {
       }
       parentId = lastId;
     }
+    // Documents are read as soon as they are attached, before the chat may
+    // exist. Sending gives them to this chat, so it can search them and so
+    // deleting the chat deletes them.
+    if (attachmentsStr) {
+      const objectIds = (JSON.parse(attachmentsStr) as import('@/types').Attachment[])
+        .filter((a) => a.type === 'document')
+        .map((a) => a.objectId);
+      if (objectIds.length > 0) await invoke('claim_documents', { owner: sid, objectIds });
+    }
     const userMsg = await addMessage(sid, 'user', content, activeModelId || undefined, parentId, attachmentsStr);
 
     // Get the most up-to-date messages from the store
@@ -235,6 +244,11 @@ export function ChatPage() {
             if (att.type === 'image') {
               const b64 = await invoke<string>('read_object_base64', { id: att.objectId });
               images.push(b64);
+            } else if (att.type === 'document') {
+              // The whole text when it is short; otherwise a note, and the
+              // matching passages arrive through the document search.
+              const txt = await invoke<string>('document_for_prompt', { objectId: att.objectId });
+              content += `\n\n--- Attachment: ${att.name} ---\n${txt}`;
             } else if (att.type === 'text') {
               const txt = await invoke<string>('read_object_text', { id: att.objectId });
               content += `\n\n--- Attachment: ${att.name} ---\n${txt}`;
@@ -321,11 +335,12 @@ export function ChatPage() {
   // handleSend early-returns without one. handleSend's identity changes when
   // activeModelId is set, so this effect re-fires and sends once a model exists.
   useEffect(() => {
-    const initialPrompt = (location.state as { initialPrompt?: string } | null)?.initialPrompt;
-    if (sessionId && initialPrompt && activeModelId && sentInitialRef.current !== sessionId) {
+    const state = location.state as { initialPrompt?: string; initialAttachments?: string } | null;
+    const initialPrompt = state?.initialPrompt;
+    if (sessionId && (initialPrompt || state?.initialAttachments) && activeModelId && sentInitialRef.current !== sessionId) {
       sentInitialRef.current = sessionId;
       navigate(location.pathname, { replace: true, state: {} }); // clear so it doesn't re-fire
-      handleSend(initialPrompt);
+      handleSend(initialPrompt ?? '', state?.initialAttachments);
     }
   }, [sessionId, location.state, location.pathname, activeModelId, navigate, handleSend]);
 

@@ -16,10 +16,11 @@ export function ProjectChatTab({ projectId, projectSessions }: ProjectChatTabPro
   const { createSession } = useSessionStore();
   const { models, modelsLoading, activeModelId, setActiveModel } = useModels();
 
-  const handleStart = async (prompt: string) => {
-    const title = prompt.slice(0, 50).trim() || 'Untitled';
+  // Attachments go along with the prompt. They used to be dropped here.
+  const handleStart = async (prompt: string, attachments?: string) => {
+    const title = prompt.slice(0, 50).trim() || (attachments ? 'Document chat' : 'Untitled');
     const session = await createSession(title, activeModelId || undefined, projectId);
-    navigate(`/chat/${session.id}`, { state: { initialPrompt: prompt } });
+    navigate(`/chat/${session.id}`, { state: { initialPrompt: prompt, initialAttachments: attachments } });
   };
 
   return (

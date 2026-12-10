@@ -83,6 +83,13 @@ pub async fn create_project_file(input: CreateProjectFileInput, db: State<'_, Da
 #[tauri::command]
 pub async fn delete_project_file(id: String, db: State<'_, Database>) -> Result<(), String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
+    // The document read from the file goes with it, or its passages would
+    // keep turning up in answers after the user removed it.
+    conn.execute(
+        "DELETE FROM documents WHERE object_id = (SELECT object_id FROM project_files WHERE id = ?1)",
+        params![id],
+    )
+    .map_err(|e| e.to_string())?;
     conn.execute("DELETE FROM project_files WHERE id = ?1", params![id])
         .map_err(|e| e.to_string())?;
     Ok(())

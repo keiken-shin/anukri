@@ -17,11 +17,13 @@ export interface Block {
   content: string;
   char_cap: number;
   updated_at: string;
+  /** Earlier versions that can be restored, kept when a block is shortened or edited by the model. */
+  history: number;
 }
 
 const WHAT_IT_IS_FOR: Record<string, string> = {
   persona: 'How the model should behave here.',
-  user_facts: 'Things about you worth keeping.',
+  user_facts: 'Things about you worth keeping. Shared by every chat, in a project or not.',
   task_state: 'Where the work stands, so the next chat knows.',
 };
 
@@ -79,6 +81,24 @@ export function MemoryBlocks({
     }
   };
 
+  const restore = async (label: string) => {
+    setSaving(label);
+    setError(null);
+    try {
+      const updated = await invoke<Block>('undo_memory_block', {
+        sessionId: sessionId ?? null,
+        projectId: projectId ?? null,
+        label,
+      });
+      setBlocks((bs) => bs.map((b) => (b.label === label ? updated : b)));
+      setDrafts((d) => ({ ...d, [label]: updated.content }));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSaving(null);
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex items-center gap-2 text-sm text-zinc-400 py-6">
@@ -94,7 +114,8 @@ export function MemoryBlocks({
         <Brain className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" />
         <p className="text-sm text-zinc-500 max-w-md">
           These notes go into every chat here, and the model can edit them itself. Each one has a
-          size limit, so memory can never crowd out the conversation.
+          size limit, so memory can never crowd out the conversation. When one fills up, it is
+          shortened, and the earlier version can be restored.
         </p>
       </div>
 
@@ -147,6 +168,16 @@ export function MemoryBlocks({
                 <span className="text-xs text-emerald-600 flex items-center gap-1">
                   <Check className="w-3 h-3" /> Saved
                 </span>
+              )}
+              {b.history > 0 && (
+                <button
+                  onClick={() => restore(b.label)}
+                  disabled={saving === b.label}
+                  className="text-xs text-zinc-500 hover:text-zinc-800 underline-offset-2 hover:underline
+                    disabled:opacity-40 transition-colors"
+                >
+                  Restore previous version
+                </button>
               )}
               {over && <span className="text-xs text-red-600">Too long to save.</span>}
             </div>

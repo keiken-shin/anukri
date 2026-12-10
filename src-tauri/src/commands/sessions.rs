@@ -174,6 +174,10 @@ pub async fn set_session_summary(id: String, summary: String, db: State<'_, Data
 #[tauri::command]
 pub async fn delete_session(id: String, db: State<'_, Database>) -> Result<(), String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
+    // Documents attached in the chat are owned by its id, not tied by a
+    // foreign key, so they go first.
+    conn.execute("DELETE FROM documents WHERE owner = ?1", params![id])
+        .map_err(|e| e.to_string())?;
     conn.execute("DELETE FROM sessions WHERE id = ?1", params![id])
         .map_err(|e| e.to_string())?;
     Ok(())

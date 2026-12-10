@@ -20,6 +20,7 @@
 //!    not the advertised 262144, so an uncapped `read_file` on a large file
 //!    would eat the whole budget.
 
+pub mod documents;
 pub mod files;
 pub mod memory;
 pub mod web;
@@ -37,6 +38,17 @@ pub struct ToolContext {
     /// Which set of memory blocks this run reads and writes: the project id,
     /// or "" for the blocks that apply everywhere.
     pub scope: String,
+    /// The Ollama address, for the tools that need the model themselves:
+    /// compacting a full memory block, and embedding a search query.
+    pub endpoint: String,
+    /// The model for small side jobs such as compaction. The settings'
+    /// helper model when one is set, otherwise the run's own model.
+    pub helper_model: String,
+    /// The session the run belongs to, for its attached documents.
+    pub session_id: String,
+    /// Names of the documents this session can search. Empty means the
+    /// search tool is not offered.
+    pub documents: Vec<String>,
 }
 
 impl ToolContext {
@@ -47,7 +59,7 @@ impl ToolContext {
             .filter(|p| p.is_dir());
         ToolContext {
             root,
-            scope: String::new(),
+            ..Default::default()
         }
     }
 
@@ -160,6 +172,9 @@ pub fn is_skipped(name: &str) -> bool {
 pub fn definitions(ctx: &ToolContext) -> Vec<Value> {
     let mut defs = vec![web::definition()];
     defs.extend(memory::definitions());
+    if !ctx.documents.is_empty() {
+        defs.push(documents::definition(ctx));
+    }
     if ctx.root.is_some() {
         defs.extend(files::definitions());
     }
@@ -168,7 +183,7 @@ pub fn definitions(ctx: &ToolContext) -> Vec<Value> {
 
 /// Every tool name this build knows, whether or not it is currently offered.
 pub fn all_names() -> Vec<&'static str> {
-    let mut names = vec![web::NAME];
+    let mut names = vec![web::NAME, documents::NAME];
     names.extend(memory::NAMES);
     names.extend(files::NAMES);
     names
@@ -181,7 +196,8 @@ pub fn all_names() -> Vec<&'static str> {
 pub async fn execute(name: &str, args: &Value, ctx: &ToolContext, db: &Database) -> Value {
     match name {
         web::NAME => web::run(args).await,
-        n if memory::NAMES.contains(&n) => memory::run(n, args, ctx, db),
+        documents::NAME => documents::run(args, ctx, db).await,
+        n if memory::NAMES.contains(&n) => memory::run(n, args, ctx, db).await,
         n if files::NAMES.contains(&n) => files::run(n, args, ctx),
         _ => json!({
             "error": format!("Unknown tool: {}. Available: {}.", name, all_names().join(", "))

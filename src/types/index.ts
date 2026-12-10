@@ -52,14 +52,18 @@ export interface ProjectFile {
   ext?: string;
   size: number;
   object_id: string;
-  include_mode: 'inline' | 'reference' | 'summary';
+  include_mode: IncludeMode;
   summary?: string | null;
   created_at: string;
 }
 
+/** inline: sent whole. search: only passages that match the question. summary: the summary. reference: never sent automatically. */
+export type IncludeMode = 'inline' | 'search' | 'summary' | 'reference';
+
 export interface Attachment {
   id: string;
-  type: 'image' | 'text';
+  /** 'document' is read and searched by the app; 'text' is the older inline kind. */
+  type: 'image' | 'text' | 'document';
   name: string;
   objectId: string;
 }
@@ -78,16 +82,6 @@ export interface Message {
   tool_call_id?: string;
 }
 
-export interface Memory {
-  id: string;
-  content: string;
-  category: MemoryCategory;
-  source_session?: string;
-  created_at: string;
-  updated_at: string;
-}
-
-export type MemoryCategory = 'PREFERENCE' | 'CONTEXT' | 'INTEREST' | 'TOOLING';
 
 export interface GraphNode {
   id: string;
@@ -267,5 +261,3 @@ export const NODE_CATEGORY_COLORS: Record<NodeCategory, string> = {
   INSIGHT:  '#EC4899', // pink    — conclusions/learnings
   TOOL:     '#64748B', // slate   — technologies/libraries
 };
-
-export const MEMORY_CATEGORIES: MemoryCategory[] = ['PREFERENCE', 'CONTEXT', 'INTEREST', 'TOOLING'];

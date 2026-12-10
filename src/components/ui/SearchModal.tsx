@@ -4,20 +4,17 @@ import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { Search, X } from 'lucide-react';
 import { useUiStore } from '@/stores/uiStore';
 import { useSessionStore } from '@/stores/sessionStore';
-import { useMemoryStore } from '@/stores/memoryStore';
 import { useProjectStore } from '@/stores/projectStore';
 import { cn, truncate } from '@/utils';
-import type { Session, Memory, Project } from '@/types';
+import type { Session, Project } from '@/types';
 
 type SearchResult =
   | { type: 'project'; item: Project }
-  | { type: 'session'; item: Session }
-  | { type: 'memory'; item: Memory };
+  | { type: 'session'; item: Session };
 
 export function SearchModal() {
   const { searchOpen, closeSearch } = useUiStore();
   const { sessions, searchSessions } = useSessionStore();
-  const { memories, searchMemories } = useMemoryStore();
   const { projects, searchProjects } = useProjectStore();
   const navigate = useNavigate();
 
@@ -34,20 +31,18 @@ export function SearchModal() {
       return;
     }
 
-    const [foundProjects, foundSessions, foundMemories] = await Promise.all([
+    const [foundProjects, foundSessions] = await Promise.all([
       searchProjects(q),
       searchSessions(q),
-      searchMemories(q),
     ]);
 
     const combined: SearchResult[] = [
       ...foundProjects.slice(0, 4).map((p) => ({ type: 'project' as const, item: p })),
       ...foundSessions.slice(0, 5).map((s) => ({ type: 'session' as const, item: s })),
-      ...foundMemories.slice(0, 3).map((m) => ({ type: 'memory' as const, item: m })),
     ];
     setResults(combined);
     setSelectedIndex(0);
-  }, [projects, sessions, searchProjects, searchSessions, searchMemories]);
+  }, [projects, sessions, searchProjects, searchSessions]);
 
   useEffect(() => {
     if (searchOpen) {
@@ -67,10 +62,8 @@ export function SearchModal() {
     closeSearch();
     if (result.type === 'project') {
       navigate(`/projects/${result.item.id}`);
-    } else if (result.type === 'session') {
-      navigate(`/chat/${result.item.id}`);
     } else {
-      navigate('/memories');
+      navigate(`/chat/${result.item.id}`);
     }
   };
 
@@ -120,7 +113,7 @@ export function SearchModal() {
               autoFocus
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search sessions, memories, ideas..."
+              placeholder="Search projects and chats..."
               className="flex-1 px-3 py-4 text-sm text-zinc-800 placeholder:text-zinc-400 bg-transparent outline-none"
             />
             <button
@@ -137,7 +130,7 @@ export function SearchModal() {
             <div className="max-h-80 overflow-y-auto py-2">
               {results.map((result, i) => (
                 <button
-                  key={`${result.type}-${result.type === 'session' ? result.item.id : result.item.id}`}
+                  key={`${result.type}-${result.item.id}`}
                   onClick={() => handleSelect(result)}
                   className={cn(
                     'w-full flex items-start gap-4 px-4 py-3 text-left transition-colors',
@@ -149,11 +142,7 @@ export function SearchModal() {
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="text-sm font-medium text-zinc-800 truncate">
-                      {result.type === 'project'
-                        ? result.item.name
-                        : result.type === 'session'
-                        ? result.item.title
-                        : result.item.content}
+                      {result.type === 'project' ? result.item.name : result.item.title}
                     </div>
                     {result.type === 'session' && result.item.preview && (
                       <div className="text-xs text-zinc-400 mt-0.5 italic truncate">

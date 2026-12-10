@@ -26,7 +26,8 @@ export function useModels() {
         if (health.connected) {
           const fetched = await provider.listModels();
           setModels(fetched);
-          if (!useProviderStore.getState().activeModelId && fetched.length > 0) {
+          const active = useProviderStore.getState().activeModelId;
+          if ((!active || !fetched.some((m) => m.id === active)) && fetched.length > 0) {
             setActiveModel(fetched[0].id);
           }
         }

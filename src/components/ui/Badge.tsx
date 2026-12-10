@@ -1,6 +1,6 @@
 import React from 'react';
 import { cn } from '@/utils';
-import type { MemoryCategory, NodeCategory, SessionTag } from '@/types';
+import type { NodeCategory, SessionTag } from '@/types';
 
 type BadgeVariant = 'default' | 'category' | 'session-tag' | 'status';
 
@@ -13,18 +13,11 @@ const TAG_COLORS: Record<string, string> = {
   OTHER:    'bg-zinc-50 text-zinc-600 border-zinc-200',
 };
 
-const MEMORY_COLORS: Record<MemoryCategory, string> = {
-  PREFERENCE: 'bg-violet-50 text-violet-700 border-violet-200',
-  CONTEXT:    'bg-sky-50 text-sky-700 border-sky-200',
-  INTEREST:   'bg-amber-50 text-amber-700 border-amber-200',
-  TOOLING:    'bg-emerald-50 text-emerald-700 border-emerald-200',
-};
-
 interface BadgeProps {
   children: React.ReactNode;
   className?: string;
   variant?: BadgeVariant;
-  tag?: SessionTag | MemoryCategory | NodeCategory | string;
+  tag?: SessionTag | NodeCategory | string;
 }
 
 export function Badge({ children, className, variant = 'default', tag }: BadgeProps) {
@@ -32,7 +25,7 @@ export function Badge({ children, className, variant = 'default', tag }: BadgePr
 
   if (tag) {
     const upper = String(tag).toUpperCase();
-    colorClass = TAG_COLORS[upper] || MEMORY_COLORS[upper as MemoryCategory] || colorClass;
+    colorClass = TAG_COLORS[upper] || colorClass;
   }
 
   return (

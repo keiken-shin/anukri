@@ -113,8 +113,9 @@ try {
     `offered: ${offeredNames.join(', ')}`
   );
   check(
-    'the backend knows all seven tools',
-    noSession.all.length === 7,
+    // R1 added search_documents. It is offered only in a chat with documents.
+    'the backend knows all eight tools',
+    noSession.all.length === 8,
     `all: ${noSession.all.join(', ')}`
   );
 

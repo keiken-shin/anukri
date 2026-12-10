@@ -128,6 +128,14 @@ impl Database {
             )?;
         }
 
+        if version < 12 {
+            conn.execute_batch(include_str!("../migrations/012_documents.sql"))?;
+            conn.execute(
+                "INSERT INTO schema_version (version, applied_at) VALUES (12, datetime('now'))",
+                [],
+            )?;
+        }
+
         Ok(())
     }
 }

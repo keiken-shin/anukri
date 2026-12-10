@@ -2,7 +2,6 @@ pub mod sessions;
 pub mod projects;
 pub mod project_files;
 pub mod messages;
-pub mod memories;
 pub mod graph;
 pub mod settings;
 pub mod providers;

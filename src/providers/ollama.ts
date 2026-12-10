@@ -114,7 +114,11 @@ export class OllamaProvider implements LLMProvider {
       }
     }));
 
-    return models;
+    // An embedding model (qwen3-embedding, used to search documents) cannot
+    // chat. Listed here it became the default chat model once it was the most
+    // recently pulled one, and every message then failed. Models that did not
+    // report their capabilities are kept.
+    return models.filter((m) => !m.capabilities?.length || m.capabilities.includes('completion'));
   }
 
   async chat(request: ChatRequest): Promise<ChatResponse> {

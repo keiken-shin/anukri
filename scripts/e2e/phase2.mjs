@@ -112,6 +112,11 @@ async function ask(sessionId, content, toolNames) {
 }
 
 const created = { projectId: null, fileId: null, objectId: null, sessionIds: [] };
+// user_facts is global, so the test writes to the user's real block. Keep
+// what was there and put it back at the end.
+const factsBefore =
+  (await call('get_memory_blocks', { sessionId: null, projectId: null })).find((b) => b.label === 'user_facts')
+    ?.content ?? '';
 
 try {
   // ── setup: a project with one knowledge-base file ──────────────────────────
@@ -175,11 +180,18 @@ try {
   const facts = after.find((b) => b.label === 'user_facts')?.content || '';
   check('the fact is in the user_facts block', /Biscuit/i.test(facts), `user_facts: ${JSON.stringify(facts)}`);
 
+  // Since R1 user_facts belongs to the person, not the project (decision
+  // T2.16): a chat outside the project must see the same fact.
   const global = await call('get_memory_blocks', { sessionId: null, projectId: null });
   check(
-    'the project fact did not leak into global memory',
-    !global.some((b) => /Biscuit/i.test(b.content)),
-    'global blocks checked'
+    'user_facts is shared with chats outside the project',
+    /Biscuit/i.test(global.find((b) => b.label === 'user_facts')?.content || ''),
+    'global user_facts checked'
+  );
+  check(
+    "the project's own blocks stay in the project",
+    !global.some((b) => b.label !== 'user_facts' && /Biscuit/i.test(b.content)),
+    'global persona and task_state checked'
   );
 
   // ── 2. a later chat recalls it, and sees the file ──────────────────────────
@@ -292,11 +304,18 @@ try {
       const orphans = await call('get_memory_blocks', { sessionId: null, projectId: created.projectId });
       // Asking for a scope creates its empty rows, so this only proves the
       // content went with the project; the rows are removed again below.
-      check('deleting the project took its memory with it', orphans.every((b) => b.content === ''), '');
+      // user_facts is shared, so it keeps the fact; only the project's own
+      // blocks must be gone.
+      check('deleting the project took its memory with it', orphans.filter((b) => b.label !== 'user_facts').every((b) => b.content === ''), '');
       await call('delete_project', { id: created.projectId });
     }
   } catch (e) {
     console.error('cleanup of the project failed:', e);
+  }
+  try {
+    await call('set_memory_block', { sessionId: null, projectId: null, label: 'user_facts', content: factsBefore });
+  } catch (e) {
+    console.error('could not restore user_facts:', e);
   }
 }
 

@@ -18,6 +18,9 @@ pub fn run() {
             std::fs::create_dir_all(&app_dir).expect("Failed to create app data dir");
             let db_path = app_dir.join("verdant.db");
             let db = Database::new(db_path.to_str().unwrap()).expect("Failed to initialize database");
+            // Attachments live only in the chat box, so after a restart any
+            // document still unowned was never sent. Remove it and its file.
+            core::docs::discard_unsent(&db, &app_dir.join("objects"), None);
             app.manage(db);
             // Tracks the cancel flag of every run in flight.
             app.manage(RunRegistry::default());
@@ -59,12 +62,6 @@ pub fn run() {
             commands::messages::update_message,
             commands::messages::delete_message,
             commands::messages::delete_messages_from,
-            // Memories
-            commands::memories::get_memories,
-            commands::memories::create_memory,
-            commands::memories::update_memory,
-            commands::memories::delete_memory,
-            commands::memories::search_memories,
             // Graph
             commands::graph::get_graph_data,
             commands::graph::create_graph_node,
@@ -84,7 +81,6 @@ pub fn run() {
             // Export
             commands::export::export_session_json,
             commands::export::export_session_markdown,
-            commands::export::export_memories_json,
             commands::export::export_graph_json,
             // Objects
             commands::objects::store_object,
@@ -99,6 +95,13 @@ pub fn run() {
             core::run::list_tools,
             core::run::get_memory_blocks,
             core::run::set_memory_block,
+            core::run::undo_memory_block,
+            core::docs::index_document,
+            core::docs::get_documents,
+            core::docs::claim_documents,
+            core::docs::document_for_prompt,
+            core::docs::get_document_text,
+            core::docs::discard_attachment,
             core::run::get_context_report,
             core::run::get_run,
             core::run::get_session_runs,

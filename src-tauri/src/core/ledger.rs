@@ -300,33 +300,39 @@ pub fn project_files_for_session(
     session_id: &str,
     objects_dir: Option<&std::path::Path>,
 ) -> Vec<(String, String)> {
-    type Row = (String, String, Option<String>, String, Option<String>);
+    type Row = (String, String, Option<String>, String, Option<String>, Option<String>, Option<String>);
     let rows: Vec<Row> = {
         let Ok(conn) = db.conn.lock() else {
             return vec![];
         };
+        // "search" files are not sent whole: their matching passages come
+        // through the documents section instead.
         let Ok(mut stmt) = conn.prepare(
-            "SELECT f.name, f.include_mode, f.summary, f.content_text, f.object_id
+            "SELECT f.name, f.include_mode, f.summary, f.content_text, f.object_id, d.status, d.text
              FROM sessions s
              JOIN project_files f ON f.project_id = s.project_id
-             WHERE s.id = ?1 AND f.include_mode <> 'reference'
+             LEFT JOIN documents d ON d.object_id = f.object_id
+             WHERE s.id = ?1 AND f.include_mode NOT IN ('reference', 'search')
              ORDER BY f.created_at ASC",
         ) else {
             return vec![];
         };
         stmt.query_map(params![session_id], |r| {
-            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?))
         })
         .map(|rows| rows.filter_map(|r| r.ok()).collect())
         .unwrap_or_default()
     };
 
     rows.into_iter()
-        .filter_map(|(name, mode, summary, content_text, object_id)| {
+        .filter_map(|(name, mode, summary, content_text, object_id, doc_status, doc_text)| {
             let summary = summary.filter(|s| !s.trim().is_empty());
             let body = match summary {
                 Some(s) if mode == "summary" => s,
                 _ if !content_text.trim().is_empty() => content_text,
+                // A file the document reader has seen: its extracted text, and
+                // never the raw bytes, which for a PDF or Word file are binary.
+                _ if doc_status.is_some() => doc_text.filter(|_| doc_status.as_deref() == Some("ready"))?,
                 _ => read_object(objects_dir?, object_id.as_deref()?)?,
             };
             (!body.trim().is_empty()).then_some((name, body))

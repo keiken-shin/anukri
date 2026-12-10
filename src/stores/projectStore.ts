@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
-import type { Project, ProjectFile } from '@/types';
+import type { IncludeMode, Project, ProjectFile } from '@/types';
 
 interface ProjectStore {
   projects: Project[];
@@ -17,7 +17,7 @@ interface ProjectStore {
   fetchProjectFiles: (projectId: string) => Promise<void>;
   addProjectFile: (projectId: string, name: string, ext: string, size: number, objectId: string) => Promise<ProjectFile>;
   deleteProjectFile: (projectId: string, id: string) => Promise<void>;
-  updateProjectFileMode: (projectId: string, id: string, mode: 'inline' | 'reference' | 'summary') => Promise<void>;
+  updateProjectFileMode: (projectId: string, id: string, mode: IncludeMode) => Promise<void>;
   updateProjectFileSummary: (projectId: string, id: string, summary: string) => Promise<void>;
 }
 

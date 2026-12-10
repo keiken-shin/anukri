@@ -17,8 +17,10 @@
 pub mod blocks;
 pub mod calibration;
 pub mod context;
+pub mod docs;
 pub mod events;
 pub mod ledger;
+pub mod ollama;
 pub mod run;
 pub mod tools;
 

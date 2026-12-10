@@ -491,6 +491,60 @@ That check also used a 105-token prompt, where the chat template's own 13 tokens
 All test data from both scripts was removed, and the database was checked for leftovers.
 A backup taken before migration 11 is at `%APPDATA%\com.verdant.app\backup-phase2-sqlite-20261210\`.
 
+### Release R1. Company pilot, Monday 2026-12-14
+
+Added 2026-12-10. This comes before Phase 3.
+
+The app goes to a team that is moving from Open WebUI to a local model, for confidential documents.
+They chat over those documents and write technical documents from them.
+
+What was decided with you on 2026-12-10:
+
+- Setup: each person installs the desktop app, and every copy talks to one Ollama on a shared GPU server.
+- Documents in: PDF, Word, Excel, text and Markdown, images. Videos and YouTube links were also named.
+- Documents are mostly long, 50 pages or more. So they cannot be sent whole: the app must search them and send only the relevant parts (RAG).
+- Documents out: Word by default, sometimes Markdown or PDF.
+- Memory: `user_facts` is global and follows the user into every chat. A project's own memory stays in that project unless the user shares it.
+- Memory: a full block must not stop the work. It is compacted, with the old text kept so it can be undone.
+- Memory: the old `memories` list goes away. Its rows, if any, move into `user_facts`.
+
+Why Phase 3 waits: this team does not need the model to edit files or run commands. It needs it to read long documents reliably and to write good ones.
+
+#### R1 built so far (2026-12-10)
+
+How a document gets to the model:
+
+1. A file is read the moment it is added, in `core/docs.rs`. PDF text is read page by page, Word keeps its heading levels as Markdown `#`, and each Excel sheet becomes one page of rows.
+2. The text is cut into pieces of about 1,800 characters, with 200 characters of overlap, never across a page.
+3. Each piece is embedded by `qwen3-embedding:0.6b` on the Ollama server and stored in SQLite, with its file and page.
+4. Before each answer, the user's message is searched against the pieces. Two rankings are merged: closeness in meaning (the vectors) and shared rare words (BM25). The best 8 pieces go into the prompt, each labelled with its file and page.
+5. The model also has a `search_documents` tool. It is on automatically in any chat that has documents.
+
+Rules:
+
+- A document up to 24,000 characters (about 6,500 tokens) is sent whole. A longer one is searched. A project file can be switched between "Search", "Whole file", "Summary" and "Only when asked".
+- A piece takes part in a search only if it is close in meaning (cosine 0.35 or more) or shares a rare word with the question. So an off-topic question adds nothing.
+- Meaning alone was not enough. In the test manual, "main relief valve" matched the many "proportional control valve" pages better than the one page with the answer. The rare word "relief" fixed it. This is why the keyword ranking exists.
+- When passages do not all fit in the prompt, the weakest are left out first, and the context report says how many.
+- A chat attachment is read before the chat exists. It gets its owner when the message is sent. A removed attachment, or one never sent before a restart, is deleted with its text and its stored file.
+- Deleting a chat or a project deletes its documents.
+
+Evidence (`scripts/e2e/r1-docs.mjs`, against the real app, 19/19 passed):
+
+| Check | Result |
+| --- | --- |
+| 60-page PDF read | 60 pages, 66 pieces, 100,350 characters, read and embedded in 2.8 s |
+| Fact from page 37 | answered with "1,800 operating hours" and "HK-7731", cited "(HP-400 Maintenance Manual.pdf, p. 37)" |
+| Short Word and Excel files sent whole | price 412.50 from the workbook, engineer's name from the Word file |
+| File set to "Only when asked" | no passages added automatically; the model searched with the tool and answered "420 mm" from page 52 |
+| Long PDF attached in a plain chat | answered "330 bar" from page 12, after the keyword ranking was added (it failed before) |
+| Off-topic question | no passages added |
+| Delete a chat, delete a project | their documents are gone |
+| Scores (matching / other topic / off topic) | 0.859 / 0.326 / 0.169 |
+
+The test files are made by `scripts/e2e/make-fixtures.py`.
+Phase 1 (23/23) and Phase 2 (22/22) still pass, with Phase 2 updated for the global `user_facts`.
+
 ### Phase 3. Tools, checks, and isolation
 
 Goal: the app can change files and run commands, safely, and prove what it did.
@@ -597,7 +651,7 @@ State is one of: planned, in progress, done, deferred, blocked.
 - T2.2 Token calibration from `prompt_eval_count`. **done.** `core/calibration.rs`, per model, counts tool definitions.
 - T2.3 `core/blocks.rs` and the three blocks. **done.** Per project, plus a global scope for loose chats.
 - T2.4 `memory_append` and `memory_replace` tools. **done.**
-- T2.5 Block compaction on the small model. **deliberately not done, needs your sign-off.** A full block refuses the write instead. See the Phase 2 section.
+- T2.5 Block compaction on the small model. **decided 2026-12-10: do it**, with undo. Moved to R1.7.
 - T2.6 Replace the truncation in `sessionContext.ts`. **done.** The prompt is built in Rust; the file keeps only the summary writers.
 - T2.7 Context budget UI. **done.** The chat header pill opens a per-source breakdown, and reads the stored report after a reload.
 - T2.8 Read project files from the object store. **done.** Not in the plan; the first draft sent no file text at all.
@@ -609,9 +663,33 @@ State is one of: planned, in progress, done, deferred, blocked.
 - T2.14 End-to-end check, `scripts/e2e/phase2.mjs`. **done.** 21 of 21.
 - T2.19 Tool definitions get their own token ratio and leave calibration. **done.** Found by T2.14.
 - T2.15 Re-budget tool results added during a run. **deferred.** Each tool output is already capped at about 7500 tokens.
-- T2.16 Chats inside a project do not see the global blocks, so a fact about you saved in a loose chat is unknown in a project. **planned, needs your decision** on whether `user_facts` should be global.
-- T2.17 The old `memories` list still never reaches a prompt. The page now says so. **planned, needs your decision:** move its rows into blocks, or delete the list.
+- T2.16 Chats inside a project do not see the global blocks. **decided 2026-12-10:** `user_facts` is global everywhere. Moved to R1.6.
+- T2.17 The old `memories` list never reaches a prompt. **decided 2026-12-10:** move its rows into `user_facts` and remove the list. This machine has 0 rows. Moved to R1.8.
 - T2.18 Image attachments are not counted in the budget. **deferred.** Calibration already ignores the samples they distort.
+
+### Release R1, company pilot (Monday 2026-12-14)
+- R1.1 Read PDF (text layer), Word and Excel into text, alongside text and Markdown. **done 2026-12-10**, verified in the app.
+- R1.2 Split documents into chunks, embed them with an Ollama embedding model, store the vectors in SQLite. **done 2026-12-10**, verified. The server needs `qwen3-embedding:0.6b` pulled (goes in the R1.10 setup guide).
+- R1.3 Retrieval as a context source: the chunks most relevant to the question go into the prompt, each with its file name and page. **done 2026-12-10**, verified, with hybrid meaning plus keyword ranking.
+- R1.4 A `search_documents` tool, so the model can look again with its own words. **done 2026-12-10**, verified. On automatically in a chat with documents.
+- R1.5 Save an answer as Word, Markdown, or PDF. planned.
+- R1.6 `user_facts` is always global (decided T2.16). **done 2026-12-10**, unit tested; Phase 2 e2e checks a chat outside the project sees the fact. The Memory page says it is shared.
+- R1.7 A full block is compacted, and the old text is kept for undo (decided T2.5). **done 2026-12-10**, unit tested with no model. A "Restore previous version" button shows when there is history. Not yet seen happen with the real model: no test fills a block to its cap.
+- R1.8 Remove the old `memories` list (decided T2.17). **done 2026-12-10.** This machine had 0 rows, so nothing was moved. The page, store, commands and search results are gone. The `memories` table is kept, so no data is destroyed.
+- R1.9 Confidentiality: internet tools off by default, and no call leaves the machine except to the configured Ollama server. planned. Must be checked, not assumed.
+- R1.10 Windows installer, and a one-page setup guide for the GPU server and for each PC. planned.
+- R1.11 End-to-end check on a long real-looking document: ask, get a cited answer, export to Word. planned.
+- R1.12 Images in chat, read by the vision model. planned, check only; it may already work.
+- R1.13 Video files. **deferred, not Monday.** Needs frames plus speech-to-text, and Ollama has no speech model.
+- R1.14 YouTube links. **deferred, not Monday.** Needs the internet, which conflicts with R1.9; needs your decision on whether that is allowed.
+- R1.15 Scanned PDFs, through `glm-ocr`. **deferred, not Monday.** Needs PDF pages rendered to images first.
+- R1.16 Installer code signing. **deferred.** Without it Windows SmartScreen warns on install; your IT may need to allow it.
+- R1.17 Several users at once on one GPU. **planned, check only.** Ollama queues requests by default, so a busy server means waiting. To measure on the real server.
+- R1.18 The embedding model was listed as a chat model and became the default once it was the newest pull, so every message would fail. **fixed 2026-12-10**: models that cannot chat are left out of the list, and a stale choice is replaced. Seen and verified in the app.
+- R1.19 A removed or never-sent attachment kept the file's full text in the database. **fixed 2026-12-10**, unit tested and checked in the real database after a restart.
+- R1.20 Files attached in a project's "start a chat" box were silently dropped (found on the way, older than R1). **fixed 2026-12-10**, type checked; not yet clicked in the app.
+- R1.21 A broken PDF showed the parser's raw error. **fixed 2026-12-10**: a plain sentence, seen in the app.
+- R1.22 Very long questions: only the first 2,000 characters of the user's message are used as the search query. **known limit, accepted.**
 
 ### Phase 3
 - T3.1 `read_file`, `edit_file`, `run_command` tools. planned.

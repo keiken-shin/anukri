@@ -30,8 +30,9 @@ pub fn definitions() -> Vec<Value> {
                 "name": APPEND,
                 "description": format!(
                     "Add a line to one of your memory blocks, so it is still there in a later \
-                     chat. Blocks: {} Write short, true statements. If the block is full this \
-                     tells you so; use {} to make room.",
+                     chat. Blocks: {} Write short, true statements. user_facts is shared by \
+                     every chat; the others belong to this project. If a block is full it is \
+                     shortened first; use {} to correct or remove a line.",
                     purposes, REPLACE
                 ),
                 "parameters": {
@@ -68,7 +69,15 @@ pub fn definitions() -> Vec<Value> {
     ]
 }
 
-pub fn run(name: &str, args: &Value, ctx: &ToolContext, db: &Database) -> Value {
+/// Would this text fail to fit as it stands?
+fn too_full(db: &Database, ctx: &ToolContext, label: &str, text: &str) -> bool {
+    blocks::get(db, &ctx.scope, label)
+        .map(|b| text.trim().chars().count() + 1 > b.room())
+        .unwrap_or(false)
+}
+
+pub async fn run(name: &str, args: &Value, ctx: &ToolContext, db: &Database) -> Value {
+    let mut compacted = false;
     let Some(label) = arg_str(args, "block") else {
         return json!({ "error": format!("Say which block, one of: {}.", blocks::labels().join(", ")) });
     };
@@ -83,7 +92,22 @@ pub fn run(name: &str, args: &Value, ctx: &ToolContext, db: &Database) -> Value 
             let Some(text) = arg_str(args, "text") else {
                 return json!({ "error": "Give the text to add." });
             };
-            blocks::append(db, &ctx.scope, label, text)
+            let first = blocks::append(db, &ctx.scope, label, text);
+            // A full block must not stop the work (decided 2026-12-10). Shorten
+            // it with the model, keeping the old text for undo, and try once
+            // more. If compaction fails its checks, the original refusal
+            // stands, with the reason added.
+            if first.is_err() && too_full(db, ctx, label, text) && !ctx.endpoint.is_empty() {
+                match blocks::compact(db, &ctx.endpoint, &ctx.helper_model, &ctx.scope, label).await {
+                    Ok(_) => {
+                        compacted = true;
+                        blocks::append(db, &ctx.scope, label, text)
+                    }
+                    Err(e) => first.map_err(|orig| format!("{} {}", orig, e)),
+                }
+            } else {
+                first
+            }
         }
         REPLACE => {
             let Some(old) = arg_str(args, "old") else {
@@ -98,13 +122,22 @@ pub fn run(name: &str, args: &Value, ctx: &ToolContext, db: &Database) -> Value 
     };
 
     match result {
-        Ok(b) => json!({
-            "block": b.label,
-            "content": b.content,
-            "used": b.used(),
-            "free": b.room(),
-            "cap": b.char_cap,
-        }),
+        Ok(b) => {
+            let mut out = json!({
+                "block": b.label,
+                "content": b.content,
+                "used": b.used(),
+                "free": b.room(),
+                "cap": b.char_cap,
+            });
+            if compacted {
+                out["note"] = json!(
+                    "The block was full, so it was shortened before adding this. \
+                     The user can restore the earlier version."
+                );
+            }
+            out
+        }
         Err(e) => json!({ "error": e }),
     }
 }
@@ -117,76 +150,90 @@ mod tests {
         (Database::new(":memory:").unwrap(), ToolContext::default())
     }
 
-    #[test]
-    fn append_writes_and_reports_the_room_left() {
+    #[tokio::test]
+    async fn append_writes_and_reports_the_room_left() {
         let (db, ctx) = setup();
-        let out = run(APPEND, &json!({"block": "user_facts", "text": "Likes short answers."}), &ctx, &db);
+        let out = run(APPEND, &json!({"block": "user_facts", "text": "Likes short answers."}), &ctx, &db).await;
         assert_eq!(out["content"], "Likes short answers.");
         assert_eq!(out["used"], 20);
         assert_eq!(out["cap"], 2500);
         assert!(out.get("error").is_none());
     }
 
-    #[test]
-    fn the_write_survives_for_the_next_read() {
+    #[tokio::test]
+    async fn the_write_survives_for_the_next_read() {
         let (db, ctx) = setup();
-        run(APPEND, &json!({"block": "task_state", "text": "Phase 2 under way."}), &ctx, &db);
+        run(APPEND, &json!({"block": "task_state", "text": "Phase 2 under way."}), &ctx, &db).await;
         let b = blocks::get(&db, &ctx.scope, "task_state").unwrap();
         assert_eq!(b.content, "Phase 2 under way.");
     }
 
-    #[test]
-    fn replace_edits_in_place() {
+    #[tokio::test]
+    async fn replace_edits_in_place() {
         let (db, ctx) = setup();
-        run(APPEND, &json!({"block": "persona", "text": "You are terse."}), &ctx, &db);
+        run(APPEND, &json!({"block": "persona", "text": "You are terse."}), &ctx, &db).await;
         let out = run(
             REPLACE,
             &json!({"block": "persona", "old": "terse", "new": "warm"}),
             &ctx,
             &db,
-        );
+        )
+        .await;
         assert_eq!(out["content"], "You are warm.");
     }
 
-    #[test]
-    fn replace_with_new_missing_means_delete() {
+    #[tokio::test]
+    async fn replace_with_new_missing_means_delete() {
         let (db, ctx) = setup();
-        run(APPEND, &json!({"block": "persona", "text": "Keep. Drop."}), &ctx, &db);
-        let out = run(REPLACE, &json!({"block": "persona", "old": " Drop."}), &ctx, &db);
+        run(APPEND, &json!({"block": "persona", "text": "Keep. Drop."}), &ctx, &db).await;
+        let out = run(REPLACE, &json!({"block": "persona", "old": " Drop."}), &ctx, &db).await;
         assert_eq!(out["content"], "Keep.");
     }
 
-    #[test]
-    fn a_bad_block_name_is_an_error_the_model_can_read() {
+    #[tokio::test]
+    async fn a_bad_block_name_is_an_error_the_model_can_read() {
         let (db, ctx) = setup();
-        let out = run(APPEND, &json!({"block": "diary", "text": "x"}), &ctx, &db);
+        let out = run(APPEND, &json!({"block": "diary", "text": "x"}), &ctx, &db).await;
         let msg = out["error"].as_str().unwrap();
         assert!(msg.contains("no block called"));
         assert!(msg.contains("user_facts"), "the error must list the real blocks: {}", msg);
     }
 
-    #[test]
-    fn a_failed_edit_is_an_error_not_a_panic() {
+    #[tokio::test]
+    async fn a_failed_edit_is_an_error_not_a_panic() {
         let (db, ctx) = setup();
         let out = run(
             REPLACE,
             &json!({"block": "user_facts", "old": "not there", "new": "x"}),
             &ctx,
             &db,
-        );
+        )
+        .await;
         assert!(out["error"].as_str().unwrap().contains("does not contain"));
     }
 
-    #[test]
-    fn missing_arguments_are_reported() {
+    #[tokio::test]
+    async fn a_full_block_with_no_model_to_compact_refuses_and_keeps_its_text() {
+        // With no endpoint there is nothing to compact with. The refusal must
+        // still be a readable error, and nothing may be lost or cut.
         let (db, ctx) = setup();
-        assert!(run(APPEND, &json!({}), &ctx, &db)["error"].is_string());
-        assert!(run(APPEND, &json!({"block": "persona"}), &ctx, &db)["error"].is_string());
-        assert!(run(REPLACE, &json!({"block": "persona"}), &ctx, &db)["error"].is_string());
+        let cap = blocks::spec("persona").unwrap().cap;
+        run(APPEND, &json!({"block": "persona", "text": "a".repeat(cap - 5)}), &ctx, &db).await;
+        let out = run(APPEND, &json!({"block": "persona", "text": "b".repeat(50)}), &ctx, &db).await;
+        assert!(out["error"].as_str().unwrap().contains("does not fit"));
+        assert_eq!(blocks::get(&db, "", "persona").unwrap().used(), cap - 5);
     }
 
-    #[test]
-    fn memory_tools_are_offered_even_without_a_project_folder() {
+    #[tokio::test]
+    async fn missing_arguments_are_reported() {
+        let (db, ctx) = setup();
+        assert!(run(APPEND, &json!({}), &ctx, &db).await["error"].is_string());
+        assert!(run(APPEND, &json!({"block": "persona"}), &ctx, &db).await["error"].is_string());
+        assert!(run(REPLACE, &json!({"block": "persona"}), &ctx, &db).await["error"].is_string());
+    }
+
+    #[tokio::test]
+    async fn memory_tools_are_offered_even_without_a_project_folder() {
         // They touch the database, never the disk, so a workspace is irrelevant.
         let defs = super::definitions();
         assert_eq!(defs.len(), 2);

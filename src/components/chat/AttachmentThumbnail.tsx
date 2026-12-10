@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { FileText, Image as ImageIcon } from 'lucide-react';
+import { FileText, Image as ImageIcon, Loader2 } from 'lucide-react';
 import { cn } from '@/utils';
 import type { Attachment } from '@/types';
 
@@ -8,9 +8,11 @@ interface AttachmentThumbnailProps {
   attachment: Attachment;
   className?: string;
   fallbackClassName?: string;
+  /** For a document still being read, or one that could not be. */
+  status?: 'reading' | 'failed';
 }
 
-export function AttachmentThumbnail({ attachment, className, fallbackClassName }: AttachmentThumbnailProps) {
+export function AttachmentThumbnail({ attachment, className, fallbackClassName, status }: AttachmentThumbnailProps) {
   const [base64, setBase64] = useState<string | null>(null);
 
   useEffect(() => {
@@ -42,9 +44,20 @@ export function AttachmentThumbnail({ attachment, className, fallbackClassName }
   }
 
   return (
-    <div className="flex items-center gap-1.5 px-2.5 py-1 bg-white border border-zinc-200 rounded-md text-xs text-zinc-700 h-8 max-w-[200px]">
-      <FileText className="h-3 w-3 text-zinc-400 shrink-0" />
+    <div
+      className={cn(
+        "flex items-center gap-1.5 px-2.5 py-1 bg-white border rounded-md text-xs text-zinc-700 h-8 max-w-[220px]",
+        status === 'failed' ? "border-red-300" : "border-zinc-200"
+      )}
+      title={attachment.name}
+    >
+      {status === 'reading' ? (
+        <Loader2 className="h-3 w-3 text-zinc-400 shrink-0 animate-spin" aria-hidden />
+      ) : (
+        <FileText className={cn("h-3 w-3 shrink-0", status === 'failed' ? "text-red-500" : "text-zinc-400")} aria-hidden />
+      )}
       <span className="truncate">{attachment.name}</span>
+      {status === 'reading' && <span className="text-zinc-400 shrink-0">Reading…</span>}
     </div>
   );
 }

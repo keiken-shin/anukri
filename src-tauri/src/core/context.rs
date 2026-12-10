@@ -19,7 +19,7 @@
 //! trimmed a whole message at a time from the oldest end.
 
 use crate::core::run::ChatMessage;
-use crate::core::{blocks, calibration};
+use crate::core::{blocks, calibration, docs};
 use crate::db::Database;
 use serde::{Deserialize, Serialize};
 
@@ -51,6 +51,8 @@ pub enum Kind {
     Memory,
     ProjectInstructions,
     Conversation,
+    /// Passages found in the documents by searching for the question.
+    Documents,
     Files,
     EarlierSessions,
 }
@@ -63,6 +65,7 @@ impl Kind {
             Kind::Memory => "memory",
             Kind::ProjectInstructions => "project instructions",
             Kind::Conversation => "conversation",
+            Kind::Documents => "document passages",
             Kind::Files => "project files",
             Kind::EarlierSessions => "earlier sessions",
         }
@@ -111,6 +114,10 @@ pub struct Inputs {
     pub tools: String,
     pub persona: Option<String>,
     pub project_instructions: Option<String>,
+    /// Passages from the documents, best first.
+    pub documents: Vec<crate::core::docs::Hit>,
+    /// Why the document search could not run, when it failed.
+    pub documents_error: Option<String>,
     pub files: Vec<(String, String)>,
     pub earlier_sessions: Vec<(String, String)>,
     pub messages: Vec<ChatMessage>,
@@ -149,6 +156,11 @@ pub fn assemble(db: &Database, input: Inputs) -> Assembled {
             kind: Kind::ProjectInstructions,
             text: format!("# Project\n{}", i.trim()),
         });
+    }
+
+    let hits = input.documents;
+    if !hits.is_empty() {
+        candidates.push(Section { kind: Kind::Documents, text: docs::render(&hits) });
     }
 
     if !input.files.is_empty() {
@@ -199,10 +211,37 @@ pub fn assemble(db: &Database, input: Inputs) -> Assembled {
     // question the user just asked, which is never the right trade.
     let conversation_floor = budget / 2;
 
-    for s in candidates {
-        let cost = tokens_for(&s.text, cpt);
+    for mut s in candidates {
+        let mut cost = tokens_for(&s.text, cpt);
         let room = budget.saturating_sub(used + conversation_floor);
+        // Passages are ranked, so when they do not all fit, the weakest go
+        // first rather than the whole section.
+        let mut cut = 0;
+        if s.kind == Kind::Documents {
+            let mut n = hits.len();
+            while cost > room && n > 1 {
+                n -= 1;
+                s.text = docs::render(&hits[..n]);
+                cost = tokens_for(&s.text, cpt);
+            }
+            cut = hits.len() - n;
+        }
         if cost <= room {
+            if cut > 0 {
+                reports.push(SectionReport {
+                    kind: s.kind,
+                    label: s.kind.label().to_string(),
+                    included: true,
+                    tokens: cost,
+                    dropped_reason: Some(match cut {
+                        1 => "1 weaker passage left out to fit".to_string(),
+                        n => format!("{} weaker passages left out to fit", n),
+                    }),
+                });
+                used += cost;
+                kept.push(s);
+                continue;
+            }
             used += cost;
             reports.push(SectionReport {
                 kind: s.kind,
@@ -224,6 +263,16 @@ pub fn assemble(db: &Database, input: Inputs) -> Assembled {
                 )),
             });
         }
+    }
+
+    if let Some(e) = input.documents_error {
+        reports.push(SectionReport {
+            kind: Kind::Documents,
+            label: Kind::Documents.label().to_string(),
+            included: false,
+            tokens: 0,
+            dropped_reason: Some(format!("the document search failed: {}", e)),
+        });
     }
 
     let system = if kept.is_empty() {
@@ -364,6 +413,8 @@ mod tests {
             tools: String::new(),
             persona: None,
             project_instructions: None,
+            documents: vec![],
+            documents_error: None,
             files: vec![],
             earlier_sessions: vec![],
             messages: vec![msg("user", "Hello.")],
@@ -579,6 +630,45 @@ mod tests {
         assert!(back.sections.iter().any(|s| s.dropped_reason.is_some()));
 
         assert!(latest_report(&d, "no-such-session").unwrap().is_none());
+    }
+
+    fn hit(file: &str, page: usize, chars: usize) -> docs::Hit {
+        docs::Hit { file: file.into(), page, text: "p".repeat(chars), score: 0.9 }
+    }
+
+    #[test]
+    fn document_passages_go_in_with_where_they_came_from() {
+        let mut i = base(32768);
+        i.documents = vec![hit("manual.pdf", 12, 100)];
+        let out = assemble(&db(), i);
+        assert!(out.system.unwrap().contains("--- manual.pdf, p. 12 ---"));
+        let s = out.report.sections.iter().find(|s| s.kind == Kind::Documents).unwrap();
+        assert!(s.included && s.dropped_reason.is_none());
+    }
+
+    #[test]
+    fn when_passages_do_not_all_fit_the_weakest_go_first() {
+        // 2000-token window: 1500 budget, 750 kept for the chat. Each passage
+        // is about 300 tokens, so two fit and the third does not.
+        let mut i = base(2000);
+        i.documents = vec![hit("a.pdf", 1, 1000), hit("b.pdf", 2, 1000), hit("c.pdf", 3, 1000)];
+        let out = assemble(&db(), i);
+        let system = out.system.unwrap();
+        assert!(system.contains("a.pdf, p. 1") && system.contains("b.pdf, p. 2"));
+        assert!(!system.contains("c.pdf"), "the lowest-ranked passage is the one cut");
+        let s = out.report.sections.iter().find(|s| s.kind == Kind::Documents).unwrap();
+        assert!(s.included);
+        assert_eq!(s.dropped_reason.as_deref(), Some("1 weaker passage left out to fit"));
+    }
+
+    #[test]
+    fn a_failed_document_search_is_reported_not_hidden() {
+        let mut i = base(32768);
+        i.documents_error = Some("model not found".into());
+        let out = assemble(&db(), i);
+        let s = out.report.sections.iter().find(|s| s.kind == Kind::Documents).unwrap();
+        assert!(!s.included);
+        assert!(s.dropped_reason.as_deref().unwrap().contains("model not found"));
     }
 
     #[test]

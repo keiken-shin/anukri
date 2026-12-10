@@ -3,7 +3,6 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 use crate::db::Database;
 use crate::commands::sessions::Session;
-use crate::commands::memories::Memory;
 use crate::commands::graph::{GraphNode, GraphEdge};
 
 // ─── Export Types ──────────────────────────────────────────────────────────
@@ -27,14 +26,6 @@ pub struct ExportedGraph {
     pub nodes: Vec<GraphNode>,
     pub edges: Vec<GraphEdge>,
     pub exported_at: String,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-#[allow(dead_code)]
-pub struct ImportData {
-    pub sessions: Option<Vec<ExportedSession>>,
-    pub memories: Option<Vec<Memory>>,
-    pub graph: Option<ExportedGraph>,
 }
 
 // ─── Export Commands ────────────────────────────────────────────────────────
@@ -107,24 +98,6 @@ pub async fn export_session_markdown(session_id: String, db: State<'_, Database>
     }
 
     Ok(md)
-}
-
-#[tauri::command]
-pub async fn export_memories_json(db: State<'_, Database>) -> Result<String, String> {
-    let conn = db.conn.lock().map_err(|e| e.to_string())?;
-    let mut stmt = conn.prepare(
-        "SELECT id, content, category, source_session, created_at, updated_at FROM memories ORDER BY created_at DESC"
-    ).map_err(|e| e.to_string())?;
-
-    let memories: Vec<Memory> = stmt.query_map([], |row| {
-        Ok(Memory {
-            id: row.get(0)?, content: row.get(1)?, category: row.get(2)?,
-            source_session: row.get(3)?, created_at: row.get(4)?, updated_at: row.get(5)?,
-        })
-    }).map_err(|e| e.to_string())?
-    .collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
-
-    serde_json::to_string_pretty(&memories).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
