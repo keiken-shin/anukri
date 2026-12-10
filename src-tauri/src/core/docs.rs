@@ -230,15 +230,52 @@ pub const OVERLAP_CHARS: usize = 200;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Chunk {
     pub page: usize,
+    /// The section the piece starts in, when the document shows one.
+    pub heading: Option<String>,
     pub text: String,
 }
 
+/// A line that names a section: a Markdown heading (Word and Markdown files,
+/// and "## Sheet:" in workbooks), or a numbered heading as manuals print
+/// them, "4.2 Main relief valve" or "7 Maintenance".
+/// ponytail: numbered-line heuristic; a table row such as "1 HK-7731 Seal kit"
+/// also passes. Use the PDF outline (bookmarks) if that proves noisy.
+pub fn heading_of(line: &str) -> Option<String> {
+    let l = line.trim();
+    if let Some(t) = l.strip_prefix('#') {
+        let t = t.trim_start_matches('#').trim();
+        return (!t.is_empty()).then(|| t.to_string());
+    }
+    if l.chars().count() > 80 || l.ends_with(['.', ',', ';', ':']) {
+        return None;
+    }
+    let (num, rest) = l.split_once(char::is_whitespace)?;
+    let parts: Vec<&str> = num.trim_end_matches('.').split('.').collect();
+    let numbered = parts.iter().all(|p| (1..=2).contains(&p.len()) && p.chars().all(|c| c.is_ascii_digit()));
+    // "4.2 Title" and "7 Title" are headings; "2. Do this" is a list item.
+    let shaped = parts.len() > 1 || !num.contains('.');
+    let rest = rest.trim();
+    let titled = rest.chars().next().is_some_and(char::is_uppercase) && rest.split_whitespace().count() <= 10;
+    (numbered && shaped && titled).then(|| l.to_string())
+}
+
 /// Cut pages into pieces, never across a page, preferring paragraph and then
-/// sentence boundaries. A piece never starts mid-word.
+/// sentence boundaries. A piece never starts mid-word. Each piece carries the
+/// heading in force where it starts, which runs on across pages.
 pub fn chunk(pages: &[Page]) -> Vec<Chunk> {
     let mut out = Vec::new();
+    let mut carried: Option<String> = None;
     for p in pages {
         let chars: Vec<char> = p.text.chars().collect();
+        // Where each heading line starts, counted in chars.
+        let mut heads: Vec<(usize, String)> = Vec::new();
+        let mut at = 0;
+        for line in p.text.split('\n') {
+            if let Some(h) = heading_of(line) {
+                heads.push((at, h));
+            }
+            at += line.chars().count() + 1;
+        }
         let mut start = 0;
         while start < chars.len() {
             let hard_end = (start + CHUNK_CHARS).min(chars.len());
@@ -249,7 +286,8 @@ pub fn chunk(pages: &[Page]) -> Vec<Chunk> {
             };
             let text: String = chars[start..end].iter().collect::<String>().trim().to_string();
             if !text.is_empty() {
-                out.push(Chunk { page: p.number, text });
+                let heading = heads.iter().rev().find(|(i, _)| *i <= start).map(|(_, h)| h.clone());
+                out.push(Chunk { page: p.number, heading: heading.or_else(|| carried.clone()), text });
             }
             if end >= chars.len() {
                 break;
@@ -261,8 +299,21 @@ pub fn chunk(pages: &[Page]) -> Vec<Chunk> {
             }
             start = next;
         }
+        if let Some((_, h)) = heads.last() {
+            carried = Some(h.clone());
+        }
     }
     out
+}
+
+/// What is embedded for a piece: its file and section in front of its text,
+/// so a piece that only says "set it to 330 bar" is still found under the
+/// valve it belongs to.
+fn embed_text(file: &str, c: &Chunk) -> String {
+    match &c.heading {
+        Some(h) => format!("{} > {}\n{}", file, h, c.text),
+        None => format!("{}\n{}", file, c.text),
+    }
 }
 
 /// The last good place to cut before `hard_end`: a blank line, then a line
@@ -328,6 +379,8 @@ pub struct DocumentRow {
     pub chars: i64,
     pub chunks: i64,
     pub embed_model: Option<String>,
+    /// Where the file is in the project's linked folder; `None` for an upload.
+    pub path: Option<String>,
 }
 
 pub fn mark_reading(db: &Database, object_id: &str, owner: &str, name: &str) -> Result<(), String> {
@@ -372,8 +425,8 @@ pub fn store(
         .map_err(|e| e.to_string())?;
     for (i, (c, v)) in chunks.iter().zip(vectors).enumerate() {
         tx.execute(
-            "INSERT INTO doc_chunks (object_id, idx, page, text, embedding) VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![object_id, i as i64, c.page as i64, c.text, to_blob(v)],
+            "INSERT INTO doc_chunks (object_id, idx, page, heading, text, embedding) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![object_id, i as i64, c.page as i64, c.heading, c.text, to_blob(v)],
         )
         .map_err(|e| e.to_string())?;
     }
@@ -395,7 +448,7 @@ pub fn store(
     tx.commit().map_err(|e| e.to_string())
 }
 
-const ROW_COLUMNS: &str = "object_id, owner, name, status, error, pages, chars, chunks, embed_model";
+const ROW_COLUMNS: &str = "object_id, owner, name, status, error, pages, chars, chunks, embed_model, path";
 
 fn to_row(r: &rusqlite::Row) -> rusqlite::Result<DocumentRow> {
     Ok(DocumentRow {
@@ -408,6 +461,7 @@ fn to_row(r: &rusqlite::Row) -> rusqlite::Result<DocumentRow> {
         chars: r.get(6)?,
         chunks: r.get(7)?,
         embed_model: r.get(8)?,
+        path: r.get(9)?,
     })
 }
 
@@ -433,13 +487,64 @@ pub fn document(db: &Database, object_id: &str) -> Option<DocumentRow> {
 /// still fit.
 pub const INLINE_MAX_CHARS: i64 = 24_000;
 
-/// One piece found by a search.
+/// One passage found by a search or read by a tool.
 #[derive(Debug, Clone, Serialize)]
 pub struct Hit {
+    /// Its source number in the answer, [n]. 0 until it is numbered.
+    pub n: usize,
+    pub object_id: String,
     pub file: String,
     pub page: usize,
+    pub heading: Option<String>,
     pub text: String,
-    pub score: f32,
+}
+
+/// Where a passage is, as a person would say it: "manual.pdf, p. 12, 4.2
+/// Main relief valve".
+pub fn place(h: &Hit) -> String {
+    let mut s = h.file.clone();
+    if h.page > 0 {
+        s.push_str(&format!(", p. {}", h.page));
+    }
+    if let Some(head) = &h.heading {
+        s.push_str(&format!(", {}", head));
+    }
+    s
+}
+
+/// The passages one answer was given, numbered in the order the model saw
+/// them. Shared by the automatic search and every document tool of a run, so
+/// a number means the same passage everywhere in that answer. Saved with the
+/// answer, where the app checks each [n] the model wrote against it.
+#[derive(Debug, Clone, Default)]
+pub struct Sources(std::sync::Arc<std::sync::Mutex<Vec<Hit>>>);
+
+impl Sources {
+    fn list(&self) -> std::sync::MutexGuard<'_, Vec<Hit>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Number a passage, or give back its number when it is listed already.
+    pub fn add(&self, mut h: Hit) -> usize {
+        let mut v = self.list();
+        if let Some(old) = v.iter().find(|o| o.object_id == h.object_id && o.page == h.page && o.text == h.text) {
+            return old.n;
+        }
+        h.n = v.len() + 1;
+        v.push(h);
+        v.len()
+    }
+
+    /// Forget all but the first `len`: passages that were cut from the prompt
+    /// for room, so a number the model never saw cannot pass the check.
+    pub fn truncate(&self, len: usize) {
+        self.list().truncate(len);
+    }
+
+    pub fn to_json(&self) -> Option<String> {
+        let v = self.list();
+        (!v.is_empty()).then(|| serde_json::to_string(&*v).unwrap_or_default())
+    }
 }
 
 /// Which pieces a search may look at.
@@ -458,8 +563,10 @@ pub struct Scope<'a> {
 
 /// A piece that may be scored.
 pub struct Candidate {
+    object_id: String,
     file: String,
     page: usize,
+    heading: Option<String>,
     text: String,
     vector: Vec<f32>,
 }
@@ -469,7 +576,7 @@ pub struct Candidate {
 pub fn candidates(db: &Database, scope: &Scope) -> Vec<Candidate> {
     let Ok(conn) = db.conn.lock() else { return vec![] };
     let Ok(mut stmt) = conn.prepare(
-        "SELECT d.name, c.page, c.text, c.embedding, f.include_mode, d.chars
+        "SELECT d.object_id, d.name, c.page, c.heading, c.text, c.embedding, f.include_mode, d.chars, d.path
          FROM doc_chunks c
          JOIN documents d ON d.object_id = c.object_id
          LEFT JOIN project_files f ON f.object_id = d.object_id
@@ -481,26 +588,33 @@ pub fn candidates(db: &Database, scope: &Scope) -> Vec<Candidate> {
     for owner in scope.owners {
         let rows = stmt.query_map(params![owner, scope.embed_model], |r| {
             Ok((
-                r.get::<_, String>(0)?,
-                r.get::<_, i64>(1)?,
-                r.get::<_, String>(2)?,
-                r.get::<_, Vec<u8>>(3)?,
-                r.get::<_, Option<String>>(4)?,
-                r.get::<_, i64>(5)?,
+                Candidate {
+                    object_id: r.get(0)?,
+                    file: r.get(1)?,
+                    page: r.get::<_, i64>(2)? as usize,
+                    heading: r.get(3)?,
+                    text: r.get(4)?,
+                    vector: from_blob(&r.get::<_, Vec<u8>>(5)?),
+                },
+                r.get::<_, Option<String>>(6)?,
+                r.get::<_, i64>(7)?,
+                r.get::<_, Option<String>>(8)?,
             ))
         });
         let Ok(rows) = rows else { continue };
-        for (file, page, text, blob, mode, chars) in rows.flatten() {
+        for (cand, mode, chars, path) in rows.flatten() {
             if scope.automatic {
+                // A file from the linked folder is never sent whole, so it is
+                // always searched, however short.
                 let wanted = match mode.as_deref() {
                     Some(m) => m == "search",
-                    None => chars > INLINE_MAX_CHARS,
+                    None => path.is_some() || chars > INLINE_MAX_CHARS,
                 };
                 if !wanted {
                     continue;
                 }
             }
-            out.push(Candidate { file, page: page as usize, text, vector: from_blob(&blob) });
+            out.push(cand);
         }
     }
     out
@@ -599,20 +713,24 @@ pub fn rank(cands: Vec<Candidate>, query: &[f32], question: &str, k: usize, per_
 
     let mut per: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
     let (mut first, mut rest) = (Vec::new(), Vec::new());
-    for (_, i) in scored {
+    for &(f, i) in &scored {
         let n = per.entry(cands[i].file.as_str()).or_default();
         *n += 1;
-        if *n <= per_file { first.push(i) } else { rest.push(i) }
+        if *n <= per_file { first.push((f, i)) } else { rest.push((f, i)) }
     }
-    let mut picked: Vec<usize> = first.into_iter().take(k).collect();
+    let mut picked: Vec<(f32, usize)> = first.into_iter().take(k).collect();
     let room = k - picked.len();
     picked.extend(rest.into_iter().take(room));
+    // The cap decides which pieces go in, not their order: best first, so
+    // that when the prompt is short of room the weakest are the ones cut.
+    picked.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let picked: Vec<usize> = picked.into_iter().map(|(_, i)| i).collect();
     let mut cands: Vec<Option<Candidate>> = cands.into_iter().map(Some).collect();
     picked
         .into_iter()
         .map(|i| {
             let c = cands[i].take().expect("each piece is picked once");
-            Hit { file: c.file, page: c.page, text: c.text, score: semantic[i] }
+            Hit { n: 0, object_id: c.object_id, file: c.file, page: c.page, heading: c.heading, text: c.text }
         })
         .collect()
 }
@@ -637,8 +755,8 @@ pub fn owners_for_session(db: &Database, session_id: &str) -> Vec<String> {
     owners
 }
 
-/// The names of the ready documents a session can search, for the tool's
-/// description.
+/// The names of the ready documents a session can search, for the tools'
+/// descriptions.
 pub fn names_for_session(db: &Database, session_id: &str) -> Vec<String> {
     owners_for_session(db, session_id)
         .iter()
@@ -646,6 +764,17 @@ pub fn names_for_session(db: &Database, session_id: &str) -> Vec<String> {
         .filter(|d| d.status == "ready")
         .map(|d| d.name)
         .collect()
+}
+
+/// The document list as the tools describe it. A linked folder can hold
+/// hundreds of files, and every name costs prompt on every step.
+pub fn names_for_prompt(names: &[String]) -> String {
+    const SHOWN: usize = 40;
+    let mut s = names.iter().take(SHOWN).cloned().collect::<Vec<_>>().join(", ");
+    if names.len() > SHOWN {
+        s.push_str(&format!(", and {} more", names.len() - SHOWN));
+    }
+    s
 }
 
 /// Search a session's documents for a question. Embeds the query only when
@@ -723,8 +852,32 @@ fn read_object_bytes(app: &tauri::AppHandle, id: &str) -> Result<Vec<u8>, String
     std::fs::read(dir.join(id)).map_err(|e| format!("Could not open the stored file: {}", e))
 }
 
+/// The project's linked folder, when it has one that exists.
+fn folder_of(db: &Database, project_id: &str) -> Option<std::path::PathBuf> {
+    let conn = db.conn.lock().ok()?;
+    let root: String = conn
+        .query_row("SELECT workspace_root FROM projects WHERE id = ?1", params![project_id], |r| r.get(0))
+        .ok()?;
+    std::fs::canonicalize(root.trim()).ok().filter(|p| p.is_dir())
+}
+
+/// The bytes of a document: from the linked folder for a folder file, else
+/// from the object store.
+fn source_bytes(app: &tauri::AppHandle, db: &Database, object_id: &str) -> Result<Vec<u8>, String> {
+    let Some(d) = document(db, object_id) else { return read_object_bytes(app, object_id) };
+    let Some(rel) = d.path else { return read_object_bytes(app, object_id) };
+    let root = folder_of(db, &d.owner).ok_or("The project's folder is not there any more.")?;
+    // The stored path came from our own walk, but it is checked again: a
+    // folder file must never be read from outside its folder.
+    let full = std::fs::canonicalize(root.join(&rel)).map_err(|_| format!("\"{}\" is not in the folder any more.", rel))?;
+    if !full.starts_with(&root) {
+        return Err("That file is outside the project's folder.".into());
+    }
+    std::fs::read(full).map_err(|e| format!("Could not open \"{}\": {}", rel, e))
+}
+
 async fn read_and_embed(app: &tauri::AppHandle, db: &Database, object_id: &str, name: &str) -> Result<(), String> {
-    let bytes = read_object_bytes(app, object_id)?;
+    let bytes = source_bytes(app, db, object_id)?;
     let n = name.to_string();
     let pages = tauri::async_runtime::spawn_blocking(move || extract(&n, &bytes))
         .await
@@ -734,7 +887,7 @@ async fn read_and_embed(app: &tauri::AppHandle, db: &Database, object_id: &str, 
     let ep = endpoint(db);
     let mut vectors = Vec::with_capacity(pieces.len());
     for batch in pieces.chunks(EMBED_BATCH) {
-        let texts: Vec<String> = batch.iter().map(|c| c.text.clone()).collect();
+        let texts: Vec<String> = batch.iter().map(|c| embed_text(name, c)).collect();
         vectors.extend(crate::core::ollama::embed(&ep, &model, &texts).await?);
     }
     if vectors.len() != pieces.len() {
@@ -845,21 +998,331 @@ pub async fn document_for_prompt(object_id: String, db: tauri::State<'_, Databas
     Ok(attachment_text(&db, &object_id))
 }
 
+// ── reading pages and finding exact text ─────────────────────────────────────
+
+/// A document's pages again, from the text `store` saved. A format without
+/// pages comes back as one page 0.
+pub fn pages_of(text: &str) -> Vec<Page> {
+    let Some(rest) = text.strip_prefix("[page ") else {
+        return vec![Page { number: 0, text: text.to_string() }];
+    };
+    rest.split("\n\n[page ")
+        .filter_map(|part| {
+            let (num, body) = part.split_once("]\n")?;
+            Some(Page { number: num.parse().ok()?, text: body.to_string() })
+        })
+        .collect()
+}
+
+/// A document without pages is read in parts of about this size, so one
+/// call never takes more than a few thousand tokens.
+pub const PART_CHARS: usize = 6000;
+
+/// Cut a page-less text into parts at good places, for reading in turns.
+pub fn parts_of(text: &str) -> Vec<String> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = Vec::new();
+    let mut start = 0;
+    while start < chars.len() {
+        let hard = (start + PART_CHARS).min(chars.len());
+        let end = if hard == chars.len() { hard } else { best_break(&chars, start, hard) };
+        out.push(chars[start..end].iter().collect::<String>());
+        start = end;
+    }
+    out
+}
+
+/// A ready document a session can see, found by the name the model gave:
+/// exact, then any case, then by its file name alone for a folder file.
+pub fn find_document(db: &Database, owners: &[String], name: &str) -> Option<(DocumentRow, String)> {
+    let want = name.trim().replace('\\', "/").to_lowercase();
+    let docs: Vec<DocumentRow> =
+        owners.iter().flat_map(|o| documents_of(db, o)).filter(|d| d.status == "ready").collect();
+    let d = docs
+        .iter()
+        .find(|d| d.name == name.trim())
+        .or_else(|| docs.iter().find(|d| d.name.to_lowercase() == want))
+        .or_else(|| docs.iter().find(|d| d.name.to_lowercase().rsplit('/').next() == Some(want.as_str())))?
+        .clone();
+    let conn = db.conn.lock().ok()?;
+    let text = conn
+        .query_row("SELECT text FROM documents WHERE object_id = ?1", params![d.object_id], |r| r.get(0))
+        .ok()?;
+    Some((d, text))
+}
+
+/// Pages (or parts) holding `needle`, in any case, with the text around the
+/// first place it occurs. Returns up to `limit` and the total count.
+pub fn find_exact(db: &Database, owners: &[String], needle: &str, limit: usize) -> (Vec<Hit>, usize) {
+    let needle = needle.trim().to_lowercase();
+    if needle.chars().count() < 2 {
+        return (vec![], 0);
+    }
+    let mut found: Vec<Hit> = Vec::new();
+    let mut total = 0;
+    for owner in owners {
+        let rows: Vec<(String, String, String)> = {
+            let Ok(conn) = db.conn.lock() else { return (vec![], 0) };
+            let Ok(mut stmt) = conn.prepare(
+                "SELECT object_id, name, text FROM documents WHERE owner = ?1 AND status = 'ready' ORDER BY name",
+            ) else {
+                return (vec![], 0);
+            };
+            stmt.query_map(params![owner], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+                .map(|rows| rows.flatten().collect())
+                .unwrap_or_default()
+        };
+        for (object_id, file, text) in rows {
+            let pages = pages_of(&text);
+            let paged = pages.first().is_some_and(|p| p.number > 0);
+            let units: Vec<(usize, Option<String>, String)> = if paged {
+                pages.into_iter().map(|p| (p.number, None, p.text)).collect()
+            } else {
+                let parts = parts_of(&text);
+                let n = parts.len();
+                parts.into_iter().enumerate().map(|(i, t)| (0, (n > 1).then(|| format!("part {} of {}", i + 1, n)), t)).collect()
+            };
+            for (page, heading, body) in units {
+                let lower = body.to_lowercase();
+                let Some(at) = lower.find(&needle) else { continue };
+                total += 1;
+                if found.len() >= limit {
+                    continue;
+                }
+                // Lowercasing can change byte lengths, so the snippet is cut
+                // from the lowercased text's char position, mapped back.
+                let at_char = lower[..at].chars().count();
+                let chars: Vec<char> = body.chars().collect();
+                let from = at_char.saturating_sub(300);
+                let to = (at_char + needle.chars().count() + 300).min(chars.len());
+                let mut snippet: String = chars[from.min(chars.len())..to].iter().collect();
+                if from > 0 {
+                    snippet = format!("…{}", snippet.trim_start());
+                }
+                if to < chars.len() {
+                    snippet = format!("{}…", snippet.trim_end());
+                }
+                found.push(Hit { n: 0, object_id: object_id.clone(), file: file.clone(), page, heading, text: snippet });
+            }
+        }
+    }
+    (found, total)
+}
+
+// ── the linked folder ────────────────────────────────────────────────────────
+
+/// Bigger files are skipped: a PDF past this is a scan or a drawing set,
+/// neither of which has text to read.
+const MAX_FILE_BYTES: u64 = 200 * 1024 * 1024;
+/// A folder past this many readable files is probably the wrong folder.
+const MAX_FOLDER_FILES: usize = 3000;
+
+/// The readable files under `root`: (path relative to it, size, mtime).
+/// Hidden folders and the usual build folders are skipped; links are not
+/// followed, so the walk cannot leave the folder.
+fn walk(root: &std::path::Path) -> Vec<(String, u64, i64)> {
+    let mut out = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        for e in entries.flatten() {
+            let name = e.file_name().to_string_lossy().to_string();
+            let Ok(ft) = e.file_type() else { continue };
+            if ft.is_symlink() || name.starts_with('.') || name.starts_with("~$") {
+                continue;
+            }
+            if ft.is_dir() {
+                if !crate::core::tools::is_skipped(&name) {
+                    stack.push(e.path());
+                }
+                continue;
+            }
+            if !EXTENSIONS.contains(&ext_of(&name).as_str()) {
+                continue;
+            }
+            let Ok(meta) = e.metadata() else { continue };
+            if meta.len() == 0 || meta.len() > MAX_FILE_BYTES {
+                continue;
+            }
+            let mtime = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0);
+            let rel = e.path().strip_prefix(root).map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or(name);
+            out.push((rel, meta.len(), mtime));
+            if out.len() >= MAX_FOLDER_FILES {
+                return out;
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+#[derive(Debug, Default, Serialize, PartialEq)]
+pub struct SyncReport {
+    /// Files new to the app, now being read.
+    pub added: usize,
+    /// Files changed since they were read, now being read again.
+    pub changed: usize,
+    /// Files gone from the folder, removed from the app.
+    pub removed: usize,
+    /// Readable files in the folder.
+    pub files: usize,
+    /// True when the folder holds more readable files than are taken.
+    pub capped: bool,
+    /// True when a sync of this project was already running, so nothing was done.
+    pub busy: bool,
+}
+
+/// Compare the folder with what was read from it. Gone files are deleted;
+/// new and changed ones are marked "reading" and returned to be read.
+/// A file left "reading" by a sync the app was closed during is read again.
+fn plan_sync(db: &Database, project_id: &str, root: &std::path::Path) -> Result<(SyncReport, Vec<(String, String)>), String> {
+    let files = walk(root);
+    let mut report = SyncReport { files: files.len(), capped: files.len() >= MAX_FOLDER_FILES, ..Default::default() };
+    let conn = db.conn.lock().map_err(|e| e.to_string())?;
+    let mut known: std::collections::HashMap<String, (String, i64, i64, String)> = {
+        let mut stmt = conn
+            .prepare("SELECT path, object_id, mtime, size, status FROM documents WHERE owner = ?1 AND path IS NOT NULL")
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(params![project_id], |r| {
+                Ok((r.get::<_, String>(0)?, (r.get(1)?, r.get::<_, Option<i64>>(2)?.unwrap_or(0), r.get::<_, Option<i64>>(3)?.unwrap_or(0), r.get(4)?)))
+            })
+            .map_err(|e| e.to_string())?;
+        rows.flatten().collect()
+    };
+    let now = chrono::Utc::now().to_rfc3339();
+    let mut to_read = Vec::new();
+    for (rel, size, mtime) in files {
+        match known.remove(&rel) {
+            Some((_, m, s, status)) if m == mtime && s == size as i64 && status != "reading" => {}
+            Some((id, ..)) => {
+                conn.execute(
+                    "UPDATE documents SET status = 'reading', error = NULL, mtime = ?2, size = ?3, updated_at = ?4 WHERE object_id = ?1",
+                    params![id, mtime, size as i64, now],
+                )
+                .map_err(|e| e.to_string())?;
+                report.changed += 1;
+                to_read.push((id, rel));
+            }
+            None => {
+                let id = format!("dir-{}", uuid::Uuid::new_v4());
+                conn.execute(
+                    "INSERT INTO documents (object_id, owner, name, status, path, mtime, size, created_at, updated_at)
+                     VALUES (?1, ?2, ?3, 'reading', ?3, ?4, ?5, ?6, ?6)",
+                    params![id, project_id, rel, mtime, size as i64, now],
+                )
+                .map_err(|e| e.to_string())?;
+                report.added += 1;
+                to_read.push((id, rel));
+            }
+        }
+    }
+    // A capped walk did not see every file, so it cannot tell gone from unseen.
+    if !report.capped {
+        for (_, (id, ..)) in known {
+            conn.execute("DELETE FROM documents WHERE object_id = ?1", params![id]).map_err(|e| e.to_string())?;
+            report.removed += 1;
+        }
+    }
+    Ok((report, to_read))
+}
+
+/// Projects with a sync running, so a second click does not read every file
+/// twice.
+static SYNCING: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// Bring a project's documents in line with its linked folder: read new and
+/// changed files, drop gone ones. Returns at once; the reading goes on in
+/// the background, and each file's status shows how far it is. With no
+/// folder linked, every folder document of the project is removed.
+#[tauri::command]
+pub async fn sync_folder(project_id: String, app: tauri::AppHandle, db: tauri::State<'_, Database>) -> Result<SyncReport, String> {
+    {
+        let mut busy = SYNCING.lock().unwrap_or_else(|e| e.into_inner());
+        if busy.contains(&project_id) {
+            return Ok(SyncReport { busy: true, ..Default::default() });
+        }
+        busy.push(project_id.clone());
+    }
+    let done = |id: &str| SYNCING.lock().unwrap_or_else(|e| e.into_inner()).retain(|p| p != id);
+
+    let Some(root) = folder_of(&db, &project_id) else {
+        let removed = db
+            .conn
+            .lock()
+            .map_err(|e| e.to_string())?
+            .execute("DELETE FROM documents WHERE owner = ?1 AND path IS NOT NULL", params![project_id])
+            .map_err(|e| e.to_string())?;
+        done(&project_id);
+        return Ok(SyncReport { removed, ..Default::default() });
+    };
+    let (report, to_read) = match plan_sync(&db, &project_id, &root) {
+        Ok(r) => r,
+        Err(e) => {
+            done(&project_id);
+            return Err(e);
+        }
+    };
+    tauri::async_runtime::spawn(async move {
+        use tauri::Manager;
+        let db = app.state::<Database>();
+        for (id, name) in to_read {
+            if let Err(e) = read_and_embed(&app, &db, &id, &name).await {
+                mark_failed(&db, &id, &e);
+            }
+        }
+        SYNCING.lock().unwrap_or_else(|e| e.into_inner()).retain(|p| p != &project_id);
+    });
+    Ok(report)
+}
+
+/// Sync every project that has a linked folder, at start-up, so files added
+/// while the app was closed are found without anyone asking.
+pub fn sync_all_folders(app: &tauri::AppHandle) {
+    use tauri::Manager;
+    let ids: Vec<String> = {
+        let db = app.state::<Database>();
+        let Ok(conn) = db.conn.lock() else { return };
+        let Ok(mut stmt) = conn.prepare("SELECT id FROM projects WHERE workspace_root IS NOT NULL AND workspace_root != ''") else {
+            return;
+        };
+        stmt.query_map([], |r| r.get(0)).map(|rows| rows.flatten().collect()).unwrap_or_default()
+    };
+    for id in ids {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            let db = app.state::<Database>();
+            if let Err(e) = sync_folder(id, app.clone(), db).await {
+                eprintln!("[docs] folder sync failed: {}", e);
+            }
+        });
+    }
+}
+
 #[cfg(test)]
 fn search(db: &Database, scope: &Scope, query: &[f32], k: usize, per_file: usize, min_score: f32) -> Vec<Hit> {
     rank(candidates(db, scope), query, "", k, per_file, min_score)
 }
 
-/// Render hits for the prompt, each with where it came from.
+/// How the model is told to cite, in the prompt and in every tool result.
+pub const CITE_RULE: &str = "After each fact you take from a passage, put its source number in \
+     square brackets, like [2] or [2][5]. Use only source numbers you were given; never make one up.";
+
+/// Render numbered hits for the prompt, each with where it came from.
 pub fn render(hits: &[Hit]) -> String {
-    let mut out = String::from(
+    let mut out = format!(
         "# From the documents\nThese passages were found by searching the documents for the \
-         question. Answer from them when they are relevant, and say which file and page you used, \
-         like (report.pdf, p. 12). If they do not answer the question, say so instead of guessing.\n",
+         question. Answer from them when they are relevant. {} If they do not answer the \
+         question, say so, or look further with the document tools, instead of guessing.\n",
+        CITE_RULE
     );
     for h in hits {
-        let place = if h.page > 0 { format!("{}, p. {}", h.file, h.page) } else { h.file.clone() };
-        out.push_str(&format!("\n--- {} ---\n{}\n", place, h.text));
+        out.push_str(&format!("\n[{}] {}\n{}\n", h.n, place(h), h.text));
     }
     out
 }
@@ -933,7 +1396,7 @@ mod tests {
         let c = chunk(&[page(3, &long), page(4, "Short page.")]);
         assert!(c.len() > 2);
         assert!(c.iter().all(|x| x.text.chars().count() <= CHUNK_CHARS));
-        assert_eq!(c.last().unwrap(), &Chunk { page: 4, text: "Short page.".into() });
+        assert_eq!(c.last().unwrap(), &Chunk { page: 4, heading: None, text: "Short page.".into() });
         assert!(c[..c.len() - 1].iter().all(|x| x.page == 3));
     }
 
@@ -985,7 +1448,7 @@ mod tests {
         }
         let short = [page(1, "x")];
         let long = [page(1, &"y".repeat(INLINE_MAX_CHARS as usize + 1))];
-        let c = |t: &str, p| Chunk { page: p, text: t.into() };
+        let c = |t: &str, p| Chunk { page: p, heading: None, text: t.into() };
         store(&d, "oa", &short, &[c("about pumps", 2), c("about valves", 5)], &[vec![1.0, 0.0], vec![0.0, 1.0]], "m").unwrap();
         store(&d, "or", &short, &[c("reference pumps", 1)], &[vec![1.0, 0.1]], "m").unwrap();
         store(&d, "os", &short, &[c("chat pumps", 0)], &[vec![0.9, 0.1]], "m").unwrap();
@@ -1031,7 +1494,7 @@ mod tests {
     }
 
     fn cand(text: &str, v: [f32; 2]) -> Candidate {
-        Candidate { file: "m.pdf".into(), page: 1, text: text.into(), vector: v.to_vec() }
+        Candidate { object_id: "o".into(), file: "m.pdf".into(), page: 1, heading: None, text: text.into(), vector: v.to_vec() }
     }
 
     #[test]
@@ -1047,6 +1510,32 @@ mod tests {
     #[test]
     fn part_numbers_stay_one_word() {
         assert_eq!(words("Kit HK-7731, (spare)."), vec!["kit", "hk-7731", "spare"]);
+    }
+
+    #[test]
+    fn a_strong_piece_held_back_by_the_file_cap_still_comes_first() {
+        // Two manual pieces fill its cap of 2; the third, still far better
+        // than the note, gets in on leftover room. It must not be placed
+        // after the note, where a short prompt would cut it first.
+        let mut cands = vec![
+            cand("relief A", [1.0, 0.0]),
+            cand("relief B", [1.0, 0.0]),
+            cand("the relief valve is set to 330 bar after the yearly service check", [0.95, 0.3]),
+        ];
+        let mut note = cand("unrelated note", [0.6, 0.6]);
+        note.file = "notes.txt".into();
+        cands.push(note);
+        // Off-topic pieces, so "relief" is a rare word.
+        for i in 0..10 {
+            let mut f = cand(&format!("filler {}", i), [0.0, 1.0]);
+            f.file = "filler.txt".into();
+            cands.push(f);
+        }
+        let hits = rank(cands, &[1.0, 0.0], "relief", 4, 2, 0.35);
+        let order: Vec<&str> = hits.iter().map(|h| h.text.as_str()).collect();
+        let valve = order.iter().position(|t| t.contains("330 bar")).unwrap();
+        let note = order.iter().position(|t| *t == "unrelated note").unwrap();
+        assert!(valve < note, "{:?}", order);
     }
 
     #[test]
@@ -1104,13 +1593,126 @@ mod tests {
         assert!(attachment_text(&d, "nope").contains("not read"));
     }
 
+    fn hit(object_id: &str, file: &str, page: usize, heading: Option<&str>, text: &str) -> Hit {
+        Hit { n: 0, object_id: object_id.into(), file: file.into(), page, heading: heading.map(Into::into), text: text.into() }
+    }
+
     #[test]
-    fn rendered_hits_say_where_they_came_from() {
-        let r = render(&[
-            Hit { file: "a.pdf".into(), page: 12, text: "T".into(), score: 1.0 },
-            Hit { file: "b.docx".into(), page: 0, text: "U".into(), score: 0.9 },
-        ]);
-        assert!(r.contains("--- a.pdf, p. 12 ---"));
-        assert!(r.contains("--- b.docx ---"));
+    fn rendered_hits_carry_their_number_and_place() {
+        let mut a = hit("oa", "a.pdf", 12, Some("4.2 Main relief valve"), "T");
+        a.n = 1;
+        let mut b = hit("ob", "b.docx", 0, None, "U");
+        b.n = 2;
+        let r = render(&[a, b]);
+        assert!(r.contains("[1] a.pdf, p. 12, 4.2 Main relief valve\nT"), "{}", r);
+        assert!(r.contains("[2] b.docx\nU"), "{}", r);
+        assert!(r.contains("square brackets"), "the model is told how to cite");
+    }
+
+    #[test]
+    fn headings_are_found_and_list_items_are_not() {
+        assert_eq!(heading_of("## Safety").as_deref(), Some("Safety"));
+        assert_eq!(heading_of("4.2 Main relief valve").as_deref(), Some("4.2 Main relief valve"));
+        assert_eq!(heading_of("7 Maintenance").as_deref(), Some("7 Maintenance"));
+        for not in ["2. Let the oil cool", "330 bar", "12 ms response time", "2026 Annual Report",
+                    "4.2 The valve opens when the pressure rises.", "Plain text line"] {
+            assert_eq!(heading_of(not), None, "{}", not);
+        }
+    }
+
+    #[test]
+    fn a_piece_knows_its_section_across_pages() {
+        let p1 = format!("3 Hydraulics\n{}\n4.2 Main relief valve\nSet to 330 bar.", "Pumps. ".repeat(400));
+        let c = chunk(&[page(1, &p1), page(2, "Check it every week.")]);
+        assert_eq!(c[0].heading.as_deref(), Some("3 Hydraulics"));
+        let valve = c.iter().find(|x| x.text.contains("330 bar")).unwrap();
+        assert!(valve.text.starts_with("4.2") || valve.heading.as_deref() == Some("3 Hydraulics"));
+        assert_eq!(c.last().unwrap().heading.as_deref(), Some("4.2 Main relief valve"), "runs on to the next page");
+        assert_eq!(embed_text("m.pdf", c.last().unwrap()), "m.pdf > 4.2 Main relief valve\nCheck it every week.");
+    }
+
+    #[test]
+    fn sources_number_once_and_forget_what_was_cut() {
+        let s = Sources::default();
+        assert_eq!(s.add(hit("a", "a.pdf", 1, None, "x")), 1);
+        assert_eq!(s.add(hit("a", "a.pdf", 2, None, "y")), 2);
+        assert_eq!(s.add(hit("a", "a.pdf", 1, None, "x")), 1, "the same passage keeps its number");
+        assert_eq!(s.add(hit("b", "b.pdf", 1, None, "z")), 3);
+        s.truncate(2);
+        let saved: Vec<serde_json::Value> = serde_json::from_str(&s.to_json().unwrap()).unwrap();
+        assert_eq!(saved.len(), 2);
+        assert_eq!(saved[1]["n"], 2);
+        assert_eq!(saved[1]["page"], 2);
+        assert!(Sources::default().to_json().is_none());
+    }
+
+    #[test]
+    fn stored_text_splits_back_into_pages() {
+        let d = seeded();
+        let pages = [page(1, "first"), page(2, "second\n\nmore")];
+        store(&d, "oa", &pages, &[], &[], "m").unwrap();
+        let (_, text) = find_document(&d, &["p".into()], "A.PDF").unwrap();
+        assert_eq!(pages_of(&text), pages.to_vec());
+        assert_eq!(pages_of("no pages here"), vec![page(0, "no pages here")]);
+        let parts = parts_of(&"word ".repeat(3000));
+        assert!(parts.len() == 3 && parts.iter().all(|p| p.chars().count() <= PART_CHARS));
+        assert_eq!(parts.concat(), "word ".repeat(3000), "parts lose nothing");
+    }
+
+    #[test]
+    fn exact_search_finds_every_page_in_any_case() {
+        let d = seeded();
+        store(&d, "oa", &[page(1, "Order kit HK-7731 now."), page(2, "nothing"), page(3, "hk-7731 again")], &[], &[], "m").unwrap();
+        let (hits, total) = find_exact(&d, &["p".into()], "HK-7731", 10);
+        assert_eq!(total, 2);
+        assert_eq!(hits.iter().map(|h| h.page).collect::<Vec<_>>(), vec![1, 3]);
+        assert!(hits[0].text.contains("HK-7731"), "the original case is shown");
+        assert_eq!(find_exact(&d, &["p".into()], "HK-7731", 1).0.len(), 1, "capped, total still counted");
+        assert_eq!(find_exact(&d, &["p".into()], "x", 10).1, 0, "one letter is too short");
+    }
+
+    #[test]
+    fn a_folder_sync_adds_skips_rereads_and_removes() {
+        let d = seeded();
+        let root = std::env::temp_dir().join(format!("verdant-folder-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(root.join("sub")).unwrap();
+        std::fs::create_dir_all(root.join(".git")).unwrap();
+        std::fs::write(root.join("a.txt"), "alpha").unwrap();
+        std::fs::write(root.join("sub/b.md"), "beta").unwrap();
+        std::fs::write(root.join("movie.mp4"), "x").unwrap();
+        std::fs::write(root.join(".git/c.txt"), "hidden").unwrap();
+        let root = std::fs::canonicalize(&root).unwrap();
+
+        let (r, read) = plan_sync(&d, "p", &root).unwrap();
+        assert_eq!((r.added, r.changed, r.removed, r.files), (2, 0, 0, 2), "{:?}", r);
+        let names: Vec<&str> = read.iter().map(|(_, n)| n.as_str()).collect();
+        assert_eq!(names, vec!["a.txt", "sub/b.md"]);
+        // Read: mark them ready.
+        for (id, _) in &read {
+            store(&d, id, &[page(0, "t")], &[], &[], "m").unwrap();
+        }
+        let (r, read) = plan_sync(&d, "p", &root).unwrap();
+        assert_eq!((r.added, r.changed, r.removed, read.len()), (0, 0, 0, 0), "unchanged files are left alone");
+
+        std::fs::write(root.join("a.txt"), "alpha, longer now").unwrap();
+        std::fs::remove_file(root.join("sub/b.md")).unwrap();
+        let (r, read) = plan_sync(&d, "p", &root).unwrap();
+        assert_eq!((r.added, r.changed, r.removed), (0, 1, 1), "{:?}", r);
+        assert_eq!(read[0].1, "a.txt");
+        let folder_docs: Vec<DocumentRow> = documents_of(&d, "p").into_iter().filter(|x| x.path.is_some()).collect();
+        assert_eq!(folder_docs.len(), 1);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_short_folder_file_is_still_searched_automatically() {
+        let d = seeded();
+        d.conn.lock().unwrap().execute(
+            "INSERT INTO documents (object_id, owner, name, status, path, created_at, updated_at)
+             VALUES ('dir-1', 'p', 'notes.txt', 'reading', 'notes.txt', '', '')", []).unwrap();
+        store(&d, "dir-1", &[page(0, "x")], &[Chunk { page: 0, heading: None, text: "folder pumps".into() }], &[vec![1.0, 0.0]], "m").unwrap();
+        let owners = vec!["p".to_string()];
+        let hits = search(&d, &Scope { owners: &owners, embed_model: "m", automatic: true }, &[1.0, 0.0], 10, 10, 0.5);
+        assert!(hits.iter().any(|h| h.text == "folder pumps" && h.object_id == "dir-1"), "{:?}", hits);
     }
 }

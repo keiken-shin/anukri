@@ -80,6 +80,8 @@ export interface Message {
   attachments?: string;
   tool_calls?: string;
   tool_call_id?: string;
+  /** JSON list of the numbered passages the answer could cite. */
+  sources?: string | null;
 }
 
 

@@ -143,6 +143,14 @@ pub fn record_event(db: &Database, event: &RunEvent) -> LedgerResult<()> {
     Ok(())
 }
 
+/// The numbered passages an answer could cite, as JSON. See `docs::Sources`.
+pub fn set_message_sources(db: &Database, message_id: &str, json: &str) -> LedgerResult<()> {
+    let conn = db.conn.lock().map_err(|e| e.to_string())?;
+    conn.execute("UPDATE messages SET sources = ?2 WHERE id = ?1", params![message_id, json])
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 /// Append a message and return its id.
 ///
 /// This duplicates the insert in `commands::messages::create_message` rather

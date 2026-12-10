@@ -136,6 +136,14 @@ impl Database {
             )?;
         }
 
+        if version < 13 {
+            conn.execute_batch(include_str!("../migrations/013_folders_and_sources.sql"))?;
+            conn.execute(
+                "INSERT INTO schema_version (version, applied_at) VALUES (13, datetime('now'))",
+                [],
+            )?;
+        }
+
         Ok(())
     }
 }

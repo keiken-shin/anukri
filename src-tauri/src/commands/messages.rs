@@ -16,6 +16,9 @@ pub struct Message {
     pub attachments: Option<String>,
     pub tool_calls: Option<String>,
     pub tool_call_id: Option<String>,
+    /// JSON list of the numbered passages this answer could cite.
+    #[serde(default)]
+    pub sources: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -34,7 +37,7 @@ pub struct CreateMessageInput {
 pub async fn get_messages(session_id: String, db: State<'_, Database>) -> Result<Vec<Message>, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let mut stmt = conn.prepare(
-        "SELECT id, session_id, role, content, model_id, created_at, sort_order, parent_id, attachments, tool_calls, tool_call_id
+        "SELECT id, session_id, role, content, model_id, created_at, sort_order, parent_id, attachments, tool_calls, tool_call_id, sources
          FROM messages WHERE session_id = ?1 ORDER BY sort_order ASC"
     ).map_err(|e| e.to_string())?;
 
@@ -51,6 +54,7 @@ pub async fn get_messages(session_id: String, db: State<'_, Database>) -> Result
             attachments: row.get(8)?,
             tool_calls: row.get(9)?,
             tool_call_id: row.get(10)?,
+            sources: row.get(11)?,
         })
     }).map_err(|e| e.to_string())?;
 
@@ -97,6 +101,7 @@ pub async fn create_message(input: CreateMessageInput, db: State<'_, Database>) 
         attachments: input.attachments,
         tool_calls: input.tool_calls,
         tool_call_id: input.tool_call_id,
+        sources: None,
     })
 }
 

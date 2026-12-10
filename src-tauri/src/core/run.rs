@@ -511,6 +511,15 @@ async fn drive(
         Ok(hits) => (hits, None),
         Err(e) => (vec![], Some(e)),
     };
+    // Number the passages in the order the model will see them, so [1] in
+    // the answer is the first passage, and the tools carry on from there.
+    let documents: Vec<_> = documents
+        .into_iter()
+        .map(|mut h| {
+            h.n = ctx.sources.add(h.clone());
+            h
+        })
+        .collect();
     let assembled = context::assemble(
         db,
         context::Inputs {
@@ -539,6 +548,7 @@ async fn drive(
         },
     );
     history = assembled.messages;
+    ctx.sources.truncate(assembled.documents_kept);
     let system = assembled.system.clone();
     let _ = context::save_report(db, &run_id, &assembled.report);
     publish(
@@ -615,7 +625,7 @@ async fn drive(
                     },
                 );
                 // Keep the error where the user will see it, in the chat.
-                save_assistant(&app, db, &run_id, &input, &format!("Error: {}", e), None, parent.as_deref());
+                save_assistant(&app, db, &run_id, &input, &format!("Error: {}", e), None, parent.as_deref(), &ctx.sources);
                 return RunOutcome {
                     status: "failed",
                     steps_used: steps,
@@ -643,6 +653,7 @@ async fn drive(
                 &reply.display,
                 tool_calls_json.as_deref(),
                 parent.as_deref(),
+                &ctx.sources,
             ) {
                 parent = Some(id);
             }
@@ -864,6 +875,7 @@ fn save_assistant(
     content: &str,
     tool_calls: Option<&str>,
     parent: Option<&str>,
+    sources: &crate::core::docs::Sources,
 ) -> Option<String> {
     match ledger::append_message(
         db,
@@ -876,6 +888,11 @@ fn save_assistant(
         None,
     ) {
         Ok(id) => {
+            // Saved before the event, so the chat that reloads on it already
+            // has the sources to check the answer's [n] against.
+            if let Some(json) = sources.to_json() {
+                let _ = ledger::set_message_sources(db, &id, &json);
+            }
             publish(app, db,
                 RunEvent::MessageSaved {
                     run_id: run_id.to_string(),
@@ -958,10 +975,14 @@ pub async fn start_run(app: AppHandle, input: StartRunInput) -> Result<String, S
     ctx.documents = crate::core::docs::names_for_session(&app.state::<Database>(), &input.session_id);
 
     // Searching the chat's own documents is why they were added, so it needs
-    // no switch: with documents present, the search tool is on.
+    // no switch: with documents present, the document tools are on.
     let mut input = input;
-    if !ctx.documents.is_empty() && !input.tool_names.iter().any(|n| n == tools::documents::NAME) {
-        input.tool_names.push(tools::documents::NAME.to_string());
+    if !ctx.documents.is_empty() {
+        for name in tools::documents::NAMES {
+            if !input.tool_names.iter().any(|n| n == name) {
+                input.tool_names.push(name.to_string());
+            }
+        }
     }
 
     // Only offer what the user switched on and what this session can actually

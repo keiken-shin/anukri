@@ -47,8 +47,10 @@ pub struct ToolContext {
     /// The session the run belongs to, for its attached documents.
     pub session_id: String,
     /// Names of the documents this session can search. Empty means the
-    /// search tool is not offered.
+    /// document tools are not offered.
     pub documents: Vec<String>,
+    /// The numbered passages this run has shown the model.
+    pub sources: crate::core::docs::Sources,
 }
 
 impl ToolContext {
@@ -173,7 +175,7 @@ pub fn definitions(ctx: &ToolContext) -> Vec<Value> {
     let mut defs = vec![web::definition()];
     defs.extend(memory::definitions());
     if !ctx.documents.is_empty() {
-        defs.push(documents::definition(ctx));
+        defs.extend(documents::definitions(ctx));
     }
     if ctx.root.is_some() {
         defs.extend(files::definitions());
@@ -183,7 +185,8 @@ pub fn definitions(ctx: &ToolContext) -> Vec<Value> {
 
 /// Every tool name this build knows, whether or not it is currently offered.
 pub fn all_names() -> Vec<&'static str> {
-    let mut names = vec![web::NAME, documents::NAME];
+    let mut names = vec![web::NAME];
+    names.extend(documents::NAMES);
     names.extend(memory::NAMES);
     names.extend(files::NAMES);
     names
@@ -196,7 +199,7 @@ pub fn all_names() -> Vec<&'static str> {
 pub async fn execute(name: &str, args: &Value, ctx: &ToolContext, db: &Database) -> Value {
     match name {
         web::NAME => web::run(args).await,
-        documents::NAME => documents::run(args, ctx, db).await,
+        n if documents::NAMES.contains(&n) => documents::run(n, args, ctx, db).await,
         n if memory::NAMES.contains(&n) => memory::run(n, args, ctx, db).await,
         n if files::NAMES.contains(&n) => files::run(n, args, ctx),
         _ => json!({

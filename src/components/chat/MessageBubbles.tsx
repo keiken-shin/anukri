@@ -7,6 +7,7 @@ import 'katex/dist/katex.min.css';
 import { Copy, RotateCcw, Edit2, Check, ChevronDown, ChevronUp, Brain, GitBranch, FileText, Image as ImageIcon, Wrench, ExternalLink, Code2 } from 'lucide-react';
 import { useCanvasStore } from '@/stores/canvasStore';
 import { cn } from '@/utils';
+import { CitationChip, remarkCitations, type Source } from './Citations';
 
 const ArtifactBlock = ({ 
   artifact, 
@@ -62,17 +63,20 @@ export const MarkdownRenderer = ({
   content,
   messageId = 'unknown',
   messageIndex = -1,
-  isStreaming = false
+  isStreaming = false,
+  sources = null,
 }: { 
   content: string;
   messageId?: string;
   messageIndex?: number;
   isStreaming?: boolean;
+  /** The passages the answer was given; its [n] marks become source chips. */
+  sources?: Source[] | null;
 }) => {
   let artifactIndex = 0;
   return (
     <ReactMarkdown
-      remarkPlugins={[remarkGfm, remarkMath]}
+      remarkPlugins={sources ? [remarkGfm, remarkMath, remarkCitations] : [remarkGfm, remarkMath]}
       rehypePlugins={[rehypeKatex]}
       components={{
         code: ({ className, children, ...props }) => {
@@ -145,7 +149,9 @@ export const MarkdownRenderer = ({
         blockquote: ({ children }) => (
           <blockquote className="border-l-2 border-zinc-200 pl-4 my-3 text-zinc-500 italic">{children}</blockquote>
         ),
-        a: ({ href, children }) => (
+        a: ({ href, children }) => href?.startsWith('#source-') && sources ? (
+          <CitationChip n={Number(href.slice(8))} sources={sources} />
+        ) : (
           <a href={href} className="text-[var(--color-verdant-primary)] underline underline-offset-2 hover:opacity-80" target="_blank" rel="noreferrer">{children}</a>
         ),
         hr: () => <hr className="border-zinc-100 my-4" />,

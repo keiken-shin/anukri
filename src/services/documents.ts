@@ -25,6 +25,23 @@ export interface DocumentInfo {
   chars: number;
   chunks: number;
   embed_model: string | null;
+  /** Where the file is in the project's linked folder; null for an upload. */
+  path: string | null;
+}
+
+/** What a folder sync did (`SyncReport` in core/docs.rs). */
+export interface SyncReport {
+  added: number;
+  changed: number;
+  removed: number;
+  files: number;
+  capped: boolean;
+  busy: boolean;
+}
+
+/** Read new and changed files of a project's linked folder, in the background. */
+export function syncFolder(projectId: string): Promise<SyncReport> {
+  return invoke<SyncReport>('sync_folder', { projectId });
 }
 
 /** Read a stored file into the search index. Rejects with a readable reason. */

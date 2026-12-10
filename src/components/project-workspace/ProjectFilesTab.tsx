@@ -12,6 +12,7 @@ import {
   DOC_EXTS, INLINE_MAX_CHARS, describeDocument, getDocuments, indexDocument, type DocumentInfo,
 } from '@/services/documents';
 import type { IncludeMode, Project, ProjectFile } from '@/types';
+import { LinkedFolder } from './LinkedFolder';
 
 const MODE_HELP: Record<IncludeMode, string> = {
   inline: 'The whole file goes into every chat in this project.',
@@ -45,7 +46,7 @@ function FileStatus({ doc, size, onRetry }: { doc?: DocumentInfo; size: number; 
 }
 
 function emptyDoc(file: ProjectFile): DocumentInfo {
-  return { object_id: file.object_id, owner: file.project_id, name: file.name, status: 'reading', error: null, pages: 0, chars: 0, chunks: 0, embed_model: null };
+  return { object_id: file.object_id, owner: file.project_id, name: file.name, status: 'reading', error: null, pages: 0, chars: 0, chunks: 0, embed_model: null, path: null };
 }
 
 interface ProjectFilesTabProps {
@@ -175,6 +176,8 @@ export function ProjectFilesTab({ project, files }: ProjectFilesTabProps) {
         />
       </div>
 
+      <LinkedFolder project={project} />
+
       <div>
         <div className="flex items-center gap-4 mb-5">
           <button
@@ -198,7 +201,7 @@ export function ProjectFilesTab({ project, files }: ProjectFilesTabProps) {
           match each question go to the model.
         </p>
         {files.length === 0 ? (
-          <div className="text-sm text-zinc-400 py-6 text-center">No files yet.</div>
+          <div className="text-sm text-zinc-400 py-6 text-center">No uploaded files yet.</div>
         ) : (
           <div className="divide-y divide-zinc-100">
             {files.map((f) => (

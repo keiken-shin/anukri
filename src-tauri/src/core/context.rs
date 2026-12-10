@@ -127,6 +127,9 @@ pub struct Assembled {
     pub system: Option<String>,
     pub messages: Vec<ChatMessage>,
     pub report: ContextReport,
+    /// How many of the document passages made it into the prompt: the first
+    /// this many, since the weakest are cut first.
+    pub documents_kept: usize,
 }
 
 fn tokens_for(text: &str, chars_per_token: f64) -> usize {
@@ -194,6 +197,7 @@ pub fn assemble(db: &Database, input: Inputs) -> Assembled {
     let mut used = 0usize;
     let mut reports: Vec<SectionReport> = Vec::new();
     let mut kept: Vec<Section> = Vec::new();
+    let mut documents_kept = 0;
 
     if !input.tools.is_empty() {
         used = tokens_for(&input.tools, crate::core::TOOL_CHARS_PER_TOKEN);
@@ -227,6 +231,9 @@ pub fn assemble(db: &Database, input: Inputs) -> Assembled {
             cut = hits.len() - n;
         }
         if cost <= room {
+            if s.kind == Kind::Documents {
+                documents_kept = hits.len() - cut;
+            }
             if cut > 0 {
                 reports.push(SectionReport {
                     kind: s.kind,
@@ -302,6 +309,7 @@ pub fn assemble(db: &Database, input: Inputs) -> Assembled {
     Assembled {
         system,
         messages,
+        documents_kept,
         report: ContextReport {
             budget_tokens: budget,
             used_tokens: used,
@@ -633,7 +641,7 @@ mod tests {
     }
 
     fn hit(file: &str, page: usize, chars: usize) -> docs::Hit {
-        docs::Hit { file: file.into(), page, text: "p".repeat(chars), score: 0.9 }
+        docs::Hit { n: 1, object_id: "o".into(), file: file.into(), page, heading: None, text: "p".repeat(chars) }
     }
 
     #[test]
@@ -641,7 +649,7 @@ mod tests {
         let mut i = base(32768);
         i.documents = vec![hit("manual.pdf", 12, 100)];
         let out = assemble(&db(), i);
-        assert!(out.system.unwrap().contains("--- manual.pdf, p. 12 ---"));
+        assert!(out.system.unwrap().contains("] manual.pdf, p. 12\n"));
         let s = out.report.sections.iter().find(|s| s.kind == Kind::Documents).unwrap();
         assert!(s.included && s.dropped_reason.is_none());
     }
@@ -649,13 +657,14 @@ mod tests {
     #[test]
     fn when_passages_do_not_all_fit_the_weakest_go_first() {
         // 2000-token window: 1500 budget, 750 kept for the chat. Each passage
-        // is about 300 tokens, so two fit and the third does not.
+        // is about 260 tokens, so two fit with the header and the third does not.
         let mut i = base(2000);
-        i.documents = vec![hit("a.pdf", 1, 1000), hit("b.pdf", 2, 1000), hit("c.pdf", 3, 1000)];
+        i.documents = vec![hit("a.pdf", 1, 900), hit("b.pdf", 2, 900), hit("c.pdf", 3, 900)];
         let out = assemble(&db(), i);
         let system = out.system.unwrap();
         assert!(system.contains("a.pdf, p. 1") && system.contains("b.pdf, p. 2"));
         assert!(!system.contains("c.pdf"), "the lowest-ranked passage is the one cut");
+        assert_eq!(out.documents_kept, 2, "the run keeps only the numbers the model saw");
         let s = out.report.sections.iter().find(|s| s.kind == Kind::Documents).unwrap();
         assert!(s.included);
         assert_eq!(s.dropped_reason.as_deref(), Some("1 weaker passage left out to fit"));

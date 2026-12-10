@@ -24,6 +24,8 @@ pub fn run() {
             app.manage(db);
             // Tracks the cancel flag of every run in flight.
             app.manage(RunRegistry::default());
+            // Files added to a linked folder while the app was closed.
+            core::docs::sync_all_folders(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -98,6 +100,7 @@ pub fn run() {
             core::run::undo_memory_block,
             core::docs::index_document,
             core::docs::get_documents,
+            core::docs::sync_folder,
             core::docs::claim_documents,
             core::docs::document_for_prompt,
             core::docs::get_document_text,

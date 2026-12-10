@@ -10,6 +10,7 @@ import type { Message } from '@/types';
 // Using the same MarkdownRenderer from MessageBubbles for consistency
 import { MarkdownRenderer } from './MessageBubbles';
 import { SaveAnswerMenu } from './SaveAnswerMenu';
+import { parseSources, withSourceList } from './Citations';
 
 const ToolResultCard = ({ content, name }: { content: string, name?: string }) => {
   try {
@@ -161,14 +162,12 @@ export function AssistantMessageGroup({
   const [copied, setCopied] = useState(false);
   const [timelineExpanded, setTimelineExpanded] = useState(false);
 
-  if ((!messages || messages.length === 0) && streamingContent === undefined) return null;
-
   // Compile timeline events
   const events: any[] = [];
   let finalContent = '';
   let finalMessage: Message | null = null;
   
-  messages.forEach(msg => {
+  (messages ?? []).forEach(msg => {
     if (msg.role === 'tool') {
       const anyMsg = msg as any;
       const parentCall = events.find(e => e.type === 'tool_call' && e.calls.some((tc: any) => tc.id === msg.tool_call_id));
@@ -221,6 +220,9 @@ export function AssistantMessageGroup({
     }
   }, [isStreamThinking]);
 
+  // After every hook, so the hooks run in the same order on every render.
+  if ((!messages || messages.length === 0) && streamingContent === undefined) return null;
+
   // Determine the title for the collapsed state
   let timelineTitle = 'Thought Process';
   const firstThought = events.find(e => e.type === 'thought');
@@ -240,6 +242,8 @@ export function AssistantMessageGroup({
   };
 
   const firstMsg = messages[0];
+  // Each saved step carries every source so far, so the last one has them all.
+  const sources = parseSources([...messages].reverse().find((m) => m.sources)?.sources);
 
   return (
     <div className="group mb-6">
@@ -314,6 +318,7 @@ export function AssistantMessageGroup({
             messageId={finalMessage ? (finalMessage as Message).id : `stream-idx-${messageIndex}`}
             messageIndex={messageIndex}
             isStreaming={streamingContent !== undefined}
+            sources={streamingContent === undefined ? sources : null}
           />
         </div>
       ) : (
@@ -338,7 +343,7 @@ export function AssistantMessageGroup({
             >
               {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
             </button>
-            <SaveAnswerMenu markdown={finalContent} />
+            <SaveAnswerMenu markdown={withSourceList(finalContent, sources)} />
             {isLast && onRegenerate && (
               <button
                 onClick={onRegenerate}

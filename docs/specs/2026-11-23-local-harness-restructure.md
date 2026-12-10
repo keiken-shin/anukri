@@ -690,6 +690,25 @@ State is one of: planned, in progress, done, deferred, blocked.
 - R1.20 Files attached in a project's "start a chat" box were silently dropped (found on the way, older than R1). **fixed 2026-12-10**, type checked; not yet clicked in the app.
 - R1.21 A broken PDF showed the parser's raw error. **fixed 2026-12-10**: a plain sentence, seen in the app.
 - R1.23 In chat, a code block with no language showed each line as a separate grey pill, tables ignored column alignment, and nested lists were not indented (older than R1, seen while testing R1.5). **fixed 2026-12-10**, seen in the app.
+- R1.24 Link a folder to a project, instead of uploading files one by one. **done 2026-12-10** (you chose "before Monday").
+  The project's Files tab has "Link a folder"; it reuses the project's existing `workspace_root`.
+  Every readable file in the folder and its subfolders is read in place and never written; hidden folders and build folders are skipped.
+  New, changed and removed files are picked up when the project opens, when the app starts, and on "Sync now".
+  Unlinking forgets what was read and leaves the files alone.
+  Limits, by design: no live file watching; at most 3,000 files and 200 MB per file.
+  Evidence: `scripts/e2e/r1-folder.mjs` 20/20 in the real app; Rust tests for the sync (add, unchanged, changed, removed).
+- R1.25 Better file answers. **done 2026-12-10** (you chose "before Monday").
+  Every passage the model sees is numbered, and the model cites it as [n].
+  The numbers are saved with the answer; in the chat each [n] is a chip that opens the passage, and a number the model was never given shows as a warning chip.
+  New tools: `read_document` (whole pages, or parts for Word and text) and `find_in_documents` (an exact term on every page, in any case).
+  Each passage carries its section heading (Word and Markdown headings, sheet names, and numbered headings such as "4.2 Main relief valve" in PDFs), in the prompt and in what is embedded.
+  A saved Word, Markdown or PDF answer gets a "Sources" list for the numbers it cites.
+  Evidence: in the real app with qwen3.8, every [n] in three answers was a given source; the relief-valve answer cites page 12; the part number was found in all three files that hold it; page 52 was read whole and cited.
+  Known limits: PDF headings are found by a heuristic, not from the PDF's bookmarks; the chip shows the passage but does not mark the sentence or open the file at that page (R1.26).
+- R1.26 Open the source file at the cited page from a source chip, and mark the cited sentence. **deferred, not Monday.**
+  Needs a per-file opener permission and a way to pick the sentence; the passage text is enough to check a claim.
+- R1.27 The search placed a strong passage that got in on leftover room after weaker ones from other files, so a short prompt would cut it first (found while testing R1.25: the relief-valve page came 8th of 8). **fixed 2026-12-10**: passages are ordered by score after the per-file cap; it now comes 5th. Rust test proven to fail without the fix.
+- R1.28 The answer view called a React hook after an early return, which can crash the chat when a message group goes from empty to filled (older than R1, seen in passing). **fixed 2026-12-10**, type checked and seen in the app.
 - R1.22 Very long questions: only the first 2,000 characters of the user's message are used as the search query. **known limit, accepted.**
 
 ### Phase 3
