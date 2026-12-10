@@ -1,110 +1,113 @@
 <div align="center">
-  <img src="public/anukri-mark.svg" alt="Anukri logo" width="120" height="120" />
+  <img src="public/anukri-mark.svg" alt="Anukri logo" width="96" height="96" />
   <h1>Anukri</h1>
-  <p><strong>A local, private AI workspace for reading and writing technical documents</strong></p>
-
-  <p>
-    <a href="#key-features">Key Features</a> •
-    <a href="#who-its-for">Who It's For</a> •
-    <a href="#what-makes-it-different">What Makes It Different</a> •
-    <a href="#getting-started">Getting Started</a>
-  </p>
-
+  <p><strong>A local, private AI workspace for reading and writing technical documents.</strong></p>
 </div>
 
----
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/chat-dark.png" />
+  <img src="docs/screenshots/chat-light.png" alt="Anukri answering a question about a 60-page maintenance manual, with the cited page open beside the answer" />
+</picture>
 
-## What is Anukri?
+## What it is
 
-**Anukri** (अनुकृ) is a privacy-focused desktop application that turns your local LLMs (powered by Ollama and other local providers) into a structured cognitive playground. 
+Anukri is a desktop app for working with confidential documents on language models you run yourself.
+You ask questions about long manuals, specifications and reports, and the answer says which file and page it came from.
+Then you write new documents from them and save the result as Word, Markdown or PDF.
 
-Instead of just discarding your conversations, Anukri acts as an offline thinking partner. It saves your sessions into a local SQLite database, automatically extracts key entities and concepts, synthesizes them into an **interactive Knowledge Graph**, and manages a **persistent Memory Bank** to capture long-term context.
+It talks to an [Ollama](https://ollama.com) server: on your own computer, or one shared server with a GPU for a whole team.
+Your chats and documents stay in a database on your computer.
 
----
+The name is Sanskrit, अनुकृ (anukṛ): *anu*, alongside, and *kṛ*, to do.
+The mark is a bindu (the point of intent) and a shirorekha (the Devanagari headline) with the writing hanging from it.
 
-## Who It's For
+## What you can do
 
-- **Privacy-Conscious Professionals**: Developers, writers, and analysts who handle sensitive data and cannot upload transcripts to external clouds.
-- **Researchers & Knowledge Managers**: Users who want to visualize semantic connections, tag sessions, and query relationships between ideas.
-- **Local AI Enthusiasts**: Anyone running Ollama, Llama.cpp, or Hugging Face models locally who wants a beautiful, responsive UI that goes far beyond simple web chat wrappers.
+**Documents**
 
----
+- Add PDF (with a text layer), Word, Excel, text and Markdown files to a project or a chat.
+- Link a folder to a project. The files are read in place and never changed, and "Sync now" picks up new and edited ones.
+- Long documents are not sent whole. They are cut into passages, and only the passages that match each question go to the model.
+- Matching uses both meaning and rare shared words, so a part number or a valve name is found even when the wording differs.
+- Every claim in an answer can carry a numbered source. Click it to read the passage, with its file and page.
+- Save any answer as a Word file (real headings, lists and tables), Markdown, or PDF.
 
-## What Makes It Different?
+**Work in projects**
 
-Unlike generic chat clients, Anukri is built around **structured memory and visual association**:
+- A project keeps its own chats, files, instructions and graph.
+- New chats in a project see short summaries of the earlier ones.
+- Memory notes go into every chat: how the model should behave, facts about you, and where the work stands. The model can update them, each has a size limit, and an older version can be restored.
 
-* 🖋️ **Calm, readable design**: Neel (indigo) on warm paper, with Peacock and Graphite accents to choose from, IBM Plex type bundled with the app, and light, dark and system themes. Built on shadcn/ui and Radix for accessible controls.
-* 🧠 **Autonomous Knowledge Graphs**: As you chat, Anukri parses sessions, detects key concepts, and plots them in an interactive graph page powered by React Flow.
-* 💾 **Completely Offline & Self-Contained**: Backed by a secure Rust-based Tauri core and a local SQLite (`verdant.db`) database.
-* ⚡ **Ultra-Fast Desktop Integration**: Multi-threaded Rust command handlers manage message retrieval, graph extraction, and system hooks with zero cloud lag.
+**Everything else**
 
----
+- Personas, so a chat can start with the voice and rules you set.
+- A knowledge graph of the ideas in your chats, per project and across all of them.
+- Artifacts and a canvas for longer pieces the model writes.
+- Code highlighting and LaTeX in answers.
+- Light, dark and system themes, and three accent colors: Neel (indigo, the default), Peacock and Graphite.
+- `Ctrl+N` starts a new chat and `Ctrl+K` searches (`Cmd` on a Mac).
 
-## Key Features
+## Privacy
 
-### 💬 Rich Multi-Session Chat
-- Supports markdown rendering, syntax-highlighted code blocks, and list formats.
-- Inline mathematical LaTeX rendering.
-- Quick model selection dropdown displaying currently pulled Ollama models.
-- **Keyboard Shortcuts**: Start a new chat instantly with `Cmd + N` / `Ctrl + N` or access search via `Cmd + K` / `Ctrl + K`.
+- Chats, documents and settings are stored on your computer only.
+- The model runs on the Ollama server you set in Settings.
+- Web search is off until you turn it on in a chat. When it is on, the search words go to DuckDuckGo.
+- There is no telemetry. The fonts are bundled with the app, so they are not fetched from the internet.
 
-### 🕸️ Interactive Knowledge Graph
-- Visualizes connections between subjects discussed in your chat histories.
-- Clickable nodes with custom category tags, color mappings, and spatial layouts.
-- Live graph extraction panel right inside the chat window.
+A full network check, proving that no other call leaves the computer, is still planned.
 
-### 🗃️ Persistent Memory Bank
-- Categorizes extracted memories (e.g. system instructions, facts, project scopes).
-- Easily update, search, delete, or manually add memories.
-- Export your memories, sessions, or graph state to standard Markdown or JSON files.
+## Status
 
-### ⚙️ Local Provider Management
-- Connect to Ollama or custom local server endpoints.
-- Auto-detects connected status and active model instances.
+Anukri is early.
+It is being prepared for a first team that moves from Open WebUI to a local model.
 
----
+Known limits today:
 
-## Getting Started
+- Scanned PDFs (pictures of text) are not read yet.
+- Video files and YouTube links are not supported.
+- The first question after the app starts can miss the documents while the search model is still loading. Ask again if the answer says it has no documents.
 
-### Prerequisites
-1. **Node.js** (v18 or higher)
-2. **Rust** compiler and Cargo toolchain
-3. **Ollama** installed and running on your local machine (`ollama run <model>`)
+The plan and every open task are in [`docs/specs/2026-11-23-local-harness-restructure.md`](docs/specs/2026-11-23-local-harness-restructure.md).
 
-### Installation & Run
+## Getting started
 
-1. **Clone the Repository**
+You need:
+
+1. [Node.js](https://nodejs.org) 20.19 or newer.
+2. [Rust](https://rustup.rs) and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your system.
+3. [Ollama](https://ollama.com), with a chat model and the search model:
+
    ```bash
-   git clone https://github.com/keiken-shin/verdant.git
-   cd verdant
+   ollama pull qwen3-embedding:0.6b
+   ollama pull <a chat model, for example qwen3:8b>
    ```
 
-2. **Install Dependencies**
-   ```bash
-   npm install
-   ```
+Then:
 
-3. **Run in Development Mode**
-   ```bash
-   npm run tauri dev
-   ```
+```bash
+git clone https://github.com/keiken-shin/verdant.git
+cd verdant
+npm install
+npm run tauri
+```
 
-4. **Build Production Desktop App**
-   ```bash
-   npm run tauri build
-   ```
+`npm run tauri` starts the app in development mode.
+To build an installer, run `npx tauri build`.
 
----
+If Ollama runs on another machine, set its address in Settings, under Providers.
 
-## Tech Stack
+### Where your data is
 
-- **Frontend**: React, TypeScript, Tailwind CSS, React Flow, Radix UI, Zustand (State Management)
-- **Desktop/Backend**: Tauri v2, Rust (Tokio, Rusqlite, Serde)
-- **Database**: SQLite (`verdant.db`)
+The database is a single SQLite file, `verdant.db`, in the app's data folder (on Windows, `%APPDATA%\com.anukri.app`).
+Installs from before the rename keep using `%APPDATA%\com.verdant.app`, so nothing is lost.
+Set `ANUKRI_DATA_DIR` to run the app on another folder, for example a copy of your data.
 
----
+The repository and the database file still carry the old name, Verdant. Both will be renamed with a migration.
 
-<div align="center">
-  <sub>Built for local and private AI work.</sub>
-</div>
+## Built with
+
+- Tauri 2 and Rust (Tokio, rusqlite) for the desktop core, the agent loop and document search.
+- React 19, TypeScript and Tailwind CSS 4.
+- shadcn/ui on Radix for the controls, lucide-react for icons, React Flow for the graph.
+- IBM Plex Sans and Mono, bundled.
+- SQLite for chats, documents and their vectors.

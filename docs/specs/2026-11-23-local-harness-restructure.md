@@ -725,6 +725,7 @@ State is one of: planned, in progress, done, deferred, blocked.
 - R1.27 The search placed a strong passage that got in on leftover room after weaker ones from other files, so a short prompt would cut it first (found while testing R1.25: the relief-valve page came 8th of 8). **fixed 2026-12-10**: passages are ordered by score after the per-file cap; it now comes 5th. Rust test proven to fail without the fix.
 - R1.28 The answer view called a React hook after an early return, which can crash the chat when a message group goes from empty to filled (older than R1, seen in passing). **fixed 2026-12-10**, type checked and seen in the app.
 - R1.22 Very long questions: only the first 2,000 characters of the user's message are used as the search query. **known limit, accepted.**
+- R1.29 The first question after the app starts can go out with no document passages and no document tools, and the model then says it cannot see the documents. Seen once on 2026-12-10, on a fresh start with a project's linked folder: the same question a minute later had the passages. Most likely the embedding model was still loading in Ollama and the failed search was dropped silently. **found, not fixed**, not yet proven. Fix: wait for or retry the search, and tell the user when documents could not be searched. The README lists it as a known limit.
 
 ### Phase 3
 - T3.1 `read_file`, `edit_file`, `run_command` tools. planned.
@@ -753,7 +754,7 @@ State is one of: planned, in progress, done, deferred, blocked.
 - T6.1 Choose the new name. **done 2026-12-10**: Anukri (अनुकृ), for a public product.
 - T6.2 Rename app, app id, repository, database. **partly done 2026-12-10** on `feat/anukri-rebrand`: product name, window title, app id `com.anukri.app`, crate, icons and every visible string. Still open: the repository (`keiken-shin/verdant`), `verdant.db`, and the data folder (see T6.5). Old migrations keep their "Verdant" comments on purpose: editing a migration changes its checksum.
 - T6.3 Delete the pipeline editor files. planned. The page is not routed; it now only compiles.
-- T6.4 Rewrite `README.md`. **partly done 2026-12-10**: the name, logo, design line and clone URL are updated. Still open: the full rewrite around the harness, and a new demo GIF (the old one shows the green Verdant UI, so it was taken out).
+- T6.4 Rewrite `README.md`. **done 2026-12-10**: rewritten around reading and writing documents, with what is private and what can leave the machine, known limits, setup, and where the data is. Two real screenshots (light and dark) of a cited answer on the test manual, made on a clean data folder; GitHub shows the one that matches the reader's theme. Not yet seen rendered on GitHub.
 - T6.5 Database rename migration. planned, still open. Until then `data_dir()` keeps using the old `com.verdant.app` folder when it exists, so no install loses data. The move must rename the folder and `verdant.db` once, safely, and then drop the fallback.
 - T6.6 Redesign on shadcn/ui with Anukri's own tokens, and bundled fonts. **done 2026-12-10**, checked with screenshots in the running app.
 - T6.7 Light, dark and system themes, with the native title bar following. **done 2026-12-10**, checked in both themes. Old `paper-light` settings become `system`. Accent picker added with you: Neel (default), Peacock, Graphite, each checked in light and dark.
