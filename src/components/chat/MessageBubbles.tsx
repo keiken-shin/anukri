@@ -28,11 +28,11 @@ import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from '@/comp
 import { CitationChip, remarkCitations, type Source } from './Citations';
 import { AttachmentThumbnail } from './AttachmentThumbnail';
 
-const timeOf = (iso: string) =>
+export const timeOf = (iso: string) =>
   new Intl.DateTimeFormat('default', { hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
 
 /** An icon button with a tooltip, for the small actions under a message. */
-function ActionButton({
+export function ActionButton({
   label,
   onClick,
   disabled,
@@ -283,7 +283,7 @@ export const MarkdownRenderer = ({
 };
 
 /** "< 2 / 3 >" for an answer or question that has more than one version. */
-function VariantSwitch({
+export function VariantSwitch({
   index,
   total,
   onSwitch,

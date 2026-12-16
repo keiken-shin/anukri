@@ -1,97 +1,93 @@
 import React, { useState, useEffect } from 'react';
-import { Copy, RotateCcw, Edit2, Check, ChevronDown, ChevronRight, Brain, GitBranch, Wrench, Clock, CheckCircle2 } from 'lucide-react';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import remarkMath from 'remark-math';
-import rehypeKatex from 'rehype-katex';
+import { Copy, RotateCcw, Check, ChevronRight, GitBranch, Wrench, Clock, CheckCircle2 } from 'lucide-react';
 import { cn, parseThinking } from '@/utils';
 import type { Message } from '@/types';
-
-// Using the same MarkdownRenderer from MessageBubbles for consistency
-import { MarkdownRenderer } from './MessageBubbles';
+import { Button } from '@/components/ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { Item, ItemContent, ItemDescription, ItemFooter, ItemTitle } from '@/components/ui/item';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { ActionButton, MarkdownRenderer, VariantSwitch, timeOf } from './MessageBubbles';
 import { SaveAnswerMenu } from './SaveAnswerMenu';
 import { parseSources, withSourceList } from './Citations';
 
-const ToolResultCard = ({ content, name }: { content: string, name?: string }) => {
+/** Raw text or JSON a tool returned, in a small scrolling box. */
+function RawResult({ text }: { text: string }) {
+  return (
+    <ScrollArea className="mt-2 rounded-md border bg-card [&>[data-slot=scroll-area-viewport]]:max-h-60">
+      <pre className="m-0 p-3 font-mono text-xs break-words whitespace-pre-wrap text-muted-foreground">{text}</pre>
+    </ScrollArea>
+  );
+}
+
+const ToolResultCard = ({ content, name }: { content: string; name?: string }) => {
+  let parsed: any;
   try {
-    const parsed = JSON.parse(content);
-    if (name === 'web_search') {
-      if (parsed.status || (parsed.results && parsed.results.length === 0)) {
-        return (
-          <div className="space-y-2 mt-2">
-            {parsed.query && <div className="text-xs text-zinc-500 mb-1">Searched for: <span className="font-medium text-zinc-700">"{parsed.query}"</span></div>}
-            <div className="bg-card p-3 rounded-md border border-zinc-200 shadow-sm text-xs text-zinc-600 italic">
-              {parsed.status || "No results found."}
-            </div>
-          </div>
-        );
-      }
-      
-      if (parsed.results && Array.isArray(parsed.results)) {
-        return (
-          <div className="space-y-2 mt-2">
-            {parsed.query && <div className="text-xs text-zinc-500 mb-1">Searched for: <span className="font-medium text-zinc-700">"{parsed.query}"</span></div>}
-            <div className="flex flex-col gap-2">
-              {parsed.results.map((res: any, idx: number) => (
-                <div key={idx} className="flex flex-col gap-0.5 bg-card p-2.5 rounded-md border border-zinc-200 shadow-sm">
-                  <a href={res.url} target="_blank" rel="noreferrer" className="text-sm font-medium text-blue-600 hover:underline line-clamp-1">
-                    {res.title || res.url}
-                  </a>
-                  <div className="text-xs text-zinc-500 line-clamp-2 leading-relaxed mt-0.5">{res.snippet}</div>
-                  <div className="text-[10px] text-zinc-400 truncate mt-1">{res.url}</div>
-                </div>
-              ))}
-            </div>
-          </div>
-        );
-      }
-    }
-    
-    // Generic JSON -> formatted nicely
-    return (
-      <div className="bg-card p-3 rounded-md border border-zinc-200 shadow-sm max-h-60 overflow-y-auto custom-scrollbar mt-2">
-        <pre className="whitespace-pre-wrap font-mono text-xs text-zinc-600 m-0 break-words">
-          {JSON.stringify(parsed, null, 2)}
-        </pre>
-      </div>
-    );
-  } catch (e) {
-    return (
-      <div className="bg-card p-3 rounded-md border border-zinc-200 shadow-sm max-h-60 overflow-y-auto custom-scrollbar mt-2">
-        <pre className="whitespace-pre-wrap font-mono text-xs text-zinc-600 m-0 break-words">
-          {content}
-        </pre>
-      </div>
-    );
+    parsed = JSON.parse(content);
+  } catch {
+    return <RawResult text={content} />;
   }
+
+  if (name === 'web_search') {
+    const query = parsed.query && (
+      <p className="mb-1 text-xs text-muted-foreground">
+        Searched for <span className="font-medium text-foreground">"{parsed.query}"</span>
+      </p>
+    );
+    if (parsed.status || (parsed.results && parsed.results.length === 0)) {
+      return (
+        <div className="mt-2 space-y-2">
+          {query}
+          <Item variant="outline" size="sm">
+            <ItemContent>
+              <ItemDescription className="italic">{parsed.status || 'No results found.'}</ItemDescription>
+            </ItemContent>
+          </Item>
+        </div>
+      );
+    }
+    if (Array.isArray(parsed.results)) {
+      return (
+        <div className="mt-2 space-y-2">
+          {query}
+          <div className="flex flex-col gap-2">
+            {parsed.results.map((res: any, idx: number) => (
+              <Item key={idx} variant="outline" size="sm" asChild className="bg-card hover:bg-accent">
+                <a href={res.url} target="_blank" rel="noreferrer">
+                  <ItemContent>
+                    <ItemTitle className="line-clamp-1 text-primary">{res.title || res.url}</ItemTitle>
+                    <ItemDescription className="line-clamp-2">{res.snippet}</ItemDescription>
+                  </ItemContent>
+                  <ItemFooter className="truncate text-[10px] text-muted-foreground">{res.url}</ItemFooter>
+                </a>
+              </Item>
+            ))}
+          </div>
+        </div>
+      );
+    }
+  }
+  return <RawResult text={JSON.stringify(parsed, null, 2)} />;
 };
 
-const ToolCallNode = ({ calls, results }: { calls: any[], results: any[] }) => {
-  const [expanded, setExpanded] = useState(false);
+const ToolCallNode = ({ calls, results }: { calls: any[]; results: any[] }) => {
   const toolNames = calls.map((tc: any) => tc.function.name).join(', ');
-  
   return (
-    <div className="flex flex-col">
-      <button 
-        onClick={() => setExpanded(!expanded)}
-        className="flex items-center gap-1.5 text-orange-700 font-medium hover:text-orange-800 transition-colors text-left"
-      >
-        <div className="flex items-center justify-center w-4 h-4">
-          {expanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-        </div>
-        Used tools: {toolNames}
-      </button>
-      
-      {expanded && results && results.length > 0 && (
-        <div className="mt-1 ml-2 pl-4 border-l-2 border-orange-200/50 flex flex-col gap-3">
+    <Collapsible>
+      <CollapsibleTrigger asChild>
+        <Button variant="ghost" size="sm" className="group/tool h-7 gap-1.5 px-1.5 font-medium">
+          <ChevronRight className="transition-transform group-data-[state=open]/tool:rotate-90" />
+          Used tools: {toolNames}
+        </Button>
+      </CollapsibleTrigger>
+      {results?.length > 0 && (
+        <CollapsibleContent className="mt-1 ml-2 flex flex-col gap-3 border-l-2 pl-4">
           {results.map((res: any, idx: number) => {
             const call = calls.find((tc: any) => tc.id === res.tool_call_id);
-            const actualName = call?.function?.name || res.name || toolNames;
-            return <ToolResultCard key={idx} content={res.content} name={actualName} />;
+            return <ToolResultCard key={idx} content={res.content} name={call?.function?.name || res.name || toolNames} />;
           })}
-        </div>
+        </CollapsibleContent>
       )}
-    </div>
+    </Collapsible>
   );
 };
 
@@ -101,38 +97,43 @@ const ThoughtNode = ({ content }: { content: string }) => {
   const contentRef = React.useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (contentRef.current) {
-      if (contentRef.current.scrollHeight > 100) {
-        setIsClamped(true);
-      }
-    }
+    if (contentRef.current && contentRef.current.scrollHeight > 100) setIsClamped(true);
   }, [content]);
 
   return (
     <div className="relative">
-      <div 
+      <div
         ref={contentRef}
         className={cn(
-          "text-zinc-500 leading-relaxed prose prose-sm max-w-none prose-p:my-1 transition-all duration-200",
-          !expanded && "max-h-[96px] overflow-hidden relative"
+          'prose prose-sm max-w-none leading-relaxed text-muted-foreground prose-p:my-1',
+          !expanded && 'relative max-h-24 overflow-hidden'
         )}
       >
         <MarkdownRenderer content={content} />
         {!expanded && isClamped && (
-          <div className="absolute bottom-0 left-0 right-0 h-12 bg-gradient-to-t from-background to-transparent pointer-events-none" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-background to-transparent" />
         )}
       </div>
       {isClamped && (
-        <button 
-          onClick={() => setExpanded(!expanded)}
-          className="text-xs font-semibold text-zinc-800 hover:text-black mt-2 transition-colors"
-        >
-          {expanded ? "Show less" : "Show more"}
-        </button>
+        <Button variant="link" size="sm" onClick={() => setExpanded(!expanded)} className="h-auto px-0 text-xs text-foreground">
+          {expanded ? 'Show less' : 'Show more'}
+        </Button>
       )}
     </div>
   );
 };
+
+const Dots = ({ size }: { size: 'sm' | 'md' }) => (
+  <span className="flex items-center gap-1" aria-label="Working">
+    {[0, 150, 300].map((d) => (
+      <span
+        key={d}
+        className={cn('animate-bounce rounded-full bg-muted-foreground', size === 'sm' ? 'size-1' : 'size-1.5')}
+        style={{ animationDelay: `${d}ms` }}
+      />
+    ))}
+  </span>
+);
 
 interface AssistantMessageGroupProps {
   messages: Message[];
@@ -147,46 +148,45 @@ interface AssistantMessageGroupProps {
   messageIndex?: number;
 }
 
-export function AssistantMessageGroup({ 
-  messages, 
-  streamingContent, 
-  onCopy, 
-  onRegenerate, 
-  onFork, 
-  isLast, 
-  variantIndex, 
-  totalVariants, 
+export function AssistantMessageGroup({
+  messages,
+  streamingContent,
+  onCopy,
+  onRegenerate,
+  onFork,
+  isLast,
+  variantIndex,
+  totalVariants,
   onSwitchVariant,
-  messageIndex
+  messageIndex,
 }: AssistantMessageGroupProps) {
   const [copied, setCopied] = useState(false);
   const [timelineExpanded, setTimelineExpanded] = useState(false);
 
-  // Compile timeline events
+  // The steps before the answer: thoughts, tool calls and their results.
   const events: any[] = [];
   let finalContent = '';
   let finalMessage: Message | null = null;
-  
-  (messages ?? []).forEach(msg => {
+
+  (messages ?? []).forEach((msg) => {
     if (msg.role === 'tool') {
       const anyMsg = msg as any;
-      const parentCall = events.find(e => e.type === 'tool_call' && e.calls.some((tc: any) => tc.id === msg.tool_call_id));
+      const parentCall = events.find((e) => e.type === 'tool_call' && e.calls.some((tc: any) => tc.id === msg.tool_call_id));
       if (parentCall) {
-        if (!parentCall.results) parentCall.results = [];
         parentCall.results.push({ content: msg.content, tool_call_id: msg.tool_call_id, name: anyMsg.name });
       } else {
         events.push({ type: 'tool_result', content: msg.content, id: msg.id, name: anyMsg.name || msg.tool_call_id });
       }
     } else if (msg.role === 'assistant') {
-      const { thinking, content, isThinking } = parseThinking(msg.content);
-      if (thinking) {
-        events.push({ type: 'thought', content: thinking, id: msg.id + '-think' });
-      }
+      const { thinking, content } = parseThinking(msg.content);
+      if (thinking) events.push({ type: 'thought', content: thinking, id: msg.id + '-think' });
       let toolCalls = [];
-      try { if (msg.tool_calls) toolCalls = JSON.parse(msg.tool_calls); } catch (e) {}
-      if (toolCalls.length > 0) {
-        events.push({ type: 'tool_call', calls: toolCalls, id: msg.id + '-calls', results: [] });
+      try {
+        if (msg.tool_calls) toolCalls = JSON.parse(msg.tool_calls);
+      } catch {
+        toolCalls = [];
       }
+      if (toolCalls.length > 0) events.push({ type: 'tool_call', calls: toolCalls, id: msg.id + '-calls', results: [] });
       if (content) {
         finalContent = content;
         finalMessage = msg;
@@ -194,44 +194,29 @@ export function AssistantMessageGroup({
     }
   });
 
-  // Handle streaming
   let isStreamThinking = false;
   if (streamingContent !== undefined) {
     const { thinking: streamThink, content: streamContent, isThinking } = parseThinking(streamingContent);
     isStreamThinking = isThinking;
     if (streamThink) {
-      events.push({ 
-        type: 'thought', 
-        content: streamThink + (isThinking ? ' █' : ''), 
-        id: 'stream-think', 
-        streaming: isThinking 
-      });
+      events.push({ type: 'thought', content: streamThink + (isThinking ? ' █' : ''), id: 'stream-think' });
     }
-    if (streamContent) {
-      finalContent = streamContent;
-    }
+    if (streamContent) finalContent = streamContent;
   }
 
-  // Auto-expand timeline if currently thinking and not explicitly collapsed
-  // We'll manage this with a simple effect:
+  // Open the steps while the model is thinking, so the work is visible.
   useEffect(() => {
-    if (isStreamThinking) {
-      setTimelineExpanded(true);
-    }
+    if (isStreamThinking) setTimelineExpanded(true);
   }, [isStreamThinking]);
 
   // After every hook, so the hooks run in the same order on every render.
   if ((!messages || messages.length === 0) && streamingContent === undefined) return null;
 
-  // Determine the title for the collapsed state
-  let timelineTitle = 'Thought Process';
-  const firstThought = events.find(e => e.type === 'thought');
-  if (firstThought && firstThought.content) {
-    // Extract first sentence or first 60 chars
+  let timelineTitle = 'Thought process';
+  const firstThought = events.find((e) => e.type === 'thought');
+  if (firstThought?.content) {
     const firstLine = firstThought.content.split('\n')[0].replace(/<[^>]*>?/gm, '').trim();
-    if (firstLine.length > 0) {
-      timelineTitle = firstLine.length > 60 ? firstLine.substring(0, 60) + '...' : firstLine;
-    }
+    if (firstLine) timelineTitle = firstLine.length > 60 ? firstLine.substring(0, 60) + '...' : firstLine;
   }
 
   const handleCopy = async () => {
@@ -248,73 +233,49 @@ export function AssistantMessageGroup({
   return (
     <div className="group mb-6">
       {events.length > 0 && (
-        <div className="mb-4">
-          <button
-            onClick={() => setTimelineExpanded(!timelineExpanded)}
-            className="flex items-center gap-2 text-sm text-zinc-600 hover:text-zinc-900 transition-colors select-none w-full text-left"
-          >
-            <div className="flex items-center justify-center w-5 h-5">
-              {timelineExpanded ? (
-                <ChevronDown className="h-4 w-4 text-zinc-400" />
-              ) : (
-                <ChevronRight className="h-4 w-4 text-zinc-400" />
-              )}
-            </div>
-            <span className="font-medium truncate">{timelineTitle}</span>
-            {isStreamThinking && (
-              <div className="flex gap-1 items-center h-4 ml-2">
-                <div className="h-1 w-1 rounded-full bg-zinc-400 animate-bounce" style={{ animationDelay: '0ms' }} />
-                <div className="h-1 w-1 rounded-full bg-zinc-400 animate-bounce" style={{ animationDelay: '150ms' }} />
-                <div className="h-1 w-1 rounded-full bg-zinc-400 animate-bounce" style={{ animationDelay: '300ms' }} />
+        <Collapsible open={timelineExpanded} onOpenChange={setTimelineExpanded} className="mb-4">
+          <CollapsibleTrigger asChild>
+            <Button
+              variant="ghost"
+              className="group/steps h-8 max-w-full justify-start gap-2 px-1.5 text-sm font-medium text-muted-foreground"
+            >
+              <ChevronRight className="transition-transform group-data-[state=open]/steps:rotate-90" />
+              <span className="truncate">{timelineTitle}</span>
+              {isStreamThinking && <Dots size="sm" />}
+            </Button>
+          </CollapsibleTrigger>
+          <CollapsibleContent className="mt-3 ml-2 flex flex-col gap-4 border-l-2 pl-4">
+            {events.map((ev, idx) => (
+              <div key={ev.id || idx} className="relative">
+                {ev.type !== 'tool_result' && (
+                  <span className="absolute top-1 -left-[25px] rounded-full bg-background p-0.5">
+                    {ev.type === 'thought' && <Clock className="size-4 text-muted-foreground" />}
+                    {ev.type === 'tool_call' && <Wrench className="size-4 text-warning" />}
+                  </span>
+                )}
+                <div className="pl-2 text-sm">
+                  {ev.type === 'thought' && <ThoughtNode content={ev.content} />}
+                  {ev.type === 'tool_call' && <ToolCallNode calls={ev.calls} results={ev.results} />}
+                  {ev.type === 'tool_result' && <ToolResultCard content={ev.content} name={ev.name} />}
+                </div>
+              </div>
+            ))}
+            {finalContent && !isStreamThinking && (
+              <div className="relative mt-2">
+                <span className="absolute top-1 -left-[25px] rounded-full bg-background p-0.5">
+                  <CheckCircle2 className="size-4 text-success" />
+                </span>
+                <p className="pt-0.5 pl-2 text-sm font-medium">Done</p>
               </div>
             )}
-          </button>
-          
-          {timelineExpanded && (
-            <div className="mt-3 ml-2 pl-4 border-l-2 border-zinc-200/60 flex flex-col gap-4">
-              {events.map((ev, idx) => (
-                <div key={ev.id || idx} className="relative">
-                  {/* Timeline node icon */}
-                  {ev.type !== 'tool_result' && (
-                    <div className="absolute -left-[25px] top-1 bg-background rounded-full p-0.5">
-                      {ev.type === 'thought' && <Clock className="h-4 w-4 text-zinc-400" />}
-                      {ev.type === 'tool_call' && <Wrench className="h-4 w-4 text-orange-400" />}
-                    </div>
-                  )}
-                  
-                  {/* Content */}
-                  <div className="text-sm pl-2">
-                    {ev.type === 'thought' && <ThoughtNode content={ev.content} />}
-                    {ev.type === 'tool_call' && (
-                      <ToolCallNode calls={ev.calls} results={ev.results} />
-                    )}
-                    {ev.type === 'tool_result' && (
-                      <ToolResultCard content={ev.content} name={ev.name} />
-                    )}
-                  </div>
-                </div>
-              ))}
-
-              {/* Done Marker */}
-              {finalContent && !isStreamThinking && (
-                <div className="relative mt-2">
-                  <div className="absolute -left-[25px] top-1 bg-background rounded-full p-0.5">
-                    <CheckCircle2 className="h-4 w-4 text-zinc-500" />
-                  </div>
-                  <div className="text-sm pl-2 text-zinc-800 font-medium pt-0.5">
-                    Done
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
+          </CollapsibleContent>
+        </Collapsible>
       )}
 
       {finalContent ? (
-        <div className="prose prose-sm max-w-none text-zinc-700 mt-2">
-          <MarkdownRenderer 
-            content={finalContent} 
+        <div className="prose prose-sm mt-2 max-w-none text-foreground">
+          <MarkdownRenderer
+            content={finalContent}
             messageId={finalMessage ? (finalMessage as Message).id : `stream-idx-${messageIndex}`}
             messageIndex={messageIndex}
             isStreaming={streamingContent !== undefined}
@@ -323,71 +284,37 @@ export function AssistantMessageGroup({
         </div>
       ) : (
         !isStreamThinking && (
-           <div className="flex gap-1 items-center h-5 mt-2">
-             <div className="h-1.5 w-1.5 rounded-full bg-zinc-400 animate-bounce" style={{ animationDelay: '0ms' }} />
-             <div className="h-1.5 w-1.5 rounded-full bg-zinc-400 animate-bounce" style={{ animationDelay: '150ms' }} />
-             <div className="h-1.5 w-1.5 rounded-full bg-zinc-400 animate-bounce" style={{ animationDelay: '300ms' }} />
-           </div>
+          <div className="mt-2 flex h-5 items-center">
+            <Dots size="md" />
+          </div>
         )
       )}
 
-      {/* Action buttons */}
       {finalMessage && (
-        <div className="flex items-center justify-between mt-2 opacity-0 group-hover:opacity-100 focus-within:opacity-100 has-[:popover-open]:opacity-100 transition-opacity">
-          <div className="flex items-center gap-2">
-            <button
-              onClick={handleCopy}
-              className="flex items-center justify-center p-1.5 text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100 rounded transition-colors"
-              aria-label="Copy response"
-              title="Copy response"
-            >
-              {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-            </button>
+        <div className="mt-2 flex items-center justify-between opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 has-[[data-state=open]]:opacity-100">
+          <div className="flex items-center gap-0.5">
+            <ActionButton label={copied ? 'Copied' : 'Copy'} onClick={handleCopy}>
+              {copied ? <Check /> : <Copy />}
+            </ActionButton>
             <SaveAnswerMenu markdown={withSourceList(finalContent, sources)} />
             {isLast && onRegenerate && (
-              <button
-                onClick={onRegenerate}
-                className="flex items-center justify-center p-1.5 text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100 rounded transition-colors"
-                aria-label="Regenerate response"
-                title="Regenerate response"
-              >
-                <RotateCcw className="h-4 w-4" />
-              </button>
+              <ActionButton label="Answer again" onClick={onRegenerate}>
+                <RotateCcw />
+              </ActionButton>
             )}
             {onFork && (
-              <button
-                onClick={() => onFork(firstMsg.id)} // Fork from the first message in the group to include the whole chain
-                className="flex items-center justify-center p-1.5 text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100 rounded transition-colors"
-                aria-label="Branch to new session"
-                title="Branch to new session"
-              >
-                <GitBranch className="h-4 w-4" />
-              </button>
+              // From the first message of the group, so the new chat keeps the whole chain.
+              <ActionButton label="Branch into a new chat" onClick={() => onFork(firstMsg.id)}>
+                <GitBranch />
+              </ActionButton>
             )}
-            
             {totalVariants !== undefined && totalVariants > 1 && variantIndex !== undefined && (
-              <div className="flex items-center gap-2 ml-2 text-xs text-zinc-500 font-mono select-none">
-                <button
-                  onClick={() => onSwitchVariant?.('prev')}
-                  disabled={variantIndex === 0}
-                  className="p-1 hover:text-zinc-800 disabled:opacity-30 disabled:hover:text-zinc-500 transition-colors"
-                >
-                  {'<'}
-                </button>
-                <span>{variantIndex + 1} / {totalVariants}</span>
-                <button
-                  onClick={() => onSwitchVariant?.('next')}
-                  disabled={variantIndex === totalVariants - 1}
-                  className="p-1 hover:text-zinc-800 disabled:opacity-30 disabled:hover:text-zinc-500 transition-colors"
-                >
-                  {'>'}
-                </button>
-              </div>
+              <VariantSwitch index={variantIndex} total={totalVariants} onSwitch={onSwitchVariant} />
             )}
           </div>
-          <div className="text-[10px] text-zinc-400 font-mono select-none pr-2">
-            {new Intl.DateTimeFormat('default', { hour: 'numeric', minute: '2-digit' }).format(new Date((finalMessage as Message).created_at))}
-          </div>
+          <span className="pr-2 font-mono text-[10px] text-muted-foreground select-none">
+            {timeOf((finalMessage as Message).created_at)}
+          </span>
         </div>
       )}
     </div>

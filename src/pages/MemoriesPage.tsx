@@ -1,4 +1,4 @@
-import { PageHeader } from '@/components/ui/PageHeader';
+import { PageHeader } from '@/components/common/PageHeader';
 import { MemoryBlocks } from '@/components/memory/MemoryBlocks';
 
 /**

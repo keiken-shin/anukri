@@ -1,4 +1,4 @@
-import React, { memo } from 'react';
+import { memo } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import { NODE_CATEGORY_COLORS } from '@/types';
 import type { NodeCategory } from '@/types';
@@ -33,10 +33,10 @@ export const KnowledgeGraphNode = memo(function KnowledgeGraphNode({ data, selec
         'relative flex items-center gap-2 px-3 py-2 rounded-full border text-xs font-medium cursor-default',
         'bg-card transition-shadow',
         selected
-          ? 'border-zinc-400 shadow-md'
+          ? 'border-ring shadow-md'
           : isHighRelevance
-          ? 'border-zinc-300 shadow-sm hover:shadow-md'
-          : 'border-zinc-200 hover:border-zinc-300 hover:shadow-sm',
+          ? 'border-foreground/25 shadow-sm hover:shadow-md'
+          : 'border-border hover:border-foreground/25 hover:shadow-sm',
         isLowRelevance && 'opacity-50'
       )}
     >
@@ -50,12 +50,12 @@ export const KnowledgeGraphNode = memo(function KnowledgeGraphNode({ data, selec
       />
 
       {/* Label */}
-      <span className="text-zinc-800 whitespace-nowrap max-w-[130px] truncate">
+      <span className="text-foreground whitespace-nowrap max-w-[130px] truncate">
         {data.label}
       </span>
 
       {/* Category badge */}
-      <span className="text-[9px] text-zinc-400 tracking-wide ml-0.5 uppercase">
+      <span className="text-[9px] text-muted-foreground tracking-wide ml-0.5 uppercase">
         {data.category}
       </span>
 

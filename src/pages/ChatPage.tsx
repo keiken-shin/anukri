@@ -1,14 +1,14 @@
 import React, { useEffect, useRef, useCallback, useState } from 'react';
-import { useParams, useNavigate, useLocation } from 'react-router-dom';
+import { Link, useParams, useNavigate, useLocation } from 'react-router-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { useConfirmStore } from '@/stores/confirmStore';
-import { Edit2, Trash2, Check, X, FolderKanban, ArrowDown } from 'lucide-react';
+import { Pencil, Trash2, FolderKanban, ArrowDown, ChevronDown } from 'lucide-react';
 
 import { ContextIndicator } from '@/components/chat/ContextIndicator';
 import { ChatInput } from '@/components/chat/ChatInput';
 import { UserMessage } from '@/components/chat/MessageBubbles';
 import { AssistantMessageGroup } from '@/components/chat/AssistantMessageGroup';
-import { SectionLabel } from '@/components/ui/PageHeader';
+import { SectionLabel } from '@/components/common/PageHeader';
 import { useSessionStore } from '@/stores/sessionStore';
 import { useMessageStore } from '@/stores/messageStore';
 import { startRun, CANVAS_SYSTEM_PROMPT } from '@/services/runs';
@@ -24,6 +24,12 @@ import { cn } from '@/utils';
 import { providerRegistry } from '@/providers/registry';
 import { useCanvasStore } from '@/stores/canvasStore';
 import { CanvasPanel } from '@/components/canvas/CanvasPanel';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Item, ItemContent, ItemGroup, ItemTitle } from '@/components/ui/item';
+import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 
 const PROMPT_SUGGESTIONS = [
   "Summarize the key decisions in a document I attach.",
@@ -43,17 +49,17 @@ function ChatWelcome({ onSuggestion }: { onSuggestion: (text: string) => void })
 
       <div>
         <SectionLabel className="mb-3 block">Begin with</SectionLabel>
-        <div className="flex flex-col gap-2">
+        <ItemGroup className="gap-2">
           {PROMPT_SUGGESTIONS.map((s) => (
-            <button
-              key={s}
-              onClick={() => onSuggestion(s)}
-              className="text-left px-4 py-2.5 border border-border bg-card rounded-lg text-sm text-foreground/80 hover:border-zinc-300 hover:bg-accent transition-colors"
-            >
-              {s}
-            </button>
+            <Item key={s} asChild variant="outline" size="sm" className="bg-card hover:bg-accent">
+              <button type="button" onClick={() => onSuggestion(s)}>
+                <ItemContent>
+                  <ItemTitle className="font-normal text-foreground/80">{s}</ItemTitle>
+                </ItemContent>
+              </button>
+            </Item>
           ))}
-        </div>
+        </ItemGroup>
       </div>
     </div>
   );
@@ -507,8 +513,8 @@ export function ChatPage() {
   const handleDeleteSession = async () => {
     if (sessionId) {
       const yes = await useConfirmStore.getState().confirm({
-        title: 'Delete Session',
-        message: 'Are you sure you want to delete this session? This action cannot be undone.',
+        title: 'Delete chat?',
+        message: 'The chat and all its messages are deleted. You cannot undo this.',
         kind: 'warning',
       });
       if (yes) {
@@ -526,94 +532,75 @@ export function ChatPage() {
       {/* Main Chat Column */}
       <div className={cn(
         "flex flex-col h-full bg-card/50 relative transition-all duration-300 ease-in-out",
-        isCanvasOpen ? "w-1/2 min-w-[400px] border-r border-zinc-200" : "w-full flex-1"
+        isCanvasOpen ? "w-1/2 min-w-[400px] border-r" : "w-full flex-1"
       )}>
       {/* Header */}
-      <div className="flex items-center justify-between px-8 py-4 border-b border-zinc-100">
-        <div className="flex items-center gap-2 text-sm text-zinc-500">
-          {project && (
-            <>
-              <button
-                onClick={() => navigate(`/projects/${project.id}`)}
-                className="flex items-center gap-1 text-zinc-500 hover:text-zinc-800 transition-colors"
-                title="Open project workspace"
-              >
-                <FolderKanban className="h-3.5 w-3.5" />
-                <span className="font-medium">{project.name}</span>
-              </button>
-              <span className="text-zinc-400">/</span>
-            </>
-          )}
-          {isEditingTitle ? (
-            <div className="flex items-center gap-1">
-              <input
-                type="text"
-                value={tempTitle}
-                onChange={(e) => setTempTitle(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') handleRenameSave();
-                  if (e.key === 'Escape') handleRenameCancel();
-                }}
-                autoFocus
-                className="px-2 py-0.5 text-sm border border-zinc-200 rounded outline-none focus:border-zinc-400 text-zinc-800"
-              />
-              <button
-                onClick={handleRenameSave}
-                className="p-1 rounded hover:bg-zinc-100 text-emerald-600"
-                title="Save title"
-              >
-                <Check className="h-3.5 w-3.5" />
-              </button>
-              <button
-                onClick={handleRenameCancel}
-                className="p-1 rounded hover:bg-zinc-100 text-red-500"
-                title="Cancel"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          ) : (
-            <div className="flex items-center gap-1.5 group/title">
-              <span
-                onClick={() => {
-                  if (currentSession) {
-                    setTempTitle(currentSession.title);
-                    setIsEditingTitle(true);
-                  }
-                }}
-                className="text-zinc-600 font-medium cursor-pointer hover:text-zinc-900 transition-colors"
-                title="Click to rename"
-              >
-                {currentSession?.title || 'Untitled'}
-              </span>
-              <button
-                onClick={() => {
-                  if (currentSession) {
-                    setTempTitle(currentSession.title);
-                    setIsEditingTitle(true);
-                  }
-                }}
-                className="p-0.5 rounded text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100 opacity-0 group-hover/title:opacity-100 transition-opacity"
-                title="Rename session"
-              >
-                <Edit2 className="h-3.5 w-3.5" />
-              </button>
-              {sessionId && (
-                <button
-                  onClick={handleDeleteSession}
-                  className="p-0.5 rounded text-zinc-400 hover:text-red-500 hover:bg-red-50 opacity-0 group-hover/title:opacity-100 transition-opacity"
-                  title="Delete session"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
+      <div className="flex h-14 items-center justify-between gap-4 border-b px-6">
+        <div className="flex min-w-0 items-center gap-1">
+          <Breadcrumb className="min-w-0">
+            <BreadcrumbList className="flex-nowrap">
+              {project && (
+                <>
+                  <BreadcrumbItem>
+                    <BreadcrumbLink asChild>
+                      <Link to={`/projects/${project.id}`} className="flex items-center gap-1.5">
+                        <FolderKanban className="size-3.5" />
+                        {project.name}
+                      </Link>
+                    </BreadcrumbLink>
+                  </BreadcrumbItem>
+                  <BreadcrumbSeparator />
+                </>
               )}
-            </div>
+              <BreadcrumbItem className="min-w-0">
+                {isEditingTitle ? (
+                  <Input
+                    value={tempTitle}
+                    onChange={(e) => setTempTitle(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleRenameSave();
+                      if (e.key === 'Escape') handleRenameCancel();
+                    }}
+                    onBlur={handleRenameSave}
+                    autoFocus
+                    aria-label="Chat title"
+                    className="h-7 w-72"
+                  />
+                ) : (
+                  <BreadcrumbPage className="truncate font-medium">{currentSession?.title || 'New chat'}</BreadcrumbPage>
+                )}
+              </BreadcrumbItem>
+            </BreadcrumbList>
+          </Breadcrumb>
+          {sessionId && currentSession && !isEditingTitle && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon-sm" aria-label="Chat actions" className="text-muted-foreground">
+                  <ChevronDown />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-44">
+                <DropdownMenuItem
+                  onSelect={() => {
+                    setTempTitle(currentSession.title);
+                    setIsEditingTitle(true);
+                  }}
+                >
+                  <Pencil />
+                  Rename
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem variant="destructive" onSelect={handleDeleteSession}>
+                  <Trash2 />
+                  Delete chat
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
           {activeModelId && (
-            <>
-              <span className="text-zinc-400">·</span>
-              <span className="font-mono text-xs text-zinc-400">{modelName}</span>
-            </>
+            <Badge variant="outline" className="ml-1 shrink-0 font-mono font-normal text-muted-foreground">
+              {modelName}
+            </Badge>
           )}
         </div>
         <ContextIndicator sessionId={sessionId} />
@@ -737,13 +724,15 @@ export function ChatPage() {
       {/* Chat Input */}
       <div className={`relative px-8 pb-6 ${!hasMessages ? 'pt-4' : 'pt-4'}`}>
         {showScrollButton && hasMessages && (
-          <button
+          <Button
+            variant="outline"
+            size="icon"
             onClick={scrollToBottom}
-            className="absolute -top-12 left-1/2 transform -translate-x-1/2 p-2 bg-muted-foreground text-white rounded-full shadow-sm hover:bg-primary transition-colors z-10 flex items-center justify-center opacity-80 hover:opacity-100"
-            aria-label="Scroll to bottom"
+            className="absolute -top-12 left-1/2 z-10 -translate-x-1/2 rounded-full bg-card shadow-md"
+            aria-label="Scroll to the latest message"
           >
-            <ArrowDown className="h-4 w-4" />
-          </button>
+            <ArrowDown />
+          </Button>
         )}
         <ChatInput
           sessionId={sessionId || ''}
@@ -759,7 +748,7 @@ export function ChatPage() {
 
       {/* Artifact Canvas Column */}
       {isCanvasOpen && (
-        <div className="w-1/2 min-w-[400px] flex-shrink-0 h-full bg-zinc-50 relative z-20">
+        <div className="relative z-20 h-full w-1/2 min-w-[400px] shrink-0">
           <CanvasPanel />
         </div>
       )}

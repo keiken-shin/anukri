@@ -13,8 +13,10 @@ import {
   type Edge as FlowEdge,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { Plus, Trash2, Download, Wand2 } from 'lucide-react';
-import { PageHeader, SectionLabel } from '@/components/ui/PageHeader';
+import { Network, Plus, Trash2, Download, Wand2 } from 'lucide-react';
+import { PageHeader, SectionLabel } from '@/components/common/PageHeader';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { KnowledgeGraphNode } from '@/components/graph/KnowledgeGraphNode';
 import { useGraphStore } from '@/stores/graphStore';
 import { NODE_CATEGORY_COLORS, NODE_CATEGORIES } from '@/types';
@@ -53,8 +55,8 @@ function AddNodeModal({ onAdd, onClose }: { onAdd: (label: string, cat: NodeCate
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
-          <DialogTitle>Add node</DialogTitle>
-          <DialogDescription>A concept, decision or tool to keep in the graph.</DialogDescription>
+          <DialogTitle>Add an idea</DialogTitle>
+          <DialogDescription>A concept, decision or part to keep in the graph.</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
           <div className="grid gap-1.5">
@@ -70,28 +72,23 @@ function AddNodeModal({ onAdd, onClose }: { onAdd: (label: string, cat: NodeCate
           </div>
           <div className="grid gap-1.5">
             <Label>Category</Label>
-            <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Category">
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              size="sm"
+              spacing={1}
+              value={category}
+              onValueChange={(v) => v && setCategory(v as NodeCategory)}
+              aria-label="Category"
+              className="flex-wrap"
+            >
               {NODE_CATEGORIES.map((cat) => (
-                <button
-                  key={cat}
-                  role="radio"
-                  aria-checked={category === cat}
-                  onClick={() => setCategory(cat)}
-                  className="flex h-7 items-center gap-1.5 rounded-md border px-2 text-xs transition-colors"
-                  style={{
-                    borderColor: category === cat ? NODE_CATEGORY_COLORS[cat] : 'var(--border)',
-                    backgroundColor: category === cat ? `${NODE_CATEGORY_COLORS[cat]}18` : 'transparent',
-                    color: category === cat ? NODE_CATEGORY_COLORS[cat] : 'var(--muted-foreground)',
-                  }}
-                >
-                  <span
-                    className="size-1.5 rounded-full"
-                    style={{ backgroundColor: NODE_CATEGORY_COLORS[cat] }}
-                  />
+                <ToggleGroupItem key={cat} value={cat} className="gap-1.5 px-2 text-xs">
+                  <span className="size-1.5 rounded-full" style={{ backgroundColor: NODE_CATEGORY_COLORS[cat] }} />
                   {cat}
-                </button>
+                </ToggleGroupItem>
               ))}
-            </div>
+            </ToggleGroup>
           </div>
         </div>
         <DialogFooter>
@@ -99,7 +96,7 @@ function AddNodeModal({ onAdd, onClose }: { onAdd: (label: string, cat: NodeCate
             Cancel
           </Button>
           <Button onClick={submit} disabled={!label.trim()}>
-            Add node
+            Add idea
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -233,7 +230,7 @@ export function KnowledgeGraphPage() {
         <PageHeader
           label="Connected ideas"
           title="Knowledge Graph"
-          description={`${storeNodes.length} nodes · ${storeEdges.length} connections`}
+          description={`${storeNodes.length} ${storeNodes.length === 1 ? 'idea' : 'ideas'} · ${storeEdges.length} ${storeEdges.length === 1 ? 'connection' : 'connections'}`}
           actions={
             <>
               {selectedNodeId && (
@@ -244,20 +241,20 @@ export function KnowledgeGraphPage() {
                   className="border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
                 >
                   <Trash2 />
-                  Delete node
+                  Delete idea
                 </Button>
               )}
-              <Button variant="outline" size="sm" onClick={handleAutoLayout}>
+              <Button variant="outline" size="sm" onClick={handleAutoLayout} disabled={storeNodes.length === 0}>
                 <Wand2 />
-                Auto Layout
+                Arrange
               </Button>
-              <Button variant="outline" size="sm" onClick={handleExport}>
+              <Button variant="outline" size="sm" onClick={handleExport} disabled={storeNodes.length === 0}>
                 <Download />
                 Export
               </Button>
               <Button size="sm" onClick={() => setAddModalOpen(true)}>
                 <Plus />
-                Add node
+                Add idea
               </Button>
             </>
           }
@@ -283,26 +280,21 @@ export function KnowledgeGraphPage() {
       {/* Graph canvas */}
       <div className="flex-1 relative">
         {storeNodes.length === 0 ? (
-          <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-8">
-            <div className="text-zinc-400 mb-4">
-              <svg width="64" height="64" viewBox="0 0 64 64" fill="none">
-                <circle cx="32" cy="32" r="31" stroke="currentColor" strokeWidth="1.5" strokeDasharray="4 4" />
-                <circle cx="32" cy="20" r="6" fill="currentColor" fillOpacity="0.3" />
-                <circle cx="20" cy="44" r="5" fill="currentColor" fillOpacity="0.3" />
-                <circle cx="44" cy="44" r="5" fill="currentColor" fillOpacity="0.3" />
-                <line x1="32" y1="26" x2="20" y2="39" stroke="currentColor" strokeWidth="1" />
-                <line x1="32" y1="26" x2="44" y2="39" stroke="currentColor" strokeWidth="1" />
-              </svg>
-            </div>
-            <p className="mb-1 text-sm font-medium text-foreground">No nodes yet</p>
-            <p className="max-w-xs text-sm text-muted-foreground">
-              Extract concepts from a conversation or add one manually.
-            </p>
-            <Button variant="outline" size="sm" onClick={() => setAddModalOpen(true)} className="mt-4">
-              <Plus />
-              Add your first node
-            </Button>
-          </div>
+          <Empty className="absolute inset-0">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <Network />
+              </EmptyMedia>
+              <EmptyTitle>No ideas in the graph yet</EmptyTitle>
+              <EmptyDescription>Build one from a chat with the graph panel beside it, or add an idea yourself.</EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>
+              <Button variant="outline" size="sm" onClick={() => setAddModalOpen(true)}>
+                <Plus />
+                Add an idea
+              </Button>
+            </EmptyContent>
+          </Empty>
         ) : (
           <ReactFlow
             nodes={flowNodes}

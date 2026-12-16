@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useConfirmStore } from '@/stores/confirmStore';
 import { Plus, FolderKanban, Pin, Trash2, ChevronRight, Search, Pencil } from 'lucide-react';
-import { PageHeader } from '@/components/ui/PageHeader';
+import { PageHeader } from '@/components/common/PageHeader';
 import { useProjectStore } from '@/stores/projectStore';
 import { formatRelativeTime, cn } from '@/utils';
 import type { Project } from '@/types';
@@ -155,7 +155,7 @@ export function ProjectsPage() {
           <div className="w-16 text-right text-xs text-muted-foreground tabular-nums">
             {formatRelativeTime(p.last_opened_at || p.updated_at)} ago
           </div>
-          <ChevronRight className="size-4 text-zinc-400" />
+          <ChevronRight className="size-4 text-muted-foreground" />
         </div>
       </div>
     );

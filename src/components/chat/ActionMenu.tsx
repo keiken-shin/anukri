@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, Paperclip, Globe, PanelRight, FolderTree } from 'lucide-react';
+import { Plus, Paperclip, Globe, PanelRight, Brain, FolderTree } from 'lucide-react';
 import { useToolStore } from '@/stores/toolStore';
 import { Button } from '@/components/ui/button';
 import {
@@ -14,6 +14,16 @@ import {
 
 /** Tools that have their own row above, so they are not listed twice. */
 const SPECIAL_TOOLS = ['web_search'];
+
+// Plain names for the tools. The model still sees the real names.
+const TOOL_LABEL: Record<string, string> = {
+  memory_append: 'Add to memory',
+  memory_replace: 'Edit memory',
+  list_dir: 'List folders',
+  read_file: 'Read files',
+  glob_files: 'Find files by name',
+  grep_files: 'Search text in files',
+};
 
 interface ActionMenuProps {
   sessionId: string;
@@ -77,8 +87,8 @@ export function ActionMenu({ sessionId, onAttach, selectedTools, onToggleTool, d
               onSelect={keepOpen}
               title={t.function.description}
             >
-              <FolderTree />
-              <span className="font-mono text-[13px]">{t.function.name}</span>
+              {t.function.name.startsWith('memory_') ? <Brain /> : <FolderTree />}
+              {TOOL_LABEL[t.function.name] ?? t.function.name}
             </DropdownMenuCheckboxItem>
           ))}
         {!hasWorkspace && (

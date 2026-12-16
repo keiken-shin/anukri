@@ -13,7 +13,7 @@ import { useProviderStore } from '@/stores/providerStore';
 import { useProjectStore } from '@/stores/projectStore';
 import { useRunStore } from '@/stores/runStore';
 import { Toaster } from '@/components/ui/sonner';
-import { ConfirmModal } from '@/components/ui/ConfirmModal';
+import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 
 function App() {
   const { fetchSessions } = useSessionStore();
@@ -58,7 +58,7 @@ function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
-      <ConfirmModal />
+      <ConfirmDialog />
       <Toaster position="bottom-right" />
     </BrowserRouter>
   );

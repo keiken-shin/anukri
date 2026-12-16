@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useCallback } from 'react';
+import { useEffect, useMemo, useCallback } from 'react';
 import {
   ReactFlow, Background, BackgroundVariant, Panel } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
@@ -6,7 +6,9 @@ import { KnowledgeGraphNode } from '@/components/graph/KnowledgeGraphNode';
 import { useGraphStore } from '@/stores/graphStore';
 import type { NodeCategory } from '@/types';
 import { applyForceLayout } from '@/utils/layout';
-import { Wand2 } from 'lucide-react';
+import { Network, Wand2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 
 const nodeTypes = { knowledgeNode: KnowledgeGraphNode };
 
@@ -62,23 +64,25 @@ export function ProjectGraphTab({ projectId }: ProjectGraphTabProps) {
   }, [flowNodes, flowEdges, updateNodePositions]);
 
   return (
-    <div className="h-full">
+    <div className="h-full min-h-96">
       {flowNodes.length === 0 ? (
-        <div className="flex h-full items-center justify-center text-sm text-zinc-400">
-          No graph yet. Extract a knowledge graph from a session in this project.
-        </div>
+        <Empty className="h-full">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <Network />
+            </EmptyMedia>
+            <EmptyTitle className="text-sm">No graph yet</EmptyTitle>
+            <EmptyDescription className="text-xs">Open a chat in this project and extract its graph from the panel beside it.</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       ) : (
         <ReactFlow nodes={flowNodes} edges={flowEdges} nodeTypes={nodeTypes} fitView proOptions={{ hideAttribution: true }}>
-          <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="#e4e4e7" />
+          <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="var(--border)" />
           <Panel position="top-right">
-            <button
-              onClick={handleAutoLayout}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-card text-zinc-500 hover:text-zinc-800 hover:bg-zinc-50 rounded-lg shadow-sm border border-zinc-200 transition-colors m-2"
-              title="Auto Layout"
-            >
-              <Wand2 className="h-3.5 w-3.5" />
-              Auto Layout
-            </button>
+            <Button variant="outline" size="sm" onClick={handleAutoLayout} className="bg-card shadow-xs">
+              <Wand2 />
+              Arrange
+            </Button>
           </Panel>
         </ReactFlow>
       )}

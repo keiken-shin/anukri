@@ -13,7 +13,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 
-export function ConfirmModal() {
+export function ConfirmDialog() {
   const { isOpen, options, respond } = useConfirmStore();
   const actionRef = useRef<HTMLButtonElement>(null);
   // Keep the last text on screen while the dialog animates out.

@@ -1,7 +1,7 @@
 import React from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { AppSidebar } from './Sidebar';
-import { SearchModal } from '@/components/ui/SearchModal';
+import { SearchDialog } from '@/components/common/SearchDialog';
 import { KnowledgeGraphPanel } from '@/components/graph/KnowledgeGraphPanel';
 import { SettingsModal } from '@/components/settings/SettingsModal';
 import { SidebarProvider } from '@/components/ui/sidebar';
@@ -42,7 +42,7 @@ export function AppShell() {
         {/* Right: Knowledge Graph Panel (chat only) */}
         {showPanel && <KnowledgeGraphPanel />}
 
-        <SearchModal />
+        <SearchDialog />
         <SettingsModal />
       </SidebarProvider>
     </TooltipProvider>

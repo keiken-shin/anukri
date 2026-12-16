@@ -5,6 +5,8 @@ import { useSessionStore } from '@/stores/sessionStore';
 import { useModels } from '@/hooks/useModels';
 import { formatRelativeTime } from '@/utils';
 import type { Session } from '@/types';
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
+import { Item, ItemContent, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item';
 
 interface ProjectChatTabProps {
   projectId: string;
@@ -33,31 +35,38 @@ export function ProjectChatTab({ projectId, projectSessions }: ProjectChatTabPro
           selectedModelId={activeModelId}
           onModelChange={setActiveModel}
           modelsLoading={modelsLoading}
-          placeholder="Start a new session in this project..."
+          placeholder="Ask about this project's documents"
           dropdownDirection="down"        />
       </div>
 
-      {/* Sessions in this project */}
       <div>
-        <div className="text-[10px] font-semibold tracking-widest uppercase text-zinc-400 mb-2">Sessions</div>
+        <h2 className="section-label mb-2">Chats</h2>
         {projectSessions.length === 0 ? (
-          <div className="text-sm text-zinc-400 py-6 text-center">No sessions yet. Send a prompt above to start one.</div>
+          <Empty className="border border-dashed py-8">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <MessageSquare />
+              </EmptyMedia>
+              <EmptyTitle className="text-sm">No chats yet</EmptyTitle>
+              <EmptyDescription className="text-xs">Ask something above to start the first one.</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
         ) : (
-          <div className="divide-y divide-zinc-100">
+          <ItemGroup className="gap-1">
             {projectSessions.map((s) => (
-              <button
-                key={s.id}
-                onClick={() => navigate(`/chat/${s.id}`)}
-                className="w-full flex items-center gap-3 py-3 text-left hover:bg-zinc-50 -mx-3 px-3 rounded-lg transition-colors"
-              >
-                <MessageSquare className="h-4 w-4 text-zinc-400 shrink-0" />
-                <div className="flex-1 min-w-0">
-                  <div className="text-sm text-zinc-800 truncate">{s.title}</div>
-                </div>
-                <div className="text-xs text-zinc-400 shrink-0">{formatRelativeTime(s.updated_at)} ago</div>
-              </button>
+              <Item key={s.id} asChild size="sm" className="hover:bg-accent">
+                <button type="button" onClick={() => navigate(`/chat/${s.id}`)}>
+                  <ItemMedia variant="icon">
+                    <MessageSquare />
+                  </ItemMedia>
+                  <ItemContent className="min-w-0">
+                    <ItemTitle className="w-full truncate font-normal">{s.title}</ItemTitle>
+                  </ItemContent>
+                  <span className="shrink-0 text-xs text-muted-foreground">{formatRelativeTime(s.updated_at)} ago</span>
+                </button>
+              </Item>
             ))}
-          </div>
+          </ItemGroup>
         )}
       </div>
     </div>

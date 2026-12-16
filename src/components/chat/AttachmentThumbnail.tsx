@@ -1,6 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { FileText, Image as ImageIcon, Loader2 } from 'lucide-react';
+import { FileText, Image as ImageIcon } from 'lucide-react';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/utils';
 import type { Attachment } from '@/types';
 
@@ -26,9 +28,9 @@ export function AttachmentThumbnail({ attachment, className, fallbackClassName, 
   if (attachment.type === 'image') {
     if (!base64) {
       return (
-        <div className={cn("h-16 w-16 bg-zinc-200 rounded-md animate-pulse flex items-center justify-center", fallbackClassName)}>
-          <ImageIcon className="h-4 w-4 text-zinc-400" />
-        </div>
+        <Skeleton className={cn("flex size-16 items-center justify-center", fallbackClassName)}>
+          <ImageIcon className="size-4 text-muted-foreground" />
+        </Skeleton>
       );
     }
     // Simple way to handle different image types - assuming JPEG/PNG
@@ -37,7 +39,7 @@ export function AttachmentThumbnail({ attachment, className, fallbackClassName, 
       <img
         src={src}
         alt={attachment.name}
-        className={cn("h-16 w-16 object-cover rounded-md border border-zinc-200", className)}
+        className={cn("h-16 w-16 object-cover rounded-md border", className)}
         title={attachment.name}
       />
     );
@@ -46,18 +48,18 @@ export function AttachmentThumbnail({ attachment, className, fallbackClassName, 
   return (
     <div
       className={cn(
-        "flex items-center gap-1.5 px-2.5 py-1 bg-card border rounded-md text-xs text-zinc-700 h-8 max-w-[220px]",
-        status === 'failed' ? "border-red-300" : "border-zinc-200"
+        "flex items-center gap-1.5 px-2.5 py-1 bg-card border rounded-md text-xs text-foreground/80 h-8 max-w-[220px]",
+        status === 'failed' && "border-destructive/50"
       )}
       title={attachment.name}
     >
       {status === 'reading' ? (
-        <Loader2 className="h-3 w-3 text-zinc-400 shrink-0 animate-spin" aria-hidden />
+        <Spinner className="size-3 shrink-0 text-muted-foreground" />
       ) : (
-        <FileText className={cn("h-3 w-3 shrink-0", status === 'failed' ? "text-red-500" : "text-zinc-400")} aria-hidden />
+        <FileText className={cn("h-3 w-3 shrink-0", status === 'failed' ? "text-destructive" : "text-muted-foreground")} aria-hidden />
       )}
       <span className="truncate">{attachment.name}</span>
-      {status === 'reading' && <span className="text-zinc-400 shrink-0">Reading…</span>}
+      {status === 'reading' && <span className="shrink-0 text-muted-foreground">Reading</span>}
     </div>
   );
 }

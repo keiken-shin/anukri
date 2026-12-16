@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { FileText, Plus, Trash2, Sparkles, ChevronRight, ChevronDown, Loader2 } from 'lucide-react';
+import { FileText, Plus, Trash2, Sparkles, ChevronRight } from 'lucide-react';
+import { toast } from 'sonner';
 import { open } from '@tauri-apps/plugin-dialog';
 import { invoke } from '@tauri-apps/api/core';
 import { readFile } from '@tauri-apps/plugin-fs';
@@ -13,6 +14,22 @@ import {
 } from '@/services/documents';
 import type { IncludeMode, Project, ProjectFile } from '@/types';
 import { LinkedFolder } from './LinkedFolder';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Spinner } from '@/components/ui/spinner';
+import { Textarea } from '@/components/ui/textarea';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
+import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field';
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+
+const MODE_LABEL: Record<IncludeMode, string> = {
+  search: 'Search',
+  inline: 'Whole file',
+  summary: 'Summary',
+  reference: 'Only when asked',
+};
 
 const MODE_HELP: Record<IncludeMode, string> = {
   inline: 'The whole file goes into every chat in this project.',
@@ -24,27 +41,30 @@ const MODE_HELP: Record<IncludeMode, string> = {
 /** One line under a file's name: what the reader made of it. */
 function FileStatus({ doc, size, onRetry }: { doc?: DocumentInfo; size: number; onRetry: () => void }) {
   const kb = `${(size / 1024).toFixed(1)} KB`;
-  if (!doc) return <div className="text-xs text-zinc-400 mt-0.5">{kb}</div>;
+  if (!doc) return <ItemDescription>{kb}</ItemDescription>;
   if (doc.status === 'reading') {
     return (
-      <div className="flex items-center gap-1.5 text-xs text-zinc-500 mt-0.5" role="status">
-        <Loader2 className="h-3 w-3 animate-spin" /> Reading…
-      </div>
+      <ItemDescription className="flex items-center gap-1.5" role="status">
+        <Spinner className="size-3" /> Reading
+      </ItemDescription>
     );
   }
   if (doc.status === 'failed') {
     return (
-      <div className="text-xs text-red-600 mt-0.5" role="alert">
+      <ItemDescription className="text-destructive" role="alert">
         {doc.error || 'Could not be read.'}{' '}
-        <button onClick={onRetry} className="underline underline-offset-2 hover:text-red-800">
+        <Button variant="link" size="sm" onClick={onRetry} className="h-auto p-0 text-xs text-destructive">
           Try again
-        </button>
-      </div>
+        </Button>
+      </ItemDescription>
     );
   }
-  return <div className="text-xs text-zinc-400 mt-0.5">{kb} · {describeDocument(doc)}</div>;
+  return (
+    <ItemDescription>
+      {kb} · {describeDocument(doc)}
+    </ItemDescription>
+  );
 }
-
 function emptyDoc(file: ProjectFile): DocumentInfo {
   return { object_id: file.object_id, owner: file.project_id, name: file.name, status: 'reading', error: null, pages: 0, chars: 0, chunks: 0, embed_model: null, path: null };
 }
@@ -102,7 +122,7 @@ export function ProjectFilesTab({ project, files }: ProjectFilesTabProps) {
     // old lookup by id always failed. Pick the provider the way the chat does.
     const defaultProvider = providers.find((p) => p.is_default) || providers[0];
     if (!defaultProvider) {
-      alert("Ollama provider not found. Please ensure it is enabled in Settings.");
+      toast.error('No model server set up', { description: 'Add your Ollama address in Settings, under Models.' });
       return;
     }
     
@@ -110,7 +130,7 @@ export function ProjectFilesTab({ project, files }: ProjectFilesTabProps) {
     
     const model = settings.extraction_model || activeModelId;
     if (!model) {
-      alert("No model selected. Please select an active model in Settings or the chat header.");
+      toast.error('No model chosen', { description: 'Choose a default model in Settings, under Models.' });
       return;
     }
 
@@ -128,7 +148,7 @@ export function ProjectFilesTab({ project, files }: ProjectFilesTabProps) {
       }
     } catch (e) {
       console.error('Failed to summarize file:', e);
-      alert(`Summarization failed: ${e instanceof Error ? e.message : String(e)}`);
+      toast.error('Could not summarize the file', { description: e instanceof Error ? e.message : String(e) });
     } finally {
       setSummarizing(prev => ({ ...prev, [file.id]: false }));
     }
@@ -154,116 +174,135 @@ export function ProjectFilesTab({ project, files }: ProjectFilesTabProps) {
         if (doc && autoSummarize) handleSummarize(file);
       } catch (e) {
         console.error('Failed to add file:', e);
-        alert(`Could not add ${path}: ${e instanceof Error ? e.message : String(e)}`);
+        toast.error(`Could not add ${path.split(/[\\/]/).pop()}`, { description: e instanceof Error ? e.message : String(e) });
       }
     }
   };
 
   return (
-    <div className="px-10 py-8 max-w-3xl mx-auto w-full flex flex-col gap-8">
-      {/* Project instructions (shared context) */}
-      <div>
-        <div className="text-[10px] font-semibold tracking-widest uppercase text-zinc-400 mb-2">
-          Instructions <span className="font-normal lowercase tracking-normal">— shared with every session</span>
-        </div>
-        <textarea
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-10 px-10 py-8">
+      <Field>
+        <FieldLabel htmlFor="project-instructions">Instructions</FieldLabel>
+        <FieldDescription>The goal, voice and limits of this project. They go into every chat here.</FieldDescription>
+        <Textarea
+          id="project-instructions"
           value={instructions}
           onChange={(e) => setInstructions(e.target.value)}
           onBlur={handleSaveInstructions}
-          placeholder="Describe the project's goal, voice, constraints — injected into every chat here."
+          placeholder="Answer from the HP-400 manuals. Cite the page for every value."
           rows={4}
-          className="w-full px-3 py-2 text-sm border border-zinc-200 rounded-lg outline-none focus:border-zinc-300 text-zinc-800 resize-y"
+          className="resize-y"
         />
-      </div>
+      </Field>
 
       <LinkedFolder project={project} />
 
-      <div>
-        <div className="flex items-center gap-4 mb-5">
-          <button
-            onClick={handleAddFile}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
-          >
-            <Plus className="h-4 w-4" /> Add file
-          </button>
-          <label className="flex items-center gap-2 text-sm text-zinc-600 cursor-pointer">
-            <input 
-              type="checkbox" 
-              checked={autoSummarize} 
-              onChange={(e) => setAutoSummarize(e.target.checked)} 
-              className="size-4 rounded border-zinc-300 accent-primary"
-            />
-            Auto-summarize new files
-          </label>
+      <FieldSet>
+        <FieldLegend variant="label">Files</FieldLegend>
+        <FieldDescription>
+          PDF, Word, Excel and text files. Long documents are searched: only the passages that match each question go
+          to the model.
+        </FieldDescription>
+        <div className="flex items-center gap-4">
+          <Button onClick={handleAddFile}>
+            <Plus />
+            Add files
+          </Button>
+          <Field orientation="horizontal" className="w-auto">
+            <Checkbox id="auto-summarize" checked={autoSummarize} onCheckedChange={(v) => setAutoSummarize(v === true)} />
+            <FieldLabel htmlFor="auto-summarize" className="font-normal">
+              Summarize new files
+            </FieldLabel>
+          </Field>
         </div>
-        <p className="text-xs text-zinc-400 mb-4">
-          PDF, Word, Excel and text files. Long documents are searched: only the passages that
-          match each question go to the model.
-        </p>
+
         {files.length === 0 ? (
-          <div className="text-sm text-zinc-400 py-6 text-center">No uploaded files yet.</div>
+          <Empty className="border border-dashed py-8">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <FileText />
+              </EmptyMedia>
+              <EmptyTitle className="text-sm">No files added</EmptyTitle>
+              <EmptyDescription className="text-xs">Add files here, or link a folder above.</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
         ) : (
-          <div className="divide-y divide-zinc-100">
+          <ItemGroup className="divide-y rounded-lg border">
             {files.map((f) => (
-              <div key={f.id} className="flex flex-col py-3 group">
-                <div className="flex items-center gap-3">
-                  <button 
-                    onClick={() => setExpandedSummary(prev => ({ ...prev, [f.id]: !prev[f.id] }))}
-                    className="p-1 text-zinc-400 hover:text-zinc-600 rounded disabled:opacity-50"
-                    disabled={!f.summary}
-                    title={f.summary ? "Toggle summary view" : "No summary available"}
-                  >
-                    {expandedSummary[f.id] ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-                  </button>
-                  <FileText className="h-4 w-4 text-zinc-400 shrink-0" />
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm text-zinc-800 truncate">{f.name}</span>
-                      <select
-                        value={f.include_mode || 'inline'}
-                        onChange={(e) => updateProjectFileMode(f.project_id, f.id, e.target.value as IncludeMode)}
-                        aria-label={`How ${f.name} is used`}
-                        className="text-[10px] bg-transparent border border-zinc-200 rounded px-1 py-0.5 text-zinc-500 hover:border-zinc-300 outline-none cursor-pointer"
-                        title={MODE_HELP[f.include_mode || 'inline']}
-                      >
-                        <option value="search">Search</option>
-                        <option value="inline">Whole file</option>
-                        <option value="summary">Summary</option>
-                        <option value="reference">Only when asked</option>
-                      </select>
-                    </div>
-                    <FileStatus
-                      doc={docs[f.object_id]}
-                      size={f.size}
-                      onRetry={() => readDocument(f)}
-                    />
-                  </div>
-                  <button
-                    onClick={() => handleSummarize(f)}
-                    disabled={summarizing[f.id]}
-                    className="p-1 rounded hover:bg-zinc-100 text-zinc-400 hover:text-emerald-600 opacity-0 group-hover:opacity-100 transition-all disabled:opacity-100 disabled:text-emerald-600"
-                    title="Generate AI Summary"
-                  >
-                    {summarizing[f.id] ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-                  </button>
-                  <button
-                    onClick={() => deleteProjectFile(f.project_id, f.id)}
-                    className="p-1 rounded hover:bg-red-50 text-zinc-400 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all"
-                    title="Remove file"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-                {expandedSummary[f.id] && f.summary && (
-                  <div className="ml-8 mt-2 p-3 bg-zinc-50 border border-zinc-100 rounded-md text-xs text-zinc-600 whitespace-pre-wrap">
+              <Collapsible
+                key={f.id}
+                open={!!expandedSummary[f.id] && !!f.summary}
+                onOpenChange={(o) => setExpandedSummary((prev) => ({ ...prev, [f.id]: o }))}
+              >
+                <Item size="sm" className="group rounded-none">
+                  <CollapsibleTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      disabled={!f.summary}
+                      aria-label={f.summary ? `Show the summary of ${f.name}` : 'No summary yet'}
+                      title={f.summary ? 'Show the summary' : 'No summary yet'}
+                      className="group/sum text-muted-foreground"
+                    >
+                      <ChevronRight className="transition-transform group-data-[state=open]/sum:rotate-90" />
+                    </Button>
+                  </CollapsibleTrigger>
+                  <ItemMedia variant="icon">
+                    <FileText />
+                  </ItemMedia>
+                  <ItemContent className="min-w-0">
+                    <ItemTitle className="w-full truncate font-normal">{f.name}</ItemTitle>
+                    <FileStatus doc={docs[f.object_id]} size={f.size} onRetry={() => readDocument(f)} />
+                  </ItemContent>
+                  <ItemActions>
+                    <Select
+                      value={f.include_mode || 'inline'}
+                      onValueChange={(v) => updateProjectFileMode(f.project_id, f.id, v as IncludeMode)}
+                    >
+                      <SelectTrigger size="sm" className="h-7 w-36 text-xs" aria-label={`How ${f.name} is used`}>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent align="end">
+                        {(Object.keys(MODE_LABEL) as IncludeMode[]).map((m) => (
+                          <SelectItem key={m} value={m} title={MODE_HELP[m]}>
+                            {MODE_LABEL[m]}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      onClick={() => handleSummarize(f)}
+                      disabled={summarizing[f.id]}
+                      aria-label={`Summarize ${f.name}`}
+                      title="Summarize"
+                      className="text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 disabled:opacity-100"
+                    >
+                      {summarizing[f.id] ? <Spinner /> : <Sparkles />}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      onClick={() => deleteProjectFile(f.project_id, f.id)}
+                      aria-label={`Remove ${f.name}`}
+                      title="Remove"
+                      className="text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100"
+                    >
+                      <Trash2 />
+                    </Button>
+                  </ItemActions>
+                </Item>
+                <CollapsibleContent>
+                  <p className="mx-3 mb-3 ml-12 rounded-md bg-muted/50 p-3 text-xs whitespace-pre-wrap text-muted-foreground">
                     {f.summary}
-                  </div>
-                )}
-              </div>
+                  </p>
+                </CollapsibleContent>
+              </Collapsible>
             ))}
-          </div>
+          </ItemGroup>
         )}
-      </div>
+      </FieldSet>
     </div>
   );
 }

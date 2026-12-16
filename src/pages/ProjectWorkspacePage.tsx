@@ -1,13 +1,15 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useProjectStore } from '@/stores/projectStore';
 import { useSessionStore } from '@/stores/sessionStore';
-import { ProjectWorkspaceHeader, TABS, type Tab } from '@/components/project-workspace/ProjectWorkspaceHeader';
+import { ProjectWorkspaceHeader, type Tab } from '@/components/project-workspace/ProjectWorkspaceHeader';
 import { ProjectChatTab } from '@/components/project-workspace/ProjectChatTab';
 import { ProjectFilesTab } from '@/components/project-workspace/ProjectFilesTab';
 import { ProjectGraphTab } from '@/components/project-workspace/ProjectGraphTab';
 import { ProjectTimelineTab } from '@/components/project-workspace/ProjectTimelineTab';
 import { ProjectSettingsTab } from '@/components/project-workspace/ProjectSettingsTab';
+import { Tabs, TabsContent } from '@/components/ui/tabs';
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 
 export function ProjectWorkspacePage() {
   const { projectId } = useParams<{ projectId: string }>();
@@ -37,36 +39,36 @@ export function ProjectWorkspacePage() {
   }, [projectId]);
 
   if (!project) {
-    return <div className="px-12 py-12 text-sm text-zinc-400">Project not found.</div>;
+    return (
+      <Empty className="h-full">
+        <EmptyHeader>
+          <EmptyTitle>Project not found</EmptyTitle>
+          <EmptyDescription>It may have been deleted.</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+    );
   }
 
   return (
-    <div className="flex flex-col h-full">
-      <ProjectWorkspaceHeader
-        project={project}
-        tab={tab}
-        setTab={setTab}
-        filesCount={files.length}
-      />
-
-      {/* Body */}
+    <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="flex h-full flex-col gap-0">
+      <ProjectWorkspaceHeader project={project} filesCount={files.length} />
       <div className="flex-1 overflow-y-auto">
-        {tab === 'Chat' && (
+        <TabsContent value="Chat">
           <ProjectChatTab projectId={project.id} projectSessions={projectSessions} />
-        )}
-        {tab === 'Files' && (
+        </TabsContent>
+        <TabsContent value="Files">
           <ProjectFilesTab project={project} files={files} />
-        )}
-        {tab === 'Graph' && (
+        </TabsContent>
+        <TabsContent value="Graph" className="h-full">
           <ProjectGraphTab projectId={project.id} />
-        )}
-        {tab === 'Timeline' && (
+        </TabsContent>
+        <TabsContent value="Timeline">
           <ProjectTimelineTab projectSessions={projectSessions} />
-        )}
-        {tab === 'Settings' && (
+        </TabsContent>
+        <TabsContent value="Settings">
           <ProjectSettingsTab project={project} />
-        )}
+        </TabsContent>
       </div>
-    </div>
+    </Tabs>
   );
 }

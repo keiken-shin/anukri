@@ -12,6 +12,10 @@ import '@xyflow/react/dist/style.css';
 import { Network, PanelRightClose, PanelRightOpen, Sparkles, Wand2 } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { cn } from '@/utils';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { Spinner } from '@/components/ui/spinner';
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { KnowledgeGraphNode } from './KnowledgeGraphNode';
 import { useGraphStore } from '@/stores/graphStore';
 import { useUiStore } from '@/stores/uiStore';
@@ -73,7 +77,6 @@ export function KnowledgeGraphPanel() {
   const projectId = sessionId ? sessions.find((s) => s.id === sessionId)?.project_id : undefined;
 
   const [width, setWidth] = useState(300);
-  const [logoHovered, setLogoHovered] = useState(false);
 
   const handleMouseDown = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -146,7 +149,7 @@ export function KnowledgeGraphPanel() {
         await extractGraphFromConversation(chatMessages, provider, modelId);
 
       if (extractedNodes.length === 0) {
-        alert('No concepts could be extracted from this conversation.');
+        toast.info('No ideas found', { description: 'The model found nothing to put in the graph for this chat.' });
         return;
       }
 
@@ -232,7 +235,7 @@ export function KnowledgeGraphPanel() {
       await fetchGraph();
     } catch (e) {
       console.error('Extraction failed:', e);
-      alert(`Failed to extract graph: ${e instanceof Error ? e.message : String(e)}`);
+      toast.error('Could not build the graph', { description: e instanceof Error ? e.message : String(e) });
     } finally {
       setExtracting(false);
     }
@@ -302,139 +305,81 @@ export function KnowledgeGraphPanel() {
 
   // ─── Render ────────────────────────────────────────────────────────────────
 
+  const canExtract = !!sessionId && sessionMessages.length > 0;
+  const extractButton = (variant: 'outline' | 'default', label: string) => (
+    <Button variant={variant} size="sm" onClick={handleExtract} disabled={extracting} className={variant === 'outline' ? 'h-7 px-2 text-xs' : ''}>
+      {extracting ? <Spinner /> : <Sparkles />}
+      {extracting ? 'Extracting' : label}
+    </Button>
+  );
+
   return (
     <div
       className={cn(
-        'relative shrink-0 border-l border-zinc-100 flex flex-col bg-background transition-all duration-200 ease-in-out overflow-x-hidden',
-        graphPanelOpen ? '' : 'w-14'
+        'relative flex shrink-0 flex-col overflow-x-hidden border-l bg-background transition-all duration-200 ease-in-out',
+        !graphPanelOpen && 'w-14'
       )}
       style={graphPanelOpen ? { width: `${width}px` } : undefined}
     >
-      {/* Resizer */}
       {graphPanelOpen && (
         <div
-          className="absolute left-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-primary z-10 group"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize the graph panel"
+          className="group absolute inset-y-0 left-0 z-10 w-1 cursor-col-resize hover:bg-primary"
           onMouseDown={handleMouseDown}
-        >
-          <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-8 bg-zinc-300 opacity-0 group-hover:opacity-100 transition-opacity rounded-full" />
-        </div>
+        />
       )}
 
-      {/* Header */}
       {graphPanelOpen ? (
-        <div className="flex items-center justify-between px-4 py-3 border-b border-zinc-100">
-          <div className="flex items-center gap-2">
-            <Network className="h-3.5 w-3.5 text-zinc-400" />
-            <span className="text-xs font-medium text-zinc-600">Knowledge Graph</span>
+        <div className="flex items-center justify-between border-b px-4 py-2.5">
+          <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+            <Network className="size-3.5" />
+            Knowledge graph
           </div>
-          <div className="flex items-center gap-1.5">
-              <button
-                id="kg-layout-btn"
-                onClick={handleAutoLayout}
-                className="px-2 py-1 text-[10px] font-medium border border-zinc-200 rounded hover:bg-zinc-50 text-zinc-600 transition-all flex items-center gap-1"
-                title="Auto Layout"
-              >
-                <Wand2 className="h-2.5 w-2.5" />
-                Layout
-              </button>
-            {sessionId && sessionMessages.length > 0 && (
-              <button
-                id="kg-extract-btn"
-                onClick={handleExtract}
-                disabled={extracting}
-                className="px-2 py-1 text-[10px] font-medium border border-zinc-200 rounded hover:bg-zinc-50 disabled:opacity-50 text-zinc-600 transition-all flex items-center gap-1"
-              >
-                {extracting ? (
-                  <>
-                    <span className="animate-spin inline-block w-2.5 h-2.5 border border-zinc-400 border-t-transparent rounded-full" />
-                    Extracting…
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="h-2.5 w-2.5" />
-                    Extract
-                  </>
-                )}
-              </button>
-            )}
-            <button
-              id="kg-collapse-btn"
-              onClick={() => toggleGraphPanel()}
-              className="p-1 rounded hover:bg-zinc-100 text-zinc-400 hover:text-zinc-600 transition-colors cursor-pointer"
-              title="Collapse panel"
-              aria-label="Collapse panel"
-            >
-              <PanelRightClose className="h-3.5 w-3.5" />
-            </button>
+          <div className="flex items-center gap-1">
+            <Button variant="outline" size="sm" onClick={handleAutoLayout} className="h-7 px-2 text-xs" title="Arrange the nodes">
+              <Wand2 />
+              Layout
+            </Button>
+            {canExtract && extractButton('outline', 'Extract')}
+            <Button variant="ghost" size="icon-sm" onClick={() => toggleGraphPanel()} title="Hide the graph" aria-label="Hide the graph">
+              <PanelRightClose />
+            </Button>
           </div>
         </div>
       ) : (
-        <div
-          className="py-3 flex items-center justify-center border-b border-zinc-100"
-          onMouseEnter={() => setLogoHovered(true)}
-          onMouseLeave={() => setLogoHovered(false)}
-        >
-          <div className="flex items-center justify-center w-[34px] h-[34px] shrink-0">
-            {logoHovered ? (
-              <button
-                id="kg-expand-btn"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  toggleGraphPanel();
-                }}
-                className="p-1.5 rounded hover:bg-zinc-100 text-zinc-500 hover:text-zinc-800 transition-colors cursor-pointer"
-                title="Expand panel"
-              >
-                <PanelRightOpen className="h-4 w-4" />
-              </button>
-            ) : (
-              <Network className="h-4 w-4 text-zinc-400" />
-            )}
-          </div>
+        <div className="flex justify-center border-b py-2.5">
+          <Button variant="ghost" size="icon" onClick={() => toggleGraphPanel()} title="Show the graph" aria-label="Show the graph">
+            <PanelRightOpen />
+          </Button>
         </div>
       )}
 
-      {/* Inferred intent badge */}
       {graphPanelOpen && lastIntent && (
-        <div className="px-3 py-2 border-b border-zinc-100 bg-zinc-50">
-          <p className="text-[10px] text-zinc-400 leading-relaxed line-clamp-2" title={lastIntent}>
-            <span className="font-medium text-zinc-500">Intent: </span>{lastIntent}
+        <div className="border-b bg-muted/40 px-3 py-2">
+          <p className="line-clamp-2 text-[11px] leading-relaxed text-muted-foreground" title={lastIntent}>
+            <span className="font-medium text-foreground">Intent: </span>
+            {lastIntent}
           </p>
         </div>
       )}
 
-      {/* Graph */}
       {graphPanelOpen && (
-        <div className="flex-1 relative">
+        <div className="relative flex-1">
           {displayNodes.length === 0 ? (
-            <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-6">
-              <div className="text-zinc-200 mb-3">
-                <Network className="h-10 w-10 mx-auto" />
-              </div>
-              <p className="text-xs text-zinc-400 leading-relaxed mb-3">
-                Extract entities, topics, decisions, and insights from this conversation.
-              </p>
-              {sessionId && sessionMessages.length > 0 && (
-                <button
-                  id="kg-extract-empty-btn"
-                  onClick={handleExtract}
-                  disabled={extracting}
-                  className="px-3 py-1.5 text-xs bg-primary text-primary-foreground hover:bg-primary/90 rounded-md transition-colors disabled:opacity-50 flex items-center gap-1.5"
-                >
-                  {extracting ? (
-                    <>
-                      <span className="animate-spin inline-block w-3 h-3 border border-white border-t-transparent rounded-full" />
-                      Extracting…
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles className="h-3 w-3" />
-                      Extract graph
-                    </>
-                  )}
-                </button>
-              )}
-            </div>
+            <Empty className="absolute inset-0 border-0">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <Network />
+                </EmptyMedia>
+                <EmptyTitle className="text-sm">No graph yet</EmptyTitle>
+                <EmptyDescription className="text-xs">
+                  Find the people, topics, decisions and ideas in this chat.
+                </EmptyDescription>
+              </EmptyHeader>
+              {canExtract && <EmptyContent>{extractButton('default', 'Extract graph')}</EmptyContent>}
+            </Empty>
           ) : (
             <ReactFlow
               nodes={flowNodes}
@@ -451,28 +396,20 @@ export function KnowledgeGraphPanel() {
               deleteKeyCode={null}
               proOptions={{ hideAttribution: true }}
             >
-              <Background variant={BackgroundVariant.Dots} color="#e4e4e7" size={1} gap={12} />
+              <Background variant={BackgroundVariant.Dots} color="var(--border)" size={1} gap={12} />
             </ReactFlow>
           )}
         </div>
       )}
 
-      {/* Category stats footer */}
       {graphPanelOpen && categoryStats.length > 0 && (
-        <div className="px-3 py-2 border-t border-zinc-100">
-          <div className="flex flex-wrap gap-x-3 gap-y-1">
-            {categoryStats.map(([cat, count]) => (
-              <div key={cat} className="flex items-center gap-1">
-                <div
-                  className="h-1.5 w-1.5 rounded-full"
-                  style={{ backgroundColor: NODE_CATEGORY_COLORS[cat] }}
-                />
-                <span className="text-[10px] text-zinc-400">
-                  {cat} ({count})
-                </span>
-              </div>
-            ))}
-          </div>
+        <div className="flex flex-wrap gap-x-3 gap-y-1 border-t px-3 py-2">
+          {categoryStats.map(([cat, count]) => (
+            <span key={cat} className="flex items-center gap-1 text-[10px] text-muted-foreground">
+              <span className="size-1.5 rounded-full" style={{ backgroundColor: NODE_CATEGORY_COLORS[cat] }} />
+              {cat} ({count})
+            </span>
+          ))}
         </div>
       )}
     </div>

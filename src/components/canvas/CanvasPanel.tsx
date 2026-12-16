@@ -1,12 +1,20 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { X, Download, Code2, Play } from 'lucide-react';
+import { useState, useRef } from 'react';
+import { X, Download, Code2, Play, ChevronDown } from 'lucide-react';
 import { useCanvasStore } from '@/stores/canvasStore';
-import { cn } from '@/utils';
+import { Button } from '@/components/ui/button';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 
 export function CanvasPanel() {
   const { isOpen, activeArtifact, closeCanvas, versions, setVersion } = useCanvasStore();
   const [viewMode, setViewMode] = useState<'code' | 'preview'>('code');
-  const [dropdownOpen, setDropdownOpen] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
   // If there's no active artifact or we are closed, render nothing or hidden
@@ -53,121 +61,81 @@ export function CanvasPanel() {
   const isLatest = currentIndex === artifactVersions.length - 1;
 
   return (
-    <div className="flex flex-col h-full w-full bg-card border-l border-zinc-200 shadow-sm animate-in slide-in-from-right-8 duration-300">
-      {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-zinc-200 bg-zinc-50/50">
-        <div className="flex items-center gap-3 overflow-hidden">
-          <div className="flex flex-col gap-0.5">
-            <div className="font-medium text-sm text-zinc-800 truncate" title={activeArtifact.title}>
-              {activeArtifact.title}
-            </div>
-            
-            {/* Version Dropdown */}
-            {artifactVersions.length > 0 && (
-              <div className="relative">
-                <button 
-                  onClick={() => setDropdownOpen(!dropdownOpen)}
-                  className="flex items-center gap-1 text-xs font-medium text-zinc-500 hover:text-zinc-800 transition-colors"
-                >
-                  v{displayVersion} {isLatest && '· Latest'}
-                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="opacity-70"><path d="m6 9 6 6 6-6"/></svg>
-                </button>
-                
-                {dropdownOpen && (
-                  <>
-                    <div className="fixed inset-0 z-10" onClick={() => setDropdownOpen(false)} />
-                    <div className="absolute top-full left-0 mt-1 w-32 bg-card border border-zinc-200 rounded-lg shadow-lg z-20 py-1 flex flex-col">
-                      {artifactVersions.map((v, i) => {
-                        const vNum = i + 1;
-                        const isThisLatest = i === artifactVersions.length - 1;
-                        return (
-                          <button
-                            key={v.id}
-                            onClick={() => {
-                              setVersion(v.id);
-                              setDropdownOpen(false);
-                            }}
-                            className={cn(
-                              "text-left px-3 py-1.5 text-xs font-medium hover:bg-zinc-50 transition-colors flex items-center justify-between",
-                              v.id === activeArtifact.id ? "text-blue-600 bg-blue-50/50" : "text-zinc-700"
-                            )}
-                          >
-                            <span>Version {vNum}</span>
-                            {isThisLatest && <span className="text-[10px] text-zinc-400 font-normal">Latest</span>}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
+    <div className="flex h-full w-full animate-in flex-col border-l bg-card shadow-sm duration-300 slide-in-from-right-8">
+      <div className="flex items-center justify-between gap-3 border-b bg-muted/40 px-4 py-2.5">
+        <div className="min-w-0">
+          <div className="truncate text-sm font-medium" title={activeArtifact.title}>
+            {activeArtifact.title}
           </div>
+          {artifactVersions.length > 0 && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="sm" className="-ml-2 h-6 gap-1 px-2 text-xs text-muted-foreground">
+                  Version {displayVersion}
+                  {isLatest && ' · Latest'}
+                  <ChevronDown className="size-3" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-40">
+                <DropdownMenuRadioGroup value={activeArtifact.id} onValueChange={setVersion}>
+                  {artifactVersions.map((v, i) => (
+                    <DropdownMenuRadioItem key={v.id} value={v.id} className="text-xs">
+                      Version {i + 1}
+                      {i === artifactVersions.length - 1 && (
+                        <span className="ml-auto text-[10px] text-muted-foreground">Latest</span>
+                      )}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </div>
 
-        <div className="flex items-center gap-3">
-          {/* View Toggle (Only show if previewable) */}
+        <div className="flex shrink-0 items-center gap-2">
           {isHtml && (
-            <div className="flex bg-zinc-100 p-0.5 rounded-lg border border-zinc-200">
-              <button
-                onClick={() => setViewMode('code')}
-                className={cn(
-                  "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all",
-                  viewMode === 'code' ? "bg-card text-zinc-900 shadow-sm" : "text-zinc-500 hover:text-zinc-700"
-                )}
-              >
-                <Code2 className="w-3.5 h-3.5" />
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              size="sm"
+              value={viewMode}
+              onValueChange={(v) => v && setViewMode(v as 'code' | 'preview')}
+              aria-label="View"
+            >
+              <ToggleGroupItem value="code" className="gap-1.5 px-2.5 text-xs">
+                <Code2 />
                 Code
-              </button>
-              <button
-                onClick={() => setViewMode('preview')}
-                className={cn(
-                  "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all",
-                  viewMode === 'preview' ? "bg-card text-zinc-900 shadow-sm" : "text-zinc-500 hover:text-zinc-700"
-                )}
-              >
-                <Play className="w-3.5 h-3.5" />
+              </ToggleGroupItem>
+              <ToggleGroupItem value="preview" className="gap-1.5 px-2.5 text-xs">
+                <Play />
                 Preview
-              </button>
-            </div>
+              </ToggleGroupItem>
+            </ToggleGroup>
           )}
-
-          {/* Actions */}
-          <div className="flex items-center gap-1 ml-2">
-            <button
-              onClick={handleDownload}
-              className="p-2 text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 rounded-md transition-colors"
-              title="Download"
-            >
-              <Download className="w-4 h-4" />
-            </button>
-            <button
-              onClick={closeCanvas}
-              className="p-2 text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 rounded-md transition-colors"
-              title="Close"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
+          <Button variant="ghost" size="icon-sm" onClick={handleDownload} aria-label="Download" title="Download">
+            <Download />
+          </Button>
+          <Button variant="ghost" size="icon-sm" onClick={closeCanvas} aria-label="Close" title="Close">
+            <X />
+          </Button>
         </div>
       </div>
 
-      {/* Content Area */}
-      <div className="flex-1 overflow-hidden relative bg-zinc-50">
+      <div className="relative flex-1 overflow-hidden">
         {effectiveViewMode === 'preview' && isHtml ? (
           <iframe
             ref={iframeRef}
             srcDoc={activeArtifact.content}
-            className="w-full h-full border-none bg-card"
-            title="Artifact Preview"
+            className="size-full border-none bg-white"
+            title="Artifact preview"
             sandbox="allow-scripts allow-forms allow-popups allow-modals"
           />
         ) : (
-          <div className="w-full h-full p-4 bg-card">
-            <pre className="w-full h-full overflow-auto font-mono text-xs leading-relaxed text-zinc-800 bg-zinc-50 p-4 rounded-lg border border-zinc-200 custom-scrollbar m-0">
+          <ScrollArea className="size-full">
+            <pre className="m-4 rounded-lg border bg-muted/40 p-4 font-mono text-xs leading-relaxed">
               <code>{activeArtifact.content}</code>
             </pre>
-          </div>
+          </ScrollArea>
         )}
       </div>
     </div>
