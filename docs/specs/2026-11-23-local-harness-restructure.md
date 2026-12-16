@@ -766,7 +766,7 @@ State is one of: planned, in progress, done, deferred, blocked.
 - T6.13 Replace five Rust crates that `cargo audit` marks unmaintained (warnings, not vulnerabilities). planned, found 2026-12-16: `chrono` (used directly), `ttf-parser` (through `pdf-extract` and `lopdf`, the document work), and `zbus_names`, `zvariant`, `zvariant_derive` (through Tauri on Linux, waits on Tauri).
 - T6.14 Remove the Sessions and Models pages. **done 2026-12-16**: Recent in the sidebar lists only chats outside projects, grouped by date, and Search covers the rest. Installed models, the default model and the Ollama address are in Settings, Models.
 - T6.15 Context window as a slider with fixed stops (4K to 256K) instead of a number field. **done 2026-12-16.**
-- T6.16 Persona pictures: 16 abstract pictures made with the local ComfyUI, one picked at random for each new persona (migration 014), changeable in the persona editor. **partly done 2026-12-16**: 14 are final. Pictures 7 and 8 have a purple background and must be made again; ComfyUI did not start from the session, so this waits on it.
+- T6.16 Persona pictures: 16 abstract pictures made with the local ComfyUI, one picked at random for each new persona (migration 014), changeable in the persona editor. **done 2026-12-16.**
 - T6.17 Session previews held the model's `<think>` text. **done 2026-12-16**: the preview now stores the answer only, and Search hides old previews that are only reasoning.
 
 ### Carried bugs, not yet scheduled
