@@ -82,7 +82,12 @@ pub async fn create_message(input: CreateMessageInput, db: State<'_, Database>) 
 
     // Update session preview and updated_at
     if input.role == "assistant" {
-        let preview: String = input.content.chars().take(100).collect();
+        // The preview is the answer, not the model's reasoning before it.
+        let answer = match input.content.rfind("</think>") {
+            Some(end) => &input.content[end + "</think>".len()..],
+            None => input.content.split("<think>").next().unwrap_or(""),
+        };
+        let preview: String = answer.trim().chars().take(100).collect();
         conn.execute(
             "UPDATE sessions SET preview = ?1, updated_at = ?2 WHERE id = ?3",
             params![preview, now, input.session_id],
