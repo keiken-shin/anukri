@@ -776,7 +776,7 @@ State is one of: planned, in progress, done, deferred, blocked.
 - T9.4 Ordered list numbering and font ligatures render wrong. deferred.
 - T9.5 Pipelines page double sidebar. deferred, the page is being hidden.
 - T9.6 Clean the stale 7.5 GB `src-tauri/target`. planned, do before Phase 1.
-- T9.7 The chat header leaves a wide gap between the chat title and the model name, because the hidden rename and delete buttons still take up space. planned. Seen in the Phase 2 screenshot.
+- T9.7 The chat header leaves a wide gap between the chat title and the model name, because the hidden rename and delete buttons still take up space. **done 2026-12-16** with T6.11: the header is now a breadcrumb with a menu for rename and delete, and the model sits right after the title. Seen in the light and dark screenshots.
 
 ### Dropped on purpose
 - Multi-vendor adapters for Claude Code, Codex, and ACP. dropped. No longer the product.
