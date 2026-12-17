@@ -705,7 +705,7 @@ State is one of: planned, in progress, done, deferred, blocked.
 - R1.17 Several users at once on one GPU. **planned, check only.** Ollama queues requests by default, so a busy server means waiting. To measure on the real server.
 - R1.18 The embedding model was listed as a chat model and became the default once it was the newest pull, so every message would fail. **fixed 2026-12-10**: models that cannot chat are left out of the list, and a stale choice is replaced. Seen and verified in the app.
 - R1.19 A removed or never-sent attachment kept the file's full text in the database. **fixed 2026-12-10**, unit tested and checked in the real database after a restart.
-- R1.20 Files attached in a project's "start a chat" box were silently dropped (found on the way, older than R1). **fixed 2026-12-10**, type checked; not yet clicked in the app.
+- R1.20 Files attached in a project's "start a chat" box were silently dropped (found on the way, older than R1). **fixed 2026-12-10, checked in the app 2026-12-17**: a text file dropped into the project's start box showed on the new chat's first message, and the model quoted its code word.
 - R1.21 A broken PDF showed the parser's raw error. **fixed 2026-12-10**: a plain sentence, seen in the app.
 - R1.23 In chat, a code block with no language showed each line as a separate grey pill, tables ignored column alignment, and nested lists were not indented (older than R1, seen while testing R1.5). **fixed 2026-12-10**, seen in the app.
 - R1.24 Link a folder to a project, instead of uploading files one by one. **done 2026-12-10** (you chose "before Monday").
@@ -773,13 +773,17 @@ State is one of: planned, in progress, done, deferred, blocked.
 - T6.17 Session previews held the model's `<think>` text. **done 2026-12-16**: the preview now stores the answer only, and Search hides old previews that are only reasoning.
 
 ### Carried bugs, not yet scheduled
-- T9.1 Tools toggled before the first message are ignored. planned, Phase 1 candidate.
-- T9.2 Regenerate after a tool call does nothing. planned, Phase 1 candidate.
-- T9.3 File "Summarize" fails on a provider id mismatch. **fixed in Phase 2**, not yet clicked in the app. It now picks the default provider, as the chat does.
+- T9.1 Tools toggled before the first message are ignored. **fixed 2026-12-17.** Cause: a chat box with no chat yet keeps its switches under an empty id, and the first message creates the chat under a new id, so the switches were looked up under the wrong key. They now move to the new chat when it is created. Checked in the app: Web search switched on in a new chat, and the model searched on the first message.
+- T9.2 Regenerate after a tool call does nothing. **fixed 2026-12-17.** Reproduced in the app: after a tool call the answer's parent is the tool result, and "Answer again" only looked one step up for the question, so it stopped silently. It now walks up to the question. Checked: a second answer appeared ("2 / 2"), and it called the tool again.
+- T9.3 File "Summarize" fails on a provider id mismatch. **fixed in Phase 2, checked in the app 2026-12-17**: a correct summary appeared under the file. One more fix on the way: it fell back to `localhost` for the Ollama address, where the chat uses the provider's address, so on a team setup with a separate GPU server it would miss; it now uses the same address as the chat.
 - T9.4 Ordered list numbering and font ligatures render wrong. deferred.
 - T9.5 Pipelines page double sidebar. deferred, the page is being hidden.
 - T9.6 Clean the stale 7.5 GB `src-tauri/target`. planned, do before Phase 1.
 - T9.7 The chat header leaves a wide gap between the chat title and the model name, because the hidden rename and delete buttons still take up space. **done 2026-12-16** with T6.11: the header is now a breadcrumb with a menu for rename and delete, and the model sits right after the title. Seen in the light and dark screenshots.
+
+- T9.8 Web search returned "no results" again and again. **fixed 2026-12-17.** Reproduced: after three quick searches DuckDuckGo answers with status 202 and a bot check page, which the tool read as an empty result, so the model kept searching and kept the block on. Now the block is reported plainly, and no search is sent for 5 minutes. Checked in the app: one search, then a clear "unavailable for about 5 minutes" answer. The app does not try to get past the bot check. A dependable search needs a search service; see section 13.
+- T9.9 A long linked-folder path was cut with no "..." (the title is a flex box, where an ellipsis never shows). **fixed 2026-12-17**, seen in the app.
+- T9.10 The Projects page still said "sessions" after Sessions were removed. **fixed 2026-12-17**: "chats".
 
 ### Dropped on purpose
 - Multi-vendor adapters for Claude Code, Codex, and ACP. dropped. No longer the product.
@@ -832,5 +836,6 @@ Stdlib only. No new frameworks.
 
 ## 13. Blocked on you
 
+- Web search: keep scraping DuckDuckGo, which blocks a burst of searches for several minutes, or use a search service (for example a SearXNG server your team runs, or a paid search API with a key). Internet use is off by default either way (R1.9).
 - Which three tasks to use for the Phase 0 gate. Pick ones you actually care about, not toy tasks.
 - The decisions in section 6, if you disagree with any recommendation.

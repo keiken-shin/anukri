@@ -53,7 +53,16 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
     const session = await invoke<Session>('create_session', {
       input: { title, model_id: modelId, project_id: projectId },
     });
-    set((state) => ({ sessions: [session, ...state.sessions] }));
+    // A chat box with no chat yet keeps its tool switches under ''. The first
+    // message creates the chat, so the switches move to its id here, or that
+    // message would go out without them (T9.1).
+    set((state) => {
+      const { '': pending, ...rest } = state.activeToolsBySession;
+      return {
+        sessions: [session, ...state.sessions],
+        activeToolsBySession: pending ? { ...rest, [session.id]: pending } : state.activeToolsBySession,
+      };
+    });
     return session;
   },
 

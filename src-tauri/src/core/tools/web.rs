@@ -44,10 +44,38 @@ pub async fn run(args: &Value) -> Value {
         return json!({ "error": "web_search needs a non-empty \"query\"." });
     }
 
+    if let Some(left) = blocked_for() {
+        return json!({ "error": blocked_message(left) });
+    }
     match search(query).await {
         Ok(v) => v,
         Err(e) => json!({ "error": e }),
     }
+}
+
+/// When DuckDuckGo last answered with its bot check. Sending more searches
+/// during the block only keeps it going, so none are sent for a while.
+static BLOCKED_AT: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+const COOL_DOWN: Duration = Duration::from_secs(5 * 60);
+
+fn blocked_for() -> Option<Duration> {
+    let at = (*BLOCKED_AT.lock().unwrap_or_else(|e| e.into_inner()))?;
+    COOL_DOWN.checked_sub(at.elapsed()).filter(|d| !d.is_zero())
+}
+
+fn blocked_message(left: Duration) -> String {
+    format!(
+        "The search engine is refusing automatic searches from this computer for now. \
+         Do not search again; tell the user web search is unavailable for about {} more minutes.",
+        left.as_secs().div_ceil(60).max(1)
+    )
+}
+
+/// DuckDuckGo answers a burst of searches with status 202 and a bot check
+/// page ("anomaly"), not with results. Seen on 2026-12-17 after three
+/// searches in a row.
+fn is_bot_check(status: reqwest::StatusCode, body: &str) -> bool {
+    status == reqwest::StatusCode::ACCEPTED || body.contains("anomaly-modal")
 }
 
 async fn search(query: &str) -> Result<Value, String> {
@@ -73,8 +101,9 @@ async fn search(query: &str) -> Result<Value, String> {
         .await
         .map_err(|e| format!("The search request failed: {}", e))?;
 
-    if !res.status().is_success() {
-        return Err(format!("The search engine returned {}.", res.status()));
+    let status = res.status();
+    if !status.is_success() {
+        return Err(format!("The search engine returned {}.", status));
     }
 
     let body = res
@@ -82,6 +111,10 @@ async fn search(query: &str) -> Result<Value, String> {
         .await
         .map_err(|e| format!("Could not read the search response: {}", e))?;
 
+    if is_bot_check(status, &body) {
+        *BLOCKED_AT.lock().unwrap_or_else(|e| e.into_inner()) = Some(std::time::Instant::now());
+        return Err(blocked_message(COOL_DOWN));
+    }
     Ok(parse_results(query, &body))
 }
 
@@ -181,6 +214,14 @@ mod tests {
         let out = parse_results("rust", "<html><body></body></html>");
         assert_eq!(out["results"].as_array().unwrap().len(), 0);
         assert!(out["note"].as_str().unwrap().contains("No results"));
+    }
+
+    #[test]
+    fn the_bot_check_page_is_a_block_not_an_empty_result() {
+        assert!(is_bot_check(reqwest::StatusCode::ACCEPTED, ""));
+        assert!(is_bot_check(reqwest::StatusCode::OK, r#"<div class="anomaly-modal__title">"#));
+        assert!(!is_bot_check(reqwest::StatusCode::OK, PAGE));
+        assert!(blocked_message(Duration::from_secs(61)).contains("about 2 more minutes"));
     }
 
     #[test]

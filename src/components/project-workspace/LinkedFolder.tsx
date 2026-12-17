@@ -87,8 +87,10 @@ export function LinkedFolder({ project }: { project: Project }) {
               <Folder />
             </ItemMedia>
             <ItemContent className="min-w-0">
-              <ItemTitle className="w-full truncate font-normal" title={root}>
-                {root}
+              {/* ItemTitle is a flex box, where an ellipsis never shows, so
+                  the path gets its own span to cut with "...". */}
+              <ItemTitle className="w-full font-normal" title={root}>
+                <span className="truncate">{root}</span>
               </ItemTitle>
               <ItemDescription role="status" className="flex flex-wrap items-center gap-x-1.5">
                 {docs.length === 0 && !reading

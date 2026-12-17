@@ -353,10 +353,16 @@ export function ChatPage() {
     const lastMsg = activePath[activePath.length - 1];
     if (lastMsg.role !== 'assistant') return;
     
-    // The parent of the assistant message is the user message
-    const parentId = lastMsg.parent_id || (messages.length > 1 ? messages[messages.length - 2].id : undefined);
-    const parentMsg = messages.find(m => m.id === parentId);
-    
+    // The question this answer replies to. After a tool call the answer's
+    // parent is the tool result, then the step that called it, so walk up to
+    // the user message (T9.2: this used to stop at the tool result and do
+    // nothing).
+    let parentMsg: Message | undefined = lastMsg;
+    while (parentMsg && parentMsg.role !== 'user') {
+      const up: string | null | undefined = parentMsg.parent_id;
+      parentMsg = up ? messages.find((m) => m.id === up) : undefined;
+    }
+
     if (parentMsg && parentMsg.role === 'user') {
       // Instead of sending a new prompt, we re-run the stream with the same history up to the parentMsg.
       // But handleSend currently adds a new user message. We need a way to just generate an assistant response for an existing user message.

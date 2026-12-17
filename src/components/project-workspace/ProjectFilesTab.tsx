@@ -126,7 +126,9 @@ export function ProjectFilesTab({ project, files }: ProjectFilesTabProps) {
       return;
     }
     
-    const ollamaProvider = providerRegistry.createOllama(defaultProvider.id, settings.ollama_host || 'http://localhost:11434');
+    // The same address as the chat: on a team setup Ollama runs on another
+    // machine, and a localhost fallback would miss it.
+    const ollamaProvider = providerRegistry.createOllama(defaultProvider.id, settings.ollama_host || defaultProvider.endpoint);
     
     const model = settings.extraction_model || activeModelId;
     if (!model) {
