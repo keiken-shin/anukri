@@ -766,6 +766,16 @@ pub fn names_for_session(db: &Database, session_id: &str) -> Vec<String> {
         .collect()
 }
 
+/// How many of a session's documents are still being read, so not yet
+/// searchable.
+pub fn reading_for_session(db: &Database, session_id: &str) -> usize {
+    owners_for_session(db, session_id)
+        .iter()
+        .flat_map(|o| documents_of(db, o))
+        .filter(|d| d.status == "reading")
+        .count()
+}
+
 /// The document list as the tools describe it. A linked folder can hold
 /// hundreds of files, and every name costs prompt on every step.
 pub fn names_for_prompt(names: &[String]) -> String {

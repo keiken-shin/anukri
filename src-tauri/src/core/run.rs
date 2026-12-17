@@ -497,20 +497,31 @@ async fn drive(
         serde_json::to_string(&tool_defs).unwrap_or_default()
     };
     // Search the documents with what the user just asked. A failed search
-    // must not stop the answer: the report says why passages are missing.
-    let (documents, documents_error) = match crate::core::docs::retrieve(
-        db,
-        &input.endpoint,
-        &input.session_id,
-        &search_query(&history),
-        true,
-        AUTO_PASSAGES,
-    )
-    .await
-    {
-        Ok(hits) => (hits, None),
-        Err(e) => (vec![], Some(e)),
+    // must not stop the answer: the report says why passages are missing,
+    // and the model is told to say so. Two retries first, because the usual
+    // cause is passing: Ollama still starting, or busy loading a model (R1.29).
+    let query = search_query(&history);
+    let mut attempt = 0;
+    let (documents, documents_error) = loop {
+        match crate::core::docs::retrieve(db, &input.endpoint, &input.session_id, &query, true, AUTO_PASSAGES).await {
+            Ok(hits) => break (hits, None),
+            Err(e) if attempt == 2 => break (vec![], Some(e)),
+            Err(e) => {
+                eprintln!("[docs] search failed, trying again: {}", e);
+                attempt += 1;
+                tokio::time::sleep(std::time::Duration::from_secs(2 * attempt)).await;
+            }
+        }
     };
+    // Files still being read are not searchable yet. With nothing else found,
+    // the model must say that, not that it cannot see the files.
+    let documents_error = documents_error.or_else(|| {
+        let reading = crate::core::docs::reading_for_session(db, &input.session_id);
+        (documents.is_empty() && reading > 0).then(|| match reading {
+            1 => "1 file is still being read".to_string(),
+            n => format!("{} files are still being read", n),
+        })
+    });
     // Number the passages in the order the model will see them, so [1] in
     // the answer is the first passage, and the tools carry on from there.
     let documents: Vec<_> = documents

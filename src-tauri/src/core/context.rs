@@ -272,7 +272,18 @@ pub fn assemble(db: &Database, input: Inputs) -> Assembled {
         }
     }
 
+    // Without this note a model with no passages tells the user it cannot
+    // see their documents, which is wrong and sends them looking for a fault
+    // in the wrong place (R1.29). It is a few lines, so it is always kept.
+    let mut failure_note = None;
     if let Some(e) = input.documents_error {
+        let note = format!(
+            "# Documents\nThe search of this chat's documents failed just now ({}), so no passages are included. \
+             Tell the user plainly that the documents could not be searched this time and that asking again may work. \
+             Do not say that you cannot see or access their documents.",
+            e
+        );
+        used += tokens_for(&note, cpt);
         reports.push(SectionReport {
             kind: Kind::Documents,
             label: Kind::Documents.label().to_string(),
@@ -280,13 +291,11 @@ pub fn assemble(db: &Database, input: Inputs) -> Assembled {
             tokens: 0,
             dropped_reason: Some(format!("the document search failed: {}", e)),
         });
+        failure_note = Some(note);
     }
 
-    let system = if kept.is_empty() {
-        None
-    } else {
-        Some(kept.iter().map(|s| s.text.as_str()).collect::<Vec<_>>().join("\n\n"))
-    };
+    let parts: Vec<&str> = kept.iter().map(|s| s.text.as_str()).chain(failure_note.as_deref()).collect();
+    let system = if parts.is_empty() { None } else { Some(parts.join("\n\n")) };
 
     // Trim the conversation from the oldest end until it fits.
     let room_for_chat = budget.saturating_sub(used);
@@ -678,6 +687,9 @@ mod tests {
         let s = out.report.sections.iter().find(|s| s.kind == Kind::Documents).unwrap();
         assert!(!s.included);
         assert!(s.dropped_reason.as_deref().unwrap().contains("model not found"));
+        // The model is told too, so it does not claim it cannot see the files.
+        let system = out.system.unwrap();
+        assert!(system.contains("could not be searched") && system.contains("model not found"));
     }
 
     #[test]

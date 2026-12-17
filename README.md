@@ -65,7 +65,7 @@ Known limits today:
 
 - Scanned PDFs (pictures of text) are not read yet.
 - Video files and YouTube links are not supported.
-- The first question after the app starts can miss the documents while the search model is still loading. Ask again if the answer says it has no documents.
+- If the document search fails (for example while Ollama is still starting), the app tries again, and then the answer says the documents could not be searched this time. Ask again.
 
 The plan and every open task are in [`docs/specs/2026-11-23-local-harness-restructure.md`](docs/specs/2026-11-23-local-harness-restructure.md).
 
