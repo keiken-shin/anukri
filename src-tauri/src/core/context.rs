@@ -382,7 +382,7 @@ pub fn save_report(db: &Database, run_id: &str, report: &ContextReport) -> Resul
             report.budget_tokens as i64,
             report.used_tokens as i64,
             serde_json::to_string(report).map_err(|e| e.to_string())?,
-            chrono::Utc::now().to_rfc3339(),
+            crate::core::now_rfc3339(),
         ],
     )
     .map_err(|e| e.to_string())?;

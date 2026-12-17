@@ -455,7 +455,7 @@ fn parts(markdown: &str, title: &str) -> Vec<(&'static str, String)> {
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>{}</dc:title><dcterms:created xsi:type="dcterms:W3CDTF">{}</dcterms:created></cp:coreProperties>"#,
         esc(title),
-        chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ")
+        crate::core::now_utc_seconds()
     );
 
     vec![

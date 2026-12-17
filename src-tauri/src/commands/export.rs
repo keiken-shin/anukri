@@ -133,7 +133,7 @@ pub async fn export_graph_json(db: State<'_, Database>) -> Result<String, String
 
     let exported = ExportedGraph {
         nodes, edges,
-        exported_at: chrono::Utc::now().to_rfc3339(),
+        exported_at: crate::core::now_rfc3339(),
     };
 
     serde_json::to_string_pretty(&exported).map_err(|e| e.to_string())

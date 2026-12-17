@@ -52,7 +52,7 @@ pub async fn get_providers(db: State<'_, Database>) -> Result<Vec<Provider>, Str
 #[tauri::command]
 pub async fn update_provider(id: String, input: UpdateProviderInput, db: State<'_, Database>) -> Result<(), String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
-    let now = chrono::Utc::now().to_rfc3339();
+    let now = crate::core::now_rfc3339();
 
     if let Some(endpoint) = input.endpoint {
         conn.execute("UPDATE providers SET endpoint = ?1, updated_at = ?2 WHERE id = ?3",

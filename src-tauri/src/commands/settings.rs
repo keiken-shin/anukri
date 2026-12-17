@@ -40,7 +40,7 @@ pub async fn get_setting(key: String, db: State<'_, Database>) -> Result<Option<
 #[tauri::command]
 pub async fn set_setting(key: String, value: String, db: State<'_, Database>) -> Result<(), String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
-    let now = chrono::Utc::now().to_rfc3339();
+    let now = crate::core::now_rfc3339();
     conn.execute(
         "INSERT INTO settings (key, value, updated_at) VALUES (?1, ?2, ?3)
          ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",

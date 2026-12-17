@@ -385,7 +385,7 @@ pub struct DocumentRow {
 
 pub fn mark_reading(db: &Database, object_id: &str, owner: &str, name: &str) -> Result<(), String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
-    let now = chrono::Utc::now().to_rfc3339();
+    let now = crate::core::now_rfc3339();
     conn.execute(
         "INSERT INTO documents (object_id, owner, name, status, created_at, updated_at)
          VALUES (?1, ?2, ?3, 'reading', ?4, ?4)
@@ -400,7 +400,7 @@ pub fn mark_failed(db: &Database, object_id: &str, error: &str) {
     if let Ok(conn) = db.conn.lock() {
         let _ = conn.execute(
             "UPDATE documents SET status = 'failed', error = ?2, updated_at = ?3 WHERE object_id = ?1",
-            params![object_id, error, chrono::Utc::now().to_rfc3339()],
+            params![object_id, error, crate::core::now_rfc3339()],
         );
     }
 }
@@ -441,7 +441,7 @@ pub fn store(
             chunks.len() as i64,
             embed_model,
             text,
-            chrono::Utc::now().to_rfc3339()
+            crate::core::now_rfc3339()
         ],
     )
     .map_err(|e| e.to_string())?;
@@ -1205,7 +1205,7 @@ fn plan_sync(db: &Database, project_id: &str, root: &std::path::Path) -> Result<
             .map_err(|e| e.to_string())?;
         rows.flatten().collect()
     };
-    let now = chrono::Utc::now().to_rfc3339();
+    let now = crate::core::now_rfc3339();
     let mut to_read = Vec::new();
     for (rel, size, mtime) in files {
         match known.remove(&rel) {

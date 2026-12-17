@@ -137,7 +137,7 @@ pub fn load(db: &Database, scope: &str) -> Result<Vec<Block>, String> {
 
 fn ensure(db: &Database, scope: &str) -> Result<(), String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
-    let now = chrono::Utc::now().to_rfc3339();
+    let now = crate::core::now_rfc3339();
     for s in BLOCKS {
         conn.execute(
             "INSERT OR IGNORE INTO memory_blocks (id, scope, label, content, char_cap, updated_at)
@@ -166,7 +166,7 @@ fn write(db: &Database, scope: &str, label: &str, content: &str) -> Result<(), S
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     conn.execute(
         "UPDATE memory_blocks SET content = ?1, updated_at = ?2 WHERE scope = ?3 AND label = ?4",
-        params![content, chrono::Utc::now().to_rfc3339(), home(scope, label), label],
+        params![content, crate::core::now_rfc3339(), home(scope, label), label],
     )
     .map_err(|e| e.to_string())?;
     Ok(())
@@ -285,7 +285,7 @@ fn save_history(db: &Database, scope: &str, label: &str, content: &str, reason: 
     conn.execute(
         "INSERT INTO memory_block_history (scope, label, content, reason, created_at)
          VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![home(scope, label), label, content, reason, chrono::Utc::now().to_rfc3339()],
+        params![home(scope, label), label, content, reason, crate::core::now_rfc3339()],
     )
     .map_err(|e| e.to_string())?;
     Ok(())

@@ -12,6 +12,17 @@ export default defineConfig(async () => ({
       "@": resolve(import.meta.dirname, "./src"),
     },
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        // React itself in its own file. Pages and the graph editor already
+        // load on first use (App.tsx, AppShell.tsx).
+        codeSplitting: {
+          groups: [{ name: "react", test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ }],
+        },
+      },
+    },
+  },
   clearScreen: false,
   server: {
     port: 1420,

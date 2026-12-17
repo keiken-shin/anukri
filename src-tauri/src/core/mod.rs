@@ -48,3 +48,65 @@ pub const TOOL_CHARS_PER_TOKEN: f64 = 2.53;
 pub fn chars_for_tokens(tokens: usize) -> usize {
     (tokens as f64 * CHARS_PER_TOKEN) as usize
 }
+
+/// The time now, as stored in every `created_at` and `updated_at`:
+/// "2026-12-17T11:00:00.123456789+00:00". The same text `chrono` wrote, so
+/// old and new rows sort together. Written here because the only thing the
+/// app needed `chrono` for was this, and `chrono` is now unmaintained
+/// (RUSTSEC-2026-0543).
+pub fn now_rfc3339() -> String {
+    let (date, nanos) = utc_now();
+    format!("{}.{:09}+00:00", date, nanos)
+}
+
+/// The time now to the second, with a Z: "2026-12-17T11:00:00Z".
+pub fn now_utc_seconds() -> String {
+    format!("{}Z", utc_now().0)
+}
+
+fn utc_now() -> (String, u32) {
+    let d = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    (utc_date_time(d.as_secs() as i64), d.subsec_nanos())
+}
+
+/// Seconds since 1970 as "YYYY-MM-DDTHH:MM:SS" in UTC, by Howard Hinnant's
+/// days-to-civil algorithm.
+fn utc_date_time(secs: i64) -> String {
+    let (days, rem) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}",
+        year, month, day, rem / 3600, rem % 3600 / 60, rem % 60
+    )
+}
+
+#[cfg(test)]
+mod time_tests {
+    use super::*;
+
+    #[test]
+    fn dates_match_known_points() {
+        assert_eq!(utc_date_time(0), "1970-01-01T00:00:00");
+        assert_eq!(utc_date_time(951_782_400), "2000-02-29T00:00:00");
+        assert_eq!(utc_date_time(1_796_921_241), "2026-12-10T16:47:21");
+        assert_eq!(utc_date_time(4_107_542_399), "2100-02-28T23:59:59");
+        assert_eq!(utc_date_time(-1), "1969-12-31T23:59:59");
+    }
+
+    #[test]
+    fn now_has_the_stored_shape() {
+        let s = now_rfc3339();
+        assert_eq!(s.len(), "2026-12-17T11:00:00.123456789+00:00".len(), "{s}");
+        assert!(s.ends_with("+00:00") && now_utc_seconds().ends_with('Z'));
+    }
+}

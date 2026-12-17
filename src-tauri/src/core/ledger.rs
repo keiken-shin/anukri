@@ -29,7 +29,7 @@ pub fn create_run(
             session_id,
             model_id,
             step_cap as i64,
-            chrono::Utc::now().to_rfc3339()
+            crate::core::now_rfc3339()
         ],
     )
     .map_err(|e| e.to_string())?;
@@ -50,7 +50,7 @@ pub fn finish_run(
             status,
             steps_used as i64,
             error,
-            chrono::Utc::now().to_rfc3339(),
+            crate::core::now_rfc3339(),
             run_id
         ],
     )
@@ -77,7 +77,7 @@ pub fn start_step(
             idx as i64,
             kind,
             tool_name,
-            chrono::Utc::now().to_rfc3339()
+            crate::core::now_rfc3339()
         ],
     )
     .map_err(|e| e.to_string())?;
@@ -105,7 +105,7 @@ pub fn finish_step(
             prompt_tokens.map(|v| v as i64),
             eval_tokens.map(|v| v as i64),
             done_reason,
-            chrono::Utc::now().to_rfc3339(),
+            crate::core::now_rfc3339(),
             step_id
         ],
     )
@@ -136,7 +136,7 @@ pub fn record_event(db: &Database, event: &RunEvent) -> LedgerResult<()> {
             event.run_id(),
             event.kind(),
             payload,
-            chrono::Utc::now().to_rfc3339()
+            crate::core::now_rfc3339()
         ],
     )
     .map_err(|e| e.to_string())?;
@@ -170,7 +170,7 @@ pub fn append_message(
     tool_call_id: Option<&str>,
 ) -> LedgerResult<String> {
     let id = uuid::Uuid::new_v4().to_string();
-    let now = chrono::Utc::now().to_rfc3339();
+    let now = crate::core::now_rfc3339();
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
 
     let sort_order: i64 = conn

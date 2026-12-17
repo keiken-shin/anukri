@@ -57,7 +57,7 @@ pub async fn get_project_files(project_id: String, db: State<'_, Database>) -> R
 pub async fn create_project_file(input: CreateProjectFileInput, db: State<'_, Database>) -> Result<ProjectFile, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let id = uuid::Uuid::new_v4().to_string();
-    let now = chrono::Utc::now().to_rfc3339();
+    let now = crate::core::now_rfc3339();
     let size = input.size.unwrap_or(0);
     let include_mode = input.include_mode.unwrap_or_else(|| "inline".to_string());
 

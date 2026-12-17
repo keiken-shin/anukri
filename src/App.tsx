@@ -1,11 +1,14 @@
-import React, { useEffect } from 'react';
+import { lazy, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AppShell } from '@/components/layout/AppShell';
-import { ChatPage } from '@/pages/ChatPage';
-import { MemoriesPage } from '@/pages/MemoriesPage';
-import { KnowledgeGraphPage } from '@/pages/KnowledgeGraphPage';
 import { ProjectsPage } from '@/pages/ProjectsPage';
-import { ProjectWorkspacePage } from '@/pages/ProjectWorkspacePage';
+
+// Every page but the first is loaded when it is first opened, so the chat's
+// Markdown and maths code and the graph editor are not in the start-up file.
+const ChatPage = lazy(() => import('@/pages/ChatPage').then((m) => ({ default: m.ChatPage })));
+const MemoriesPage = lazy(() => import('@/pages/MemoriesPage').then((m) => ({ default: m.MemoriesPage })));
+const KnowledgeGraphPage = lazy(() => import('@/pages/KnowledgeGraphPage').then((m) => ({ default: m.KnowledgeGraphPage })));
+const ProjectWorkspacePage = lazy(() => import('@/pages/ProjectWorkspacePage').then((m) => ({ default: m.ProjectWorkspacePage })));
 import { useSessionStore } from '@/stores/sessionStore';
 import { useGraphStore } from '@/stores/graphStore';
 import { useSettingsStore } from '@/stores/settingsStore';

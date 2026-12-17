@@ -101,7 +101,7 @@ pub async fn get_session(id: String, db: State<'_, Database>) -> Result<Option<S
 pub async fn create_session(input: CreateSessionInput, db: State<'_, Database>) -> Result<Session, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let id = uuid::Uuid::new_v4().to_string();
-    let now = chrono::Utc::now().to_rfc3339();
+    let now = crate::core::now_rfc3339();
     let title = input.title.unwrap_or_else(|| "Untitled".to_string());
 
     conn.execute(
@@ -129,7 +129,7 @@ pub async fn create_session(input: CreateSessionInput, db: State<'_, Database>) 
 #[tauri::command]
 pub async fn update_session(id: String, input: UpdateSessionInput, db: State<'_, Database>) -> Result<(), String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
-    let now = chrono::Utc::now().to_rfc3339();
+    let now = crate::core::now_rfc3339();
 
     if let Some(title) = input.title {
         conn.execute("UPDATE sessions SET title = ?1, updated_at = ?2 WHERE id = ?3",
@@ -163,7 +163,7 @@ pub async fn update_session(id: String, input: UpdateSessionInput, db: State<'_,
 #[tauri::command]
 pub async fn set_session_summary(id: String, summary: String, db: State<'_, Database>) -> Result<(), String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
-    let now = chrono::Utc::now().to_rfc3339();
+    let now = crate::core::now_rfc3339();
     conn.execute(
         "UPDATE sessions SET summary = ?1, summary_updated_at = ?2 WHERE id = ?3",
         params![summary, now, id],
@@ -206,7 +206,7 @@ pub async fn fork_session(input: ForkSessionInput, db: State<'_, Database>) -> R
 
     // 2. Create new session
     let new_session_id = uuid::Uuid::new_v4().to_string();
-    let now = chrono::Utc::now().to_rfc3339();
+    let now = crate::core::now_rfc3339();
     let new_title = format!("{} (Branch)", orig_session.title);
 
     conn.execute(

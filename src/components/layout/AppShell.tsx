@@ -1,9 +1,16 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { AppSidebar } from './Sidebar';
 import { SearchDialog } from '@/components/common/SearchDialog';
-import { KnowledgeGraphPanel } from '@/components/graph/KnowledgeGraphPanel';
-import { SettingsModal } from '@/components/settings/SettingsModal';
+
+// The graph editor is large, and the panel only shows on chat pages.
+const KnowledgeGraphPanel = lazy(() =>
+  import('@/components/graph/KnowledgeGraphPanel').then((m) => ({ default: m.KnowledgeGraphPanel }))
+);
+// Settings load on first open, then stay mounted so the close animation runs.
+const SettingsModal = lazy(() =>
+  import('@/components/settings/SettingsModal').then((m) => ({ default: m.SettingsModal }))
+);
 import { SidebarProvider } from '@/components/ui/sidebar';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useUiStore } from '@/stores/uiStore';
@@ -17,6 +24,9 @@ export function AppShell() {
     useSettingsStore((s) => s.settings.accent),
   );
   const location = useLocation();
+  const settingsOpen = useUiStore((s) => s.settingsOpen);
+  const settingsUsed = React.useRef(false);
+  if (settingsOpen) settingsUsed.current = true;
 
   // Only show the graph panel when on a chat route (the workspace has its own graph tab)
   const showPanel = location.pathname.startsWith('/chat');
@@ -35,15 +45,27 @@ export function AppShell() {
 
         <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-background">
           <div className="flex-1 overflow-y-auto">
-            <Outlet />
+            {/* Pages load on first visit (App.tsx). Loading is from disk and
+                takes a moment, so nothing is drawn meanwhile, not a spinner. */}
+            <Suspense fallback={null}>
+              <Outlet />
+            </Suspense>
           </div>
         </main>
 
         {/* Right: Knowledge Graph Panel (chat only) */}
-        {showPanel && <KnowledgeGraphPanel />}
+        {showPanel && (
+          <Suspense fallback={null}>
+            <KnowledgeGraphPanel />
+          </Suspense>
+        )}
 
         <SearchDialog />
-        <SettingsModal />
+        {settingsUsed.current && (
+          <Suspense fallback={null}>
+            <SettingsModal />
+          </Suspense>
+        )}
       </SidebarProvider>
     </TooltipProvider>
   );

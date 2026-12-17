@@ -89,7 +89,7 @@ pub fn record(
            chars_per_token = ?2,
            samples = samples + 1,
            updated_at = ?3",
-        params![model_id, updated, chrono::Utc::now().to_rfc3339()],
+        params![model_id, updated, crate::core::now_rfc3339()],
     )
     .ok()?;
 

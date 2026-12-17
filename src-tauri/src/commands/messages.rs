@@ -65,7 +65,7 @@ pub async fn get_messages(session_id: String, db: State<'_, Database>) -> Result
 pub async fn create_message(input: CreateMessageInput, db: State<'_, Database>) -> Result<Message, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let id = uuid::Uuid::new_v4().to_string();
-    let now = chrono::Utc::now().to_rfc3339();
+    let now = crate::core::now_rfc3339();
 
     // Get next sort order
     let sort_order: i64 = conn.query_row(

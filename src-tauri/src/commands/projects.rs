@@ -85,7 +85,7 @@ pub async fn get_project(id: String, db: State<'_, Database>) -> Result<Option<P
 pub async fn create_project(input: CreateProjectInput, db: State<'_, Database>) -> Result<Project, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let id = uuid::Uuid::new_v4().to_string();
-    let now = chrono::Utc::now().to_rfc3339();
+    let now = crate::core::now_rfc3339();
     let name = input.name.unwrap_or_else(|| "Untitled Project".to_string());
 
     conn.execute(
@@ -112,7 +112,7 @@ pub async fn create_project(input: CreateProjectInput, db: State<'_, Database>) 
 #[tauri::command]
 pub async fn update_project(id: String, input: UpdateProjectInput, db: State<'_, Database>) -> Result<(), String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
-    let now = chrono::Utc::now().to_rfc3339();
+    let now = crate::core::now_rfc3339();
 
     if let Some(name) = input.name {
         conn.execute("UPDATE projects SET name = ?1, updated_at = ?2 WHERE id = ?3",
@@ -154,7 +154,7 @@ pub async fn update_project(id: String, input: UpdateProjectInput, db: State<'_,
 #[tauri::command]
 pub async fn touch_project(id: String, db: State<'_, Database>) -> Result<(), String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
-    let now = chrono::Utc::now().to_rfc3339();
+    let now = crate::core::now_rfc3339();
     conn.execute("UPDATE projects SET last_opened_at = ?1 WHERE id = ?2", params![now, id])
         .map_err(|e| e.to_string())?;
     Ok(())

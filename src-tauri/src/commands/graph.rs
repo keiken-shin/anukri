@@ -128,7 +128,7 @@ pub async fn get_graph_data(project_id: Option<String>, db: State<'_, Database>)
 pub async fn create_graph_node(input: CreateNodeInput, db: State<'_, Database>) -> Result<GraphNode, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let id = uuid::Uuid::new_v4().to_string();
-    let now = chrono::Utc::now().to_rfc3339();
+    let now = crate::core::now_rfc3339();
     let color = input.color.unwrap_or_else(|| category_to_color(&input.category));
     let x = input.x.unwrap_or(0.0);
     let y = input.y.unwrap_or(0.0);
@@ -157,7 +157,7 @@ pub async fn create_graph_node(input: CreateNodeInput, db: State<'_, Database>) 
 #[tauri::command]
 pub async fn update_node_metadata(id: String, metadata: String, db: State<'_, Database>) -> Result<(), String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
-    let now = chrono::Utc::now().to_rfc3339();
+    let now = crate::core::now_rfc3339();
     conn.execute(
         "UPDATE graph_nodes SET metadata = ?1, updated_at = ?2 WHERE id = ?3",
         params![metadata, now, id],
@@ -169,7 +169,7 @@ pub async fn update_node_metadata(id: String, metadata: String, db: State<'_, Da
 pub async fn create_graph_edge(input: CreateEdgeInput, db: State<'_, Database>) -> Result<GraphEdge, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let id = uuid::Uuid::new_v4().to_string();
-    let now = chrono::Utc::now().to_rfc3339();
+    let now = crate::core::now_rfc3339();
 
     conn.execute(
         "INSERT INTO graph_edges (id, source_id, target_id, label, metadata, project_id, created_at)
@@ -191,7 +191,7 @@ pub async fn create_graph_edge(input: CreateEdgeInput, db: State<'_, Database>) 
 #[tauri::command]
 pub async fn update_node_positions(positions: Vec<UpdateNodePositionInput>, db: State<'_, Database>) -> Result<(), String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
-    let now = chrono::Utc::now().to_rfc3339();
+    let now = crate::core::now_rfc3339();
     for pos in positions {
         conn.execute(
             "UPDATE graph_nodes SET x = ?1, y = ?2, updated_at = ?3 WHERE id = ?4",
@@ -236,7 +236,7 @@ pub struct ExtractionRecord {
 pub async fn record_graph_extraction(input: ExtractionRecord, db: State<'_, Database>) -> Result<(), String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let id = uuid::Uuid::new_v4().to_string();
-    let now = chrono::Utc::now().to_rfc3339();
+    let now = crate::core::now_rfc3339();
 
     conn.execute(
         "INSERT INTO graph_extractions (id, session_id, model_id, status, extracted_at, node_count, edge_count)
