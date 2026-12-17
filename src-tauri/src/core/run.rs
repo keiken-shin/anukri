@@ -977,6 +977,10 @@ pub async fn start_run(app: AppHandle, input: StartRunInput) -> Result<String, S
     // Searching the chat's own documents is why they were added, so it needs
     // no switch: with documents present, the document tools are on.
     let mut input = input;
+    // Making a file the user asked for needs no switch either.
+    if !input.tool_names.iter().any(|n| n == tools::create::NAME) {
+        input.tool_names.push(tools::create::NAME.to_string());
+    }
     if !ctx.documents.is_empty() {
         for name in tools::documents::NAMES {
             if !input.tool_names.iter().any(|n| n == name) {
@@ -1076,8 +1080,13 @@ pub async fn list_tools(session_id: Option<String>, db: State<'_, Database>) -> 
         .as_deref()
         .and_then(|s| ledger::workspace_root_for_session(&db, s));
     let ctx = ToolContext::with_root(root);
+    // create_file is always on, so it gets no switch in the tool menu.
+    let switchable: Vec<Value> = tools::definitions(&ctx)
+        .into_iter()
+        .filter(|d| d["function"]["name"] != tools::create::NAME)
+        .collect();
     Ok(json!({
-        "available": tools::definitions(&ctx),
+        "available": switchable,
         "all": tools::all_names(),
         "has_workspace": ctx.root.is_some(),
     }))

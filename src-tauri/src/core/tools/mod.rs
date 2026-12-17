@@ -20,6 +20,7 @@
 //!    not the advertised 262144, so an uncapped `read_file` on a large file
 //!    would eat the whole budget.
 
+pub mod create;
 pub mod documents;
 pub mod files;
 pub mod memory;
@@ -172,7 +173,7 @@ pub fn is_skipped(name: &str) -> bool {
 /// tool the model cannot use should not be in its prompt: it only invites a
 /// call that is guaranteed to fail.
 pub fn definitions(ctx: &ToolContext) -> Vec<Value> {
-    let mut defs = vec![web::definition()];
+    let mut defs = vec![web::definition(), create::definition()];
     defs.extend(memory::definitions());
     if !ctx.documents.is_empty() {
         defs.extend(documents::definitions(ctx));
@@ -185,7 +186,7 @@ pub fn definitions(ctx: &ToolContext) -> Vec<Value> {
 
 /// Every tool name this build knows, whether or not it is currently offered.
 pub fn all_names() -> Vec<&'static str> {
-    let mut names = vec![web::NAME];
+    let mut names = vec![web::NAME, create::NAME];
     names.extend(documents::NAMES);
     names.extend(memory::NAMES);
     names.extend(files::NAMES);
@@ -199,6 +200,7 @@ pub fn all_names() -> Vec<&'static str> {
 pub async fn execute(name: &str, args: &Value, ctx: &ToolContext, db: &Database) -> Value {
     match name {
         web::NAME => web::run(args).await,
+        create::NAME => create::run(args),
         n if documents::NAMES.contains(&n) => documents::run(n, args, ctx, db).await,
         n if memory::NAMES.contains(&n) => memory::run(n, args, ctx, db).await,
         n if files::NAMES.contains(&n) => files::run(n, args, ctx),

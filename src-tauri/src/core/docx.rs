@@ -494,6 +494,99 @@ pub async fn save_answer(markdown: String, title: String, format: String, path: 
     std::fs::write(&path, bytes).map_err(|e| format!("Could not save the file: {}", e))
 }
 
+/// A free path in the Downloads folder for `file_name`: "Report.pdf", else
+/// "Report (2).pdf", and so on, so a download never overwrites a file.
+#[tauri::command]
+pub fn download_path(app: tauri::AppHandle, file_name: String) -> Result<String, String> {
+    use tauri::Manager;
+    let dir = app.path().download_dir().map_err(|e| e.to_string())?;
+    Ok(free_path(&dir, &file_name).to_string_lossy().into_owned())
+}
+
+fn free_path(dir: &std::path::Path, file_name: &str) -> std::path::PathBuf {
+    let name = std::path::Path::new(file_name);
+    let stem = name.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let ext = name.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+    let mut path = dir.join(file_name);
+    let mut n = 2;
+    while path.exists() {
+        path = dir.join(format!("{stem} ({n}){ext}"));
+        n += 1;
+    }
+    path
+}
+
+#[cfg(test)]
+mod download_tests {
+    #[test]
+    fn never_reuses_a_taken_name() {
+        let dir = std::env::temp_dir().join(format!("anukri-dl-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(super::free_path(&dir, "Report.pdf"), dir.join("Report.pdf"));
+        std::fs::write(dir.join("Report.pdf"), "").unwrap();
+        std::fs::write(dir.join("Report (2).pdf"), "").unwrap();
+        assert_eq!(super::free_path(&dir, "Report.pdf"), dir.join("Report (3).pdf"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+/// Writes what the page shows for print (the `#print-root` rules in
+/// index.css) to a PDF file, through WebView2's own print engine. No print
+/// window: the system print preview hangs in a Tauri webview, and a file
+/// written straight to the chosen path matches how Word and Markdown save.
+#[tauri::command]
+pub async fn print_to_pdf(webview: tauri::Webview, path: String) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use webview2_com::Microsoft::Web::WebView2::Win32::{
+            ICoreWebView2Environment6, ICoreWebView2_2, ICoreWebView2_7,
+        };
+        use webview2_com::PrintToPdfCompletedHandler;
+        use windows::core::{Interface, HSTRING};
+
+        let (tx, rx) = std::sync::mpsc::channel::<Result<(), String>>();
+        webview
+            .with_webview(move |w| {
+                let fail = tx.clone();
+                let start = move || -> windows::core::Result<()> {
+                    let core = unsafe { w.controller().CoreWebView2()? };
+                    let env = unsafe { core.cast::<ICoreWebView2_2>()?.Environment()? };
+                    let settings = unsafe { env.cast::<ICoreWebView2Environment6>()?.CreatePrintSettings()? };
+                    unsafe {
+                        // Table headers and code blocks have a grey fill.
+                        settings.SetShouldPrintBackgrounds(true)?;
+                        settings.SetShouldPrintHeaderAndFooter(false)?;
+                    }
+                    let handler = PrintToPdfCompletedHandler::create(Box::new(move |result, ok| {
+                        let _ = tx.send(match result {
+                            Err(e) => Err(e.message()),
+                            Ok(()) if !ok => Err("The PDF could not be written.".into()),
+                            Ok(()) => Ok(()),
+                        });
+                        Ok(())
+                    }));
+                    unsafe {
+                        core.cast::<ICoreWebView2_7>()?
+                            .PrintToPdf(&HSTRING::from(path.as_str()), &settings, &handler)
+                    }
+                };
+                if let Err(e) = start() {
+                    let _ = fail.send(Err(e.message()));
+                }
+            })
+            .map_err(|e| e.to_string())?;
+        tauri::async_runtime::spawn_blocking(move || rx.recv())
+            .await
+            .map_err(|e| e.to_string())?
+            .map_err(|_| "The PDF writer stopped without an answer.".to_string())?
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (webview, path);
+        Err("Saving as PDF needs Windows.".into())
+    }
+}
+
 const CONTENT_TYPES: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>"#;
 

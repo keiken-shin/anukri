@@ -8,6 +8,7 @@ import { Item, ItemContent, ItemDescription, ItemFooter, ItemTitle } from '@/com
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { ActionButton, MarkdownRenderer, VariantSwitch, timeOf } from './MessageBubbles';
 import { SaveAnswerMenu } from './SaveAnswerMenu';
+import { FileCard, madeFiles } from './FileCard';
 import { parseSources, withSourceList } from './Citations';
 
 /** Raw text or JSON a tool returned, in a small scrolling box. */
@@ -227,6 +228,7 @@ export function AssistantMessageGroup({
   };
 
   const firstMsg = messages[0];
+  const files = madeFiles(events);
   // Each saved step carries every source so far, so the last one has them all.
   const sources = parseSources([...messages].reverse().find((m) => m.sources)?.sources);
 
@@ -288,6 +290,14 @@ export function AssistantMessageGroup({
             <Dots size="md" />
           </div>
         )
+      )}
+
+      {files.length > 0 && (
+        <div className="mt-3 flex flex-col gap-2">
+          {files.map((f) => (
+            <FileCard key={f.id} file={f} />
+          ))}
+        </div>
       )}
 
       {finalMessage && (

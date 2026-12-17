@@ -67,7 +67,7 @@ export function ProjectsPage() {
     e.stopPropagation();
     const yes = await useConfirmStore.getState().confirm({
       title: 'Delete Project',
-      message: 'Delete this project? Its sessions are kept as loose chats.',
+      message: 'Delete this project? Its chats are kept, outside any project.',
       kind: 'warning',
     });
     if (yes) {
@@ -166,7 +166,7 @@ export function ProjectsPage() {
       <PageHeader
         label="Workspace"
         title="Projects"
-        description="Group your work into projects. Each project keeps its own sessions, documents, and graph, shared as context across every chat inside it."
+        description="Group your work into projects. Each project keeps its own chats, documents and graph, shared as context across every chat inside it."
         actions={
           <Button size="sm" onClick={handleOpenNewModal}>
             <Plus /> New project
@@ -206,7 +206,7 @@ export function ProjectsPage() {
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Create New Project</DialogTitle>
-            <DialogDescription>A project keeps its sessions, documents and graph together.</DialogDescription>
+            <DialogDescription>A project keeps its chats, documents and graph together.</DialogDescription>
           </DialogHeader>
           <div className="grid gap-4">
             <div className="grid gap-1.5">

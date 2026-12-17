@@ -335,15 +335,16 @@
   -webkit-app-region: drag;
 }
 
-/* --- Printing one answer (SaveAnswerMenu, "PDF") ----------------------------
-   The answer is rendered into #print-root, and only that is printed. On
-   screen it is never shown. */
+/* --- PDF output (SaveAnswerMenu and FileCard) -------------------------------
+   The document is rendered into #print-root, and only that goes into the
+   PDF. On screen it is never shown. */
 #print-root { display: none; }
 
 @media print {
   @page { size: A4; margin: 20mm 18mm; }
   body > *:not(#print-root) { display: none !important; }
-  html, body { height: auto !important; overflow: visible !important; background: #fff !important; }
+  /* Light scheme too, or the page margins print in the dark theme's colour. */
+  html, body { height: auto !important; overflow: visible !important; background: #fff !important; color-scheme: light !important; }
   #print-root {
     display: block;
     color: #111827;
