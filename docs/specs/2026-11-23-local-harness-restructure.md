@@ -752,10 +752,10 @@ State is one of: planned, in progress, done, deferred, blocked.
 
 ### Phase 6
 - T6.1 Choose the new name. **done 2026-12-10**: Anukri (अनुकृ), for a public product.
-- T6.2 Rename app, app id, repository, database. **partly done 2026-12-10** on `feat/anukri-rebrand`: product name, window title, app id `com.anukri.app`, crate, icons and every visible string. Still open: the repository (`keiken-shin/verdant`), `verdant.db`, and the data folder (see T6.5). Old migrations keep their "Verdant" comments on purpose: editing a migration changes its checksum.
+- T6.2 Rename app, app id, repository, database. **done 2026-12-17.** On 2026-12-10: product name, window title, app id `com.anukri.app`, crate, icons and every visible string. On 2026-12-17: the GitHub repository is now `keiken-shin/anukri` (GitHub redirects the old name), with a new description, and the local remote points at it; the database and data folder moved in T6.5. Old migrations keep their "Verdant" comments on purpose: editing a migration changes its checksum. The local checkout folder is still called `verdant`; renaming it is up to you and changes nothing in the app.
 - T6.3 Delete the pipeline editor files. **done 2026-12-16** (`abfc828`).
 - T6.4 Rewrite `README.md`. **done 2026-12-10**: rewritten around reading and writing documents, with what is private and what can leave the machine, known limits, setup, and where the data is. Two real screenshots (light and dark) of a cited answer on the test manual, made on a clean data folder; GitHub shows the one that matches the reader's theme. Not yet seen rendered on GitHub.
-- T6.5 Database rename migration. planned, still open. Until then `data_dir()` keeps using the old `com.verdant.app` folder when it exists, so no install loses data. The move must rename the folder and `verdant.db` once, safely, and then drop the fallback.
+- T6.5 Database rename migration. **done 2026-12-17.** On the first start, `com.verdant.app` becomes `com.anukri.app` and `verdant.db` becomes `anukri.db`; the write-ahead log is folded in first, so no recent write is lost. It never overwrites a folder that already has a database. With `ANUKRI_DATA_DIR` set, only the file is renamed, so a test folder never receives the real data. Evidence: three Rust tests (the log test fails without the fold); and on this PC the real folder (22 chats, 3 projects, 2 personas) moved, and the app showed all of them. A copy from before the move is in the session scratchpad.
 - T6.6 Redesign on shadcn/ui with Anukri's own tokens, and bundled fonts. **done 2026-12-10**, checked with screenshots in the running app.
 - T6.7 Light, dark and system themes, with the native title bar following. **done 2026-12-10**, checked in both themes. Old `paper-light` settings become `system`. Accent picker added with you: Neel (default), Peacock, Graphite, each checked in light and dark.
 - T6.8 The mark (bindu and shirorekha) chosen with you, in Neel `#33387F`, and the app icons made from it. **done 2026-12-10.** The in-app mark is tinted with a darker shade of the chosen accent (`ada2a6b`).
@@ -829,6 +829,5 @@ Stdlib only. No new frameworks.
 
 ## 13. Blocked on you
 
-- When to rename the repository and move `verdant.db` (T6.2, T6.5). The name itself is decided: Anukri.
 - Which three tasks to use for the Phase 0 gate. Pick ones you actually care about, not toy tasks.
 - The decisions in section 6, if you disagree with any recommendation.

@@ -406,7 +406,7 @@ mod tests {
         // Files added through the app keep their text in the object store and
         // leave `content_text` empty. Reading only the column, as the first
         // Rust version did, sent no file text at all.
-        let dir = std::env::temp_dir().join(format!("verdant-objects-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("anukri-objects-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("obj-1"), "text from the object store").unwrap();
         std::fs::write(dir.join("obj-2"), "secret text").unwrap();

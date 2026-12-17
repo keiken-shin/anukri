@@ -7,19 +7,133 @@ use db::Database;
 use std::path::PathBuf;
 use tauri::Manager;
 
-/// The folder that holds `verdant.db` and the object store.
-/// The app id changed from `com.verdant.app` to `com.anukri.app` at the rebrand.
-/// Until the data move ships (spec task T6.5), an install that already has the
-/// old folder keeps using it, so nobody loses their chats.
+const DB_FILE: &str = "anukri.db";
+
+/// The folder that holds `anukri.db` and the object store.
 /// `ANUKRI_DATA_DIR` points the app at another folder, so checks and design
 /// work can run on a copy instead of the user's real data.
 pub(crate) fn data_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     if let Some(dir) = std::env::var_os("ANUKRI_DATA_DIR") {
         return Ok(PathBuf::from(dir));
     }
-    let current = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    let legacy = current.with_file_name("com.verdant.app");
-    Ok(if legacy.is_dir() { legacy } else { current })
+    app.path().app_data_dir().map_err(|e| e.to_string())
+}
+
+/// One-time move of data from before the rebrand: the `com.verdant.app`
+/// folder becomes `com.anukri.app`, and `verdant.db` becomes `anukri.db`.
+/// Never overwrites: if the new folder already has a database, the old
+/// folder is left alone.
+fn migrate_legacy_data(legacy: &std::path::Path, current: &std::path::Path) -> std::io::Result<()> {
+    let has_db = |d: &std::path::Path| d.join(DB_FILE).exists() || d.join("verdant.db").exists();
+    if legacy.is_dir() && !has_db(current) {
+        if !current.exists() {
+            std::fs::rename(legacy, current)?;
+        } else {
+            // The new folder exists but holds no database (for example an
+            // empty folder). Move the old entries in one by one.
+            for entry in std::fs::read_dir(legacy)? {
+                let entry = entry?;
+                let to = current.join(entry.file_name());
+                if !to.exists() {
+                    std::fs::rename(entry.path(), to)?;
+                }
+            }
+            let _ = std::fs::remove_dir(legacy);
+        }
+    }
+    rename_legacy_db(current)
+}
+
+/// `verdant.db` becomes `anukri.db`. The database runs in WAL mode, so the
+/// write-ahead log is folded into the main file first: a log left behind
+/// under the old name would be ignored, and its writes lost.
+fn rename_legacy_db(dir: &std::path::Path) -> std::io::Result<()> {
+    let old = dir.join("verdant.db");
+    let new = dir.join(DB_FILE);
+    if !old.exists() || new.exists() {
+        return Ok(());
+    }
+    rusqlite::Connection::open(&old)
+        .and_then(|c| c.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);"))
+        .map_err(std::io::Error::other)?;
+    for side in ["-wal", "-shm"] {
+        let _ = std::fs::remove_file(dir.join(format!("verdant.db{side}")));
+    }
+    std::fs::rename(old, new)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_root() -> PathBuf {
+        let root = std::env::temp_dir().join(format!("anukri-migrate-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        root
+    }
+
+    /// A WAL-mode database with one row still only in the log.
+    fn old_db(dir: &std::path::Path) -> rusqlite::Connection {
+        std::fs::create_dir_all(dir.join("objects")).unwrap();
+        std::fs::write(dir.join("objects").join("a.txt"), "x").unwrap();
+        let c = rusqlite::Connection::open(dir.join("verdant.db")).unwrap();
+        c.execute_batch(
+            "PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0;
+             CREATE TABLE t(v TEXT); INSERT INTO t VALUES ('kept');",
+        )
+        .unwrap();
+        c
+    }
+
+    #[test]
+    fn moves_old_folder_and_keeps_wal_writes() {
+        let root = temp_root();
+        let (legacy, current) = (root.join("com.verdant.app"), root.join("com.anukri.app"));
+        // Copy the files while the database is open, as after a crash, so
+        // the row exists only in the log. A clean close would fold it in.
+        let src = root.join("src");
+        let conn = old_db(&src);
+        std::fs::create_dir_all(legacy.join("objects")).unwrap();
+        std::fs::copy(src.join("objects").join("a.txt"), legacy.join("objects").join("a.txt")).unwrap();
+        for f in ["verdant.db", "verdant.db-wal"] {
+            std::fs::copy(src.join(f), legacy.join(f)).unwrap();
+        }
+        drop(conn);
+        assert!(std::fs::metadata(legacy.join("verdant.db-wal")).unwrap().len() > 0);
+        migrate_legacy_data(&legacy, &current).unwrap();
+        assert!(!legacy.exists());
+        assert!(current.join("objects").join("a.txt").exists());
+        assert!(!current.join("verdant.db").exists());
+        let c = rusqlite::Connection::open(current.join(DB_FILE)).unwrap();
+        let v: String = c.query_row("SELECT v FROM t", [], |r| r.get(0)).unwrap();
+        assert_eq!(v, "kept");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn moves_into_an_empty_new_folder() {
+        let root = temp_root();
+        let (legacy, current) = (root.join("com.verdant.app"), root.join("com.anukri.app"));
+        drop(old_db(&legacy));
+        std::fs::create_dir_all(&current).unwrap();
+        migrate_legacy_data(&legacy, &current).unwrap();
+        assert!(current.join(DB_FILE).exists());
+        assert!(current.join("objects").join("a.txt").exists());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn never_overwrites_a_new_database() {
+        let root = temp_root();
+        let (legacy, current) = (root.join("com.verdant.app"), root.join("com.anukri.app"));
+        drop(old_db(&legacy));
+        std::fs::create_dir_all(&current).unwrap();
+        std::fs::write(current.join(DB_FILE), "new").unwrap();
+        migrate_legacy_data(&legacy, &current).unwrap();
+        assert!(legacy.join("verdant.db").exists(), "old data left alone");
+        assert_eq!(std::fs::read_to_string(current.join(DB_FILE)).unwrap(), "new");
+        let _ = std::fs::remove_dir_all(root);
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -31,8 +145,16 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .setup(|app| {
             let app_dir = data_dir(app.handle()).expect("Failed to get app data dir");
+            // A test folder (ANUKRI_DATA_DIR) only gets its database renamed;
+            // the user's real old folder is never moved into it.
+            let moved = if std::env::var_os("ANUKRI_DATA_DIR").is_some() {
+                rename_legacy_db(&app_dir)
+            } else {
+                migrate_legacy_data(&app_dir.with_file_name("com.verdant.app"), &app_dir)
+            };
+            moved.expect("Failed to move data from before the rename");
             std::fs::create_dir_all(&app_dir).expect("Failed to create app data dir");
-            let db_path = app_dir.join("verdant.db");
+            let db_path = app_dir.join(DB_FILE);
             let db = Database::new(db_path.to_str().unwrap()).expect("Failed to initialize database");
             // Attachments live only in the chat box, so after a restart any
             // document still unowned was never sent. Remove it and its file.

@@ -1562,7 +1562,7 @@ mod tests {
     #[test]
     fn an_unsent_attachment_leaves_nothing_behind() {
         let d = seeded();
-        let dir = std::env::temp_dir().join(format!("verdant-discard-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("anukri-discard-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         for id in ["u1", "u2", "oa"] {
             std::fs::write(dir.join(id), b"secret").unwrap();
@@ -1674,7 +1674,7 @@ mod tests {
     #[test]
     fn a_folder_sync_adds_skips_rereads_and_removes() {
         let d = seeded();
-        let root = std::env::temp_dir().join(format!("verdant-folder-{}", uuid::Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("anukri-folder-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(root.join("sub")).unwrap();
         std::fs::create_dir_all(root.join(".git")).unwrap();
         std::fs::write(root.join("a.txt"), "alpha").unwrap();

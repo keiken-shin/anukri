@@ -246,7 +246,7 @@ mod tests {
     impl TempDir {
         fn new(tag: &str) -> Self {
             let p = std::env::temp_dir().join(format!(
-                "verdant-tools-{}-{}",
+                "anukri-tools-{}-{}",
                 tag,
                 uuid::Uuid::new_v4()
             ));

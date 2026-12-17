@@ -85,8 +85,8 @@ You need:
 Then:
 
 ```bash
-git clone https://github.com/keiken-shin/verdant.git
-cd verdant
+git clone https://github.com/keiken-shin/anukri.git
+cd anukri
 npm install
 npm run tauri
 ```
@@ -94,15 +94,13 @@ npm run tauri
 `npm run tauri` starts the app in development mode.
 To build an installer, run `npx tauri build`.
 
-If Ollama runs on another machine, set its address in Settings, under Providers.
+If Ollama runs on another machine, set its address in Settings, under Models.
 
 ### Where your data is
 
-The database is a single SQLite file, `verdant.db`, in the app's data folder (on Windows, `%APPDATA%\com.anukri.app`).
-Installs from before the rename keep using `%APPDATA%\com.verdant.app`, so nothing is lost.
+The database is a single SQLite file, `anukri.db`, in the app's data folder (on Windows, `%APPDATA%\com.anukri.app`).
+Installs from before the rename, when the app was called Verdant, are moved there on the first start: the `com.verdant.app` folder becomes `com.anukri.app`, and `verdant.db` becomes `anukri.db`.
 Set `ANUKRI_DATA_DIR` to run the app on another folder, for example a copy of your data.
-
-The repository and the database file still carry the old name, Verdant. Both will be renamed with a migration.
 
 ## Built with
 

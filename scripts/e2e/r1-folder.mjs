@@ -94,7 +94,7 @@ function checkCitations(label, r) {
 }
 
 // ── a folder like a team's share: documents, a subfolder, and noise ─────────
-const root = fs.mkdtempSync(path.join(fs.realpathSync(process.env.TEMP), 'verdant-linked-'));
+const root = fs.mkdtempSync(path.join(fs.realpathSync(process.env.TEMP), 'anukri-linked-'));
 fs.mkdirSync(path.join(root, 'Reports'));
 fs.mkdirSync(path.join(root, '.git'));
 fs.copyFileSync(path.join(FIX, PDF), path.join(root, PDF));

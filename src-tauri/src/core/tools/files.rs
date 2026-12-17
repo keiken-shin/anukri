@@ -506,7 +506,7 @@ mod tests {
     impl TempDir {
         fn new(tag: &str) -> Self {
             let p = std::env::temp_dir()
-                .join(format!("verdant-files-{}-{}", tag, uuid::Uuid::new_v4()));
+                .join(format!("anukri-files-{}-{}", tag, uuid::Uuid::new_v4()));
             fs::create_dir_all(&p).unwrap();
             TempDir(fs::canonicalize(&p).unwrap())
         }

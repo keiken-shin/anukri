@@ -1,4 +1,4 @@
-// Phase 2 end-to-end check, driving the real Verdant app over WebView2 CDP.
+// Phase 2 end-to-end check, driving the real Anukri app over WebView2 CDP.
 //
 // Proves the Phase 2 "done when", against the real app, the real database and
 // the real local model:
