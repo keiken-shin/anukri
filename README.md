@@ -53,8 +53,8 @@ The mark is a bindu (the point of intent) and a shirorekha (the Devanagari headl
 - The model runs on the Ollama server you set in Settings.
 - Web search is off until you turn it on in a chat. When it is on, the search words go to DuckDuckGo.
 - There is no telemetry. The fonts are bundled with the app, so they are not fetched from the internet.
-
-A full network check, proving that no other call leaves the computer, is still planned.
+- A security policy stops the screen from loading anything from the internet. A picture link in an answer stays a link.
+- The screen runs on Microsoft WebView2. Its update checks and reports are turned off, but it still opens one connection to Microsoft at start. See [the setup guide](docs/setup-guide.md#what-leaves-the-pc).
 
 ## Status
 
@@ -92,7 +92,7 @@ npm run tauri
 ```
 
 `npm run tauri` starts the app in development mode.
-To build an installer, run `npx tauri build`.
+To build the Windows installers, run `npx tauri build`. To set up a team with one GPU server, see [the setup guide](docs/setup-guide.md).
 
 If Ollama runs on another machine, set its address in Settings, under Models.
 

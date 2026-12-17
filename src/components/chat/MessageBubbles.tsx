@@ -258,6 +258,22 @@ export const MarkdownRenderer = ({
               {children}
             </a>
           ),
+        // Pictures from the internet are never loaded: the request alone
+        // could carry data out (the app's policy also blocks it). Show a link.
+        img: ({ src, alt }) =>
+          typeof src === 'string' && /^https?:/i.test(src) ? (
+            <a
+              href={src}
+              className="text-primary underline underline-offset-2 hover:opacity-80"
+              target="_blank"
+              rel="noreferrer"
+              title="Pictures from the internet are not loaded. Click to open it in your browser."
+            >
+              {alt || 'Picture'} (picture link)
+            </a>
+          ) : (
+            <img src={src} alt={alt} className="max-w-full rounded-md" />
+          ),
         hr: () => <hr className="my-5 border-border" />,
         table: ({ children }) => (
           <div className="my-3 overflow-x-auto rounded-md border border-border">

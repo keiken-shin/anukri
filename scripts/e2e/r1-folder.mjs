@@ -47,7 +47,7 @@ const visible = (s) => (s || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim()
 const cited = (s) => [...s.matchAll(/\[(\d{1,3})\]/g)].map((m) => Number(m[1]));
 
 const browser = await chromium.connectOverCDP('http://127.0.0.1:9223');
-const page = browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().includes('localhost:1420'));
+const page = browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().match(/\/\/(localhost:\d+|tauri\.localhost)\//));
 const call = (cmd, args = {}) => page.evaluate(([c, a]) => window.__TAURI_INTERNALS__.invoke(c, a), [cmd, args]);
 
 async function waitReady(projectId, timeoutMs = 900000) {
@@ -165,7 +165,7 @@ try {
     q3.sources.map((x) => `[${x.n}] p.${x.page} ${x.text.length} chars`).join(', '));
 
   // ── 6. the chips in the chat ──────────────────────────────────────────────
-  await page.goto(`http://localhost:1420/chat/${s.id}`);
+  await page.goto(`${new URL(page.url()).origin}/chat/${s.id}`);
   const chip = page.locator('button[aria-label^="Source "]').first();
   await chip.waitFor({ timeout: 15000 });
   check('answers show their sources as chips', (await page.locator('button[aria-label^="Source "]').count()) > 0);
@@ -174,7 +174,7 @@ try {
   await chip.scrollIntoViewIfNeeded();
   await page.screenshot({ path: path.join(SHOTS, 'sources-chips.png') });
   await chip.click();
-  const pop = page.locator('[popover]:popover-open');
+  const pop = page.locator('[data-slot="popover-content"][data-state="open"]');
   await pop.waitFor({ timeout: 5000 });
   const popText = await pop.innerText();
   check('a chip opens its passage', /^Source \d+/.test(popText) && popText.length > 80, popText.slice(0, 120).replace(/\n/g, ' / '));
@@ -182,9 +182,9 @@ try {
   await page.keyboard.press('Escape');
 
   // ── the folder screen ──────────────────────────────────────────────────────
-  await page.goto(`http://localhost:1420/projects/${project.id}`);
-  await page.getByRole('button', { name: /^Files/ }).first().click().catch(() => {});
-  await page.getByText('read in place, never changed').waitFor({ timeout: 10000 });
+  await page.goto(`${new URL(page.url()).origin}/projects/${project.id}`);
+  await page.getByRole('tab', { name: /^Files/ }).first().click().catch(() => {});
+  await page.getByText(/Read in place and never changed/).waitFor({ timeout: 10000 });
   await page.screenshot({ path: path.join(SHOTS, 'linked-folder.png') });
   check('the Files tab shows the folder and its files', await page.getByText(`Reports/${DOCX}`).isVisible());
 
@@ -200,7 +200,7 @@ try {
   for (const id of sessions) await call('delete_session', { id }).catch(() => {});
   if (projectId) await call('delete_project', { id: projectId }).catch(() => {});
   fs.rmSync(root, { recursive: true, force: true });
-  await page.goto('http://localhost:1420/').catch(() => {});
+  await page.goto(`${new URL(page.url()).origin}/`).catch(() => {});
 }
 const failed = results.filter((r) => !r.pass);
 console.log(`\n${results.length - failed.length}/${results.length} passed`);

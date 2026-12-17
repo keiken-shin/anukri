@@ -1,14 +1,6 @@
-import { fetch } from '@tauri-apps/plugin-http';
+import { invoke } from '@tauri-apps/api/core';
 import { useSettingsStore } from '@/stores/settingsStore';
-import type {
-  LLMProvider,
-  ModelInfo,
-  ChatRequest,
-  ChatResponse,
-  StreamChunk,
-  HealthCheckResult,
-  OllamaModel,
-} from '@/types';
+import type { LLMProvider, ModelInfo, ChatRequest, ChatResponse, HealthCheckResult, OllamaModel } from '@/types';
 
 interface OllamaTagsResponse {
   models: OllamaModel[];
@@ -16,14 +8,14 @@ interface OllamaTagsResponse {
 
 interface OllamaChatResponse {
   model: string;
-  created_at: string;
   message: {
     role: string;
     content: string;
     tool_calls?: any[];
+    reasoning_content?: string;
+    thinking?: string;
   };
   done: boolean;
-  done_reason?: string;
 }
 
 function formatModelSize(bytes: number): string {
@@ -31,11 +23,6 @@ function formatModelSize(bytes: number): string {
   if (gb >= 1) return `${gb.toFixed(1)}GB`;
   const mb = bytes / (1024 * 1024);
   return `${mb.toFixed(0)}MB`;
-}
-
-function extractParamSize(details: OllamaModel['details']): string | undefined {
-  if (details.parameter_size) return details.parameter_size;
-  return undefined;
 }
 
 export class OllamaProvider implements LLMProvider {
@@ -50,37 +37,26 @@ export class OllamaProvider implements LLMProvider {
     this.endpoint = endpoint.replace(/\/$/, '');
   }
 
+  /** Every call goes through Rust (core/ollama.rs, `ollama_call`). */
+  private call<T>(path: string, body?: unknown): Promise<T> {
+    return invoke<T>('ollama_call', { endpoint: this.endpoint, path, body: body ?? null });
+  }
+
   async isConnected(): Promise<boolean> {
-    const result = await this.healthCheck();
-    return result.connected;
+    return (await this.healthCheck()).connected;
   }
 
   async healthCheck(): Promise<HealthCheckResult> {
     try {
-      const response = await fetch(`${this.endpoint}/api/version`, {
-        method: 'GET',
-        connectTimeout: 5000,
-      });
-      if (response.ok) {
-        const data = await response.json() as { version: string };
-        return { connected: true, version: data.version };
-      }
-      return { connected: false, error: `HTTP ${response.status}` };
+      const data = await this.call<{ version: string }>('api/version');
+      return { connected: true, version: data.version };
     } catch (e) {
       return { connected: false, error: String(e) };
     }
   }
 
   async listModels(): Promise<ModelInfo[]> {
-    const response = await fetch(`${this.endpoint}/api/tags`, {
-      method: 'GET',
-    });
-
-    if (!response.ok) {
-      throw new Error(`Failed to fetch models: HTTP ${response.status}`);
-    }
-
-    const data = await response.json() as OllamaTagsResponse;
+    const data = await this.call<OllamaTagsResponse>('api/tags');
 
     const models: ModelInfo[] = data.models.map((m) => ({
       id: m.name,
@@ -88,7 +64,7 @@ export class OllamaProvider implements LLMProvider {
       displayName: m.name.split(':')[0],
       provider: 'Ollama',
       providerId: this.id,
-      size: m.size ? formatModelSize(m.size) : extractParamSize(m.details),
+      size: m.size ? formatModelSize(m.size) : m.details.parameter_size || undefined,
       contextLength: undefined,
       vendor: m.details.family || undefined,
       pulledAt: m.modified_at,
@@ -96,23 +72,18 @@ export class OllamaProvider implements LLMProvider {
       capabilities: [],
     }));
 
-    await Promise.all(models.map(async (m) => {
-      try {
-        const showRes = await fetch(`${this.endpoint}/api/show`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model: m.id })
-        });
-        if (showRes.ok) {
-          const showData = await showRes.json() as any;
-          m.capabilities = showData.capabilities || [];
-          const ctxKey = Object.keys(showData.model_info || {}).find(k => k.endsWith('.context_length'));
-          if (ctxKey) m.contextLength = showData.model_info[ctxKey];
+    await Promise.all(
+      models.map(async (m) => {
+        try {
+          const show = await this.call<any>('api/show', { model: m.id });
+          m.capabilities = show.capabilities || [];
+          const ctxKey = Object.keys(show.model_info || {}).find((k) => k.endsWith('.context_length'));
+          if (ctxKey) m.contextLength = show.model_info[ctxKey];
+        } catch {
+          // Details are optional; the model still lists.
         }
-      } catch (e) {
-        // ignore
-      }
-    }));
+      })
+    );
 
     // An embedding model (qwen3-embedding, used to search documents) cannot
     // chat. Listed here it became the default chat model once it was the most
@@ -122,130 +93,19 @@ export class OllamaProvider implements LLMProvider {
   }
 
   async chat(request: ChatRequest): Promise<ChatResponse> {
-    const response = await fetch(`${this.endpoint}/api/chat`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: request.model,
-        messages: request.messages,
-        stream: false,
-        tools: request.tools,
-        options: { num_ctx: useSettingsStore.getState().settings.ollama_num_ctx || 32768 },
-      }),
+    const data = await this.call<OllamaChatResponse>('api/chat', {
+      model: request.model,
+      messages: request.messages,
+      stream: false,
+      tools: request.tools,
+      options: { num_ctx: useSettingsStore.getState().settings.ollama_num_ctx || 32768 },
     });
 
-    if (!response.ok) {
-      throw new Error(`Chat failed: HTTP ${response.status}`);
-    }
+    let content = '';
+    const thinking = data.message?.reasoning_content || data.message?.thinking;
+    if (thinking) content += `<think>\n${thinking}\n</think>\n\n`;
+    content += data.message.content;
 
-    const data = await response.json() as OllamaChatResponse & { message: { reasoning_content?: string, thinking?: string } };
-    
-    let finalContent = "";
-    const thinkingText = data.message?.reasoning_content || data.message?.thinking;
-    if (thinkingText) {
-      finalContent += `<think>\n${thinkingText}\n</think>\n\n`;
-    }
-    finalContent += data.message.content;
-
-    return {
-      content: finalContent,
-      model: data.model,
-      done: data.done,
-      tool_calls: data.message?.tool_calls,
-    } as ChatResponse;
-  }
-
-  async streamChat(
-    request: ChatRequest,
-    onChunk: (chunk: StreamChunk) => void,
-    signal?: AbortSignal
-  ): Promise<void> {
-    const response = await fetch(`${this.endpoint}/api/chat`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: request.model,
-        messages: request.messages,
-        stream: true,
-        tools: request.tools,
-        options: { num_ctx: useSettingsStore.getState().settings.ollama_num_ctx || 32768 },
-      }),
-      signal,
-    });
-
-    if (!response.ok) {
-      let errorText = `HTTP ${response.status}`;
-      try {
-        const bodyText = await response.text();
-        try {
-          const errJson = JSON.parse(bodyText);
-          if (errJson.error) errorText = `${errorText} - ${errJson.error}`;
-          else errorText = `${errorText} - ${bodyText}`;
-        } catch (e) {
-          errorText = `${errorText} - ${bodyText}`;
-        }
-      } catch (e) {}
-      throw new Error(`Stream chat failed: ${errorText}`);
-    }
-
-    const reader = response.body?.getReader();
-    if (!reader) throw new Error('No response body');
-
-    const decoder = new TextDecoder();
-    let buffer = '';
-    let isThinking = false;
-    let thinkingEnded = false;
-
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split('\n');
-      buffer = lines.pop() || '';
-
-      for (const line of lines) {
-        if (!line.trim()) continue;
-        try {
-          const chunk = JSON.parse(line) as OllamaChatResponse & { message: { reasoning_content?: string, thinking?: string } };
-          
-          let chunkText = "";
-          const thinkingText = chunk.message?.reasoning_content || chunk.message?.thinking;
-          
-          if (thinkingText) {
-             if (!isThinking) {
-                isThinking = true;
-                chunkText += "<think>\n";
-             }
-             chunkText += thinkingText;
-          }
-          
-          if (chunk.message?.content) {
-             if (isThinking && !thinkingEnded) {
-                thinkingEnded = true;
-                chunkText += "\n</think>\n\n";
-             }
-             chunkText += chunk.message.content;
-          }
-
-          onChunk({
-            content: chunkText,
-            done: chunk.done,
-            prompt_eval_count: (chunk as any).prompt_eval_count,
-            eval_count: (chunk as any).eval_count,
-            tool_calls: chunk.message?.tool_calls,
-          });
-          if (chunk.done) {
-             // ensure we close the tag if it ended abruptly
-             if (isThinking && !thinkingEnded) {
-               onChunk({ content: "\n</think>\n", done: true });
-             }
-             return;
-          }
-        } catch {
-          // Skip malformed JSON lines
-        }
-      }
-    }
+    return { content, model: data.model, done: data.done, tool_calls: data.message?.tool_calls } as ChatResponse;
   }
 }

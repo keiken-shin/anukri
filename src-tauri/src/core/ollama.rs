@@ -26,6 +26,31 @@ fn url(endpoint: &str, path: &str) -> String {
     format!("{}/{}", endpoint.trim_end_matches('/'), path)
 }
 
+/// The Ollama paths the screen may call: the connection check, the model
+/// list and details, and the small one-shot chats (titles, summaries, graph).
+const SCREEN_PATHS: [&str; 4] = ["api/version", "api/tags", "api/show", "api/chat"];
+
+/// Ollama calls for the screen. They go through Rust because a call from the
+/// webview carries its origin, and Ollama refuses the installed app's origin
+/// (`http://tauri.localhost`) with 403. Only `SCREEN_PATHS` are allowed, so the
+/// screen cannot use this to reach anything else.
+#[tauri::command]
+pub async fn ollama_call(endpoint: String, path: String, body: Option<Value>) -> Result<Value, String> {
+    if !SCREEN_PATHS.contains(&path.as_str()) {
+        return Err(format!("Not an allowed Ollama path: {}", path));
+    }
+    let req = match body {
+        Some(b) => client(300)?.post(url(&endpoint, &path)).json(&b),
+        None => client(5)?.get(url(&endpoint, &path)),
+    };
+    let res = req.send().await.map_err(|e| format!("Could not reach Ollama at {}: {}", endpoint, e))?;
+    let status = res.status();
+    if !status.is_success() {
+        return Err(format!("HTTP {}", status.as_u16()));
+    }
+    res.json().await.map_err(|e| format!("Bad reply from Ollama: {}", e))
+}
+
 /// Ask once, without reasoning, and return the visible answer.
 ///
 /// Thinking is switched off: these are small mechanical jobs, and a thinking
@@ -107,4 +132,17 @@ pub async fn embed(endpoint: &str, model: &str, inputs: &[String]) -> Result<Vec
         ));
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_screen_cannot_call_other_paths() {
+        for path in ["api/pull", "api/delete", "../x", "https://example.com"] {
+            let r = tauri::async_runtime::block_on(ollama_call(DEFAULT_ENDPOINT.into(), path.into(), None));
+            assert!(r.unwrap_err().starts_with("Not an allowed Ollama path"), "{path}");
+        }
+    }
 }

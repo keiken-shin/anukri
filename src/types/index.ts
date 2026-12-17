@@ -211,14 +211,6 @@ export interface ChatResponse {
   done: boolean;
 }
 
-export interface StreamChunk {
-  content: string;
-  done: boolean;
-  prompt_eval_count?: number;
-  eval_count?: number;
-  tool_calls?: ToolCall[];
-}
-
 export interface HealthCheckResult {
   connected: boolean;
   version?: string;
@@ -234,7 +226,6 @@ export interface LLMProvider {
   healthCheck(): Promise<HealthCheckResult>;
   listModels(): Promise<ModelInfo[]>;
   chat(request: ChatRequest): Promise<ChatResponse>;
-  streamChat(request: ChatRequest, onChunk: (chunk: StreamChunk) => void, signal?: AbortSignal): Promise<void>;
 }
 
 // ─── UI State Types ───────────────────────────────────────────────────────────

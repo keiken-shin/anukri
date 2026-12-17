@@ -67,7 +67,7 @@ const browser = await chromium.connectOverCDP('http://127.0.0.1:9223');
 let page = null;
 for (const c of browser.contexts()) {
   for (const p of c.pages()) {
-    if (p.url().includes('localhost:1420')) {
+    if (p.url().match(/\/\/(localhost:\d+|tauri\.localhost)\//)) {
       page = p;
       break;
     }
@@ -113,10 +113,10 @@ try {
     `offered: ${offeredNames.join(', ')}`
   );
   check(
-    // R1 added search_documents, read_document and find_in_documents. They
-    // are offered only in a chat with documents.
-    'the backend knows all ten tools',
-    noSession.all.length === 10,
+    // R1 added search_documents, read_document and find_in_documents, offered
+    // only in a chat with documents, and create_file, offered in every chat.
+    'the backend knows all eleven tools',
+    noSession.all.length === 11,
     `all: ${noSession.all.join(', ')}`
   );
 

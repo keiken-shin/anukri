@@ -140,9 +140,9 @@ mod tests {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
+        .register_uri_scheme_protocol(core::canvas::SCHEME, |_, _| core::canvas::serve())
         .setup(|app| {
             let app_dir = data_dir(app.handle()).expect("Failed to get app data dir");
             // A test folder (ANUKRI_DATA_DIR) only gets its database renamed;
@@ -167,6 +167,8 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            core::canvas::canvas_show,
+            core::ollama::ollama_call,
             // Sessions
             commands::sessions::get_sessions,
             commands::sessions::get_project_sessions,

@@ -1,0 +1,71 @@
+# Setting up Anukri for a team
+
+One GPU server runs the model.
+Each person installs Anukri on their own PC and points it at that server.
+Chats and documents stay on each PC; only the questions, and the document passages that go with them, travel to the server.
+
+## 1. The GPU server
+
+1. Install [Ollama](https://ollama.com/download).
+2. Download the two models:
+
+   ```bash
+   ollama pull qwen3.8:27b
+   ollama pull qwen3-embedding:0.6b
+   ```
+
+   The first is the chat model; it also reads images.
+   The second finds the passages in documents that match a question.
+   Any other chat model works too; one that is too small gives weaker answers.
+
+3. Let the other PCs reach it.
+   Set these environment variables for Ollama, then restart it:
+
+   | Variable | Value | Why |
+   |---|---|---|
+   | `OLLAMA_HOST` | `0.0.0.0:11434` | Ollama listens only on the server itself until this is set. |
+   | `OLLAMA_KEEP_ALIVE` | `30m` | The default is 5 minutes. After that the model unloads, and the next question waits for it to load again. |
+   | `OLLAMA_NUM_PARALLEL` | leave unset at first | How many questions run at the same time. Others wait in a queue. Raise it only if people wait often and the GPU has free memory. |
+
+   On Windows: quit Ollama from the tray, set the variables under *Edit the system environment variables*, and start Ollama again.
+   On Linux with systemd: `sudo systemctl edit ollama`, add `Environment="OLLAMA_HOST=0.0.0.0:11434"` under `[Service]`, then `sudo systemctl restart ollama`.
+
+4. Open port `11434` in the server's firewall, **for the office network only**.
+   Never expose it to the internet: Ollama has no password.
+
+5. Check it from another PC: open `http://<server-name>:11434` in a browser.
+   It should say *Ollama is running*.
+
+The traffic between the PCs and the server is plain HTTP, not encrypted.
+Inside one office network that is usually acceptable; across sites, put it behind a VPN.
+
+## 2. Each PC
+
+1. Run the installer: `Anukri_0.1.0_x64-setup.exe`.
+   It installs for the current user and needs no administrator rights.
+   (For managed installs there is also `Anukri_0.1.0_x64_en-US.msi`.)
+2. Start Anukri and open **Settings**, then **Models**.
+3. Set **Ollama address** to `http://<server-name>:11434` and click **Check**.
+   It should say *Connected*, and the installed models appear in the list.
+4. Click **Make default** next to `qwen3.8:27b`.
+
+That is all. Start a project, add documents, and ask.
+
+## What leaves the PC
+
+- Questions, and the document passages that match them, go to the Ollama server set in Settings.
+- If someone turns on **web search** in a chat, the search words go to DuckDuckGo. It is off by default.
+- Anukri itself sends nothing else, and it has no telemetry.
+  Its screen cannot load fonts, pictures or scripts from the internet: a security policy blocks it.
+  A picture link in an answer shows as a link, and opens in your browser only if you click it.
+- One thing is outside Anukri's control.
+  The screen runs on Microsoft WebView2, the Edge engine built into Windows.
+  Anukri turns off its update checks, feature downloads and error reports.
+  But at start, WebView2 still opens one connection to Microsoft's Office servers.
+  Which Microsoft service it is has not been confirmed; Microsoft's diagnostic data is the likely one.
+  If this matters for your site, have IT check it with an administrator network capture, and test the Windows diagnostic data setting against it.
+
+## Where the data is
+
+Each PC keeps everything in `%APPDATA%\com.anukri.app`, in one file, `anukri.db`, plus the added documents in `objects`.
+To back up a PC, close Anukri and copy that folder.

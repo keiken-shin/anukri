@@ -3,13 +3,13 @@
 //   node scripts/e2e/r1-export.mjs <output folder>
 //
 // Writes "answer.docx" and "answer.md" through the app's own save command,
-// and screenshots the Save menu and the print layout used for PDF. Opening
+// screenshots the Save menu, and downloads a PDF the model made from its card. Opening
 // the .docx in Word is done by the PowerShell step that follows in the spec.
 
 const { chromium } = await import(
   'file:///D:/Projects/Experimental/meow/verdant/node_modules/playwright/index.mjs'
 );
-const { readFileSync, existsSync } = await import('node:fs');
+const { readFileSync, existsSync, readdirSync, renameSync } = await import('node:fs');
 
 const OUT = process.argv[2];
 if (!OUT) {
@@ -56,7 +56,7 @@ const check = (name, pass, detail) => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const browser = await chromium.connectOverCDP('http://127.0.0.1:9223');
-const page = browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().includes('localhost:1420'));
+const page = browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().match(/\/\/(localhost:\d+|tauri\.localhost)\//));
 const call = (cmd, args = {}) => page.evaluate(([c, a]) => window.__TAURI_INTERNALS__.invoke(c, a), [cmd, args]);
 
 let sessionId = null;
@@ -79,16 +79,16 @@ try {
   sessionId = s.id;
   await call('create_message', { input: { session_id: s.id, role: 'user', content: 'Write the seal procedure.' } });
   await call('create_message', { input: { session_id: s.id, role: 'assistant', content: ANSWER } });
-  await page.goto(`http://localhost:1420/chat/${s.id}`);
+  await page.goto(`${new URL(page.url()).origin}/chat/${s.id}`);
   const button = page.locator('button[aria-label="Save answer as a file"]').first();
   await button.waitFor({ state: 'attached', timeout: 15000 });
   await button.scrollIntoViewIfNeeded();
   await button.hover();
   await button.click();
-  const menu = page.locator('[popover]:popover-open[role="menu"]');
+  const menu = page.locator('[data-slot="dropdown-menu-content"][data-state="open"]');
   await menu.waitFor({ timeout: 5000 });
   const items = await menu.locator('[role="menuitem"]').allInnerTexts();
-  check('the menu offers Word, Markdown and PDF', items.join('|').replace(/\n/g, ' ') === 'Word document .docx|Markdown .md|PDF print', items.join(' | '));
+  check('the menu offers Word, Markdown and PDF', items.join('|').replace(/\n/g, ' ') === 'Word document .docx|Markdown .md|PDF .pdf', items.join(' | '));
   const b = await button.boundingBox();
   const m = await menu.boundingBox();
   check('the menu opens next to its button', !!b && !!m && m.y >= b.y + b.height - 1 && Math.abs(m.x - b.x) < 4,
@@ -96,30 +96,46 @@ try {
   await page.screenshot({ path: `${OUT}\\export-menu.png` });
   await page.keyboard.press('Escape');
 
-  // ── the print layout used for PDF ─────────────────────────────────────────
-  // window.print() would open the system dialog and block the page, so it is
-  // replaced for the check; the layout is what print media shows.
-  await page.evaluate(async (md) => {
-    window.print = () => {};
-    const mod = await import('/src/components/chat/SaveAnswerMenu.tsx');
-    mod.printAnswer(md, 'HP-400 seal replacement procedure');
-  }, ANSWER);
-  check('printing sets the PDF file name from the answer', (await page.title()) === 'HP-400 seal replacement procedure', await page.title());
-  await page.emulateMedia({ media: 'print' });
-  await sleep(300);
-  const visibleText = await page.evaluate(() => document.body.innerText);
-  check('only the answer is printed, not the app around it',
-    /seal replacement procedure/.test(visibleText) && !/New Chat/.test(visibleText) && !/Save answer/.test(visibleText),
-    visibleText.slice(0, 120).replace(/\n/g, ' / '));
-  await page.screenshot({ path: `${OUT}\\export-print.png`, fullPage: true });
-  await page.emulateMedia({ media: 'screen' });
-  await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
-  check('after printing, the print copy is removed', (await page.locator('#print-root').count()) === 0);
+  // ── a PDF the model made, downloaded from its card ───────────────────────
+  // The same path a user takes: the answer carries a create_file call, the
+  // chat shows a card, and Download writes the PDF to the Downloads folder.
+  // The menu's own PDF item opens the system Save dialog, which a script
+  // cannot answer, so it is not clicked here.
+  const TITLE = 'E2E-R1 seal procedure';
+  const u = await call('create_message', { input: { session_id: s.id, role: 'user', content: 'Put the seal procedure in a PDF.' } });
+  const a = await call('create_message', { input: { session_id: s.id, role: 'assistant', content: '', parent_id: u.id,
+    tool_calls: JSON.stringify([{ id: 'call_pdf', function: { name: 'create_file', arguments: { title: TITLE, format: 'pdf', content: ANSWER } } }]) } });
+  const t = await call('create_message', { input: { session_id: s.id, role: 'tool', parent_id: a.id, tool_call_id: 'call_pdf',
+    content: JSON.stringify({ created: `${TITLE}.pdf` }) } });
+  await call('create_message', { input: { session_id: s.id, role: 'assistant', content: 'The PDF is ready.', parent_id: t.id } });
+  await page.goto(`${new URL(page.url()).origin}/chat/${s.id}`);
+  const card = page.getByText(`${TITLE}.pdf`, { exact: true });
+  await card.waitFor({ timeout: 15000 });
+  check('the made file shows as a card', true);
+  const downloads = `${process.env.USERPROFILE}\\Downloads`;
+  const before = new Set(readdirSync(downloads));
+  const started = Date.now();
+  await page.getByRole('button', { name: 'Download', exact: true }).last().click();
+  let made = null;
+  for (let i = 0; i < 40 && !made; i++) {
+    await sleep(500);
+    made = readdirSync(downloads).find((f) => !before.has(f) && f.startsWith(TITLE) && f.endsWith('.pdf'));
+  }
+  check('Download writes the PDF to Downloads', !!made, made ?? 'no new file');
+  if (made) {
+    const pdf = readFileSync(`${downloads}\\${made}`);
+    check('it is a real PDF with the document in it',
+      pdf.subarray(0, 5).toString() === '%PDF-' && pdf.length > 10000 && /\/Type\s*\/Page\b/.test(pdf.toString('latin1')),
+      `${pdf.length} bytes, ${Date.now() - started} ms`);
+    // The test's own file: move it out of Downloads, next to the others.
+    renameSync(`${downloads}\\${made}`, `${OUT}\\answer.pdf`);
+  }
+  await page.screenshot({ path: `${OUT}\\export-card.png` });
 } catch (e) {
   check('the script ran to the end', false, String(e && e.stack ? e.stack : e));
 } finally {
   if (sessionId) await call('delete_session', { id: sessionId });
-  await page.goto('http://localhost:1420/');
+  await page.goto(`${new URL(page.url()).origin}/`);
 }
 const failed = results.filter((r) => !r.pass);
 console.log(`\n${results.length - failed.length}/${results.length} passed`);

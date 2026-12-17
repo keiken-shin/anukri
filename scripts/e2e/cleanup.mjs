@@ -15,7 +15,7 @@ const browser = await chromium.connectOverCDP('http://127.0.0.1:9223');
 let page = null;
 for (const c of browser.contexts()) {
   for (const p of c.pages()) {
-    if (p.url().includes('localhost:1420')) { page = p; break; }
+    if (p.url().match(/\/\/(localhost:\d+|tauri\.localhost)\//)) { page = p; break; }
   }
   if (page) break;
 }

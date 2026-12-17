@@ -1,4 +1,5 @@
-import { useState, useRef } from 'react';
+import { useEffect, useState } from 'react';
+import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { X, Download, Code2, Play, ChevronDown } from 'lucide-react';
 import { useCanvasStore } from '@/stores/canvasStore';
 import { Button } from '@/components/ui/button';
@@ -12,10 +13,33 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 
+/** Model-written HTML runs on its own origin with no network (core/canvas.rs). */
+function Preview({ html }: { html: string }) {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    invoke('canvas_show', { html }).then(() => {
+      // A new path each time makes the frame load the new page.
+      if (live) setSrc(convertFileSrc(String(Date.now()), 'canvas'));
+    });
+    return () => {
+      live = false;
+    };
+  }, [html]);
+  if (!src) return null;
+  return (
+    <iframe
+      src={src}
+      className="size-full border-none bg-white"
+      title="Artifact preview"
+      sandbox="allow-scripts allow-forms allow-modals"
+    />
+  );
+}
+
 export function CanvasPanel() {
   const { isOpen, activeArtifact, closeCanvas, versions, setVersion } = useCanvasStore();
   const [viewMode, setViewMode] = useState<'code' | 'preview'>('code');
-  const iframeRef = useRef<HTMLIFrameElement>(null);
 
   // If there's no active artifact or we are closed, render nothing or hidden
   if (!isOpen || !activeArtifact) return null;
@@ -123,13 +147,7 @@ export function CanvasPanel() {
 
       <div className="relative flex-1 overflow-hidden">
         {effectiveViewMode === 'preview' && isHtml ? (
-          <iframe
-            ref={iframeRef}
-            srcDoc={activeArtifact.content}
-            className="size-full border-none bg-white"
-            title="Artifact preview"
-            sandbox="allow-scripts allow-forms allow-popups allow-modals"
-          />
+          <Preview html={activeArtifact.content} />
         ) : (
           <ScrollArea className="size-full">
             <pre className="m-4 rounded-lg border bg-muted/40 p-4 font-mono text-xs leading-relaxed">

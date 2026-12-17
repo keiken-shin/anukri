@@ -67,7 +67,7 @@ const browser = await chromium.connectOverCDP('http://127.0.0.1:9223');
 const page = browser
   .contexts()
   .flatMap((c) => c.pages())
-  .find((p) => p.url().includes('localhost:1420'));
+  .find((p) => p.url().match(/\/\/(localhost:\d+|tauri\.localhost)\//));
 if (!page) {
   console.error('Could not find the app page.');
   process.exit(2);
@@ -224,7 +224,6 @@ try {
     byKind.memory?.included && byKind.files?.included && byKind.files.tokens > 0,
     (report?.sections || []).map((s) => `${s.kind}:${s.included ? 'in' : 'out'}:${s.tokens}`).join(' ')
   );
-  check('with no tools on, no tool cost is charged', !byKind.tools, `kinds: ${Object.keys(byKind).join(', ')}`);
   const summed = (report?.sections || []).filter((s) => s.included).reduce((n, s) => n + s.tokens, 0);
   check(
     'the report adds up and stays inside the budget',
@@ -254,17 +253,24 @@ try {
     aReport?.sections?.[0]?.kind === 'tools' && aReport.sections[0].tokens > 0,
     aReport ? aReport.sections.map((s) => `${s.kind}:${s.tokens}`).join(' ') : 'no report'
   );
+  // create_file is offered in every chat, so a chat with no tools picked
+  // still pays for that one definition, and only that one.
+  check(
+    'with no tools picked, only the always-on create_file tool is charged',
+    byKind.tools?.tokens > 0 && byKind.tools.tokens < aReport.sections[0].tokens,
+    `no tools picked: ${byKind.tools?.tokens}, tools on: ${aReport?.sections?.[0]?.tokens}`
+  );
 
   // ── 4. the header shows it, after a full reload ────────────────────────────
 
-  await page.goto(`http://localhost:1420/chat/${sB.id}`);
+  await page.goto(`${new URL(page.url()).origin}/chat/${sB.id}`);
   const pill = page.locator('button[aria-label^="Context:"]');
   await pill.waitFor({ timeout: 20000 });
   const pillText = (await pill.innerText()).trim();
   check('after a reload the header shows the stored report', /\d+%/.test(pillText), `pill: ${pillText}`);
 
   await pill.click();
-  const panel = page.locator('[popover]:popover-open');
+  const panel = page.locator('[data-slot="popover-content"][data-state="open"]');
   await panel.waitFor({ timeout: 5000 });
   const panelText = await panel.innerText();
   check(
@@ -286,9 +292,9 @@ try {
 
   await page.keyboard.press('Escape');
   await sleep(300);
-  check('Escape closes it', (await page.locator('[popover]:popover-open').count()) === 0, '');
+  check('Escape closes it', (await page.locator('[data-slot="popover-content"][data-state="open"]').count()) === 0, '');
 
-  await page.goto('http://localhost:1420/');
+  await page.goto(`${new URL(page.url()).origin}/`);
 
   const active = await call('active_runs');
   check('no run is left in flight', active.length === 0, `active: ${JSON.stringify(active)}`);

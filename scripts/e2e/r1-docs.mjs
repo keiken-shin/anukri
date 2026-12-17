@@ -44,7 +44,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const visible = (s) => (s || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
 
 const browser = await chromium.connectOverCDP('http://127.0.0.1:9223');
-const page = browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().includes('localhost:1420'));
+const page = browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().match(/\/\/(localhost:\d+|tauri\.localhost)\//));
 if (!page) {
   console.error('Could not find the app page.');
   process.exit(2);
