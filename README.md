@@ -54,7 +54,7 @@ The mark is a bindu (the point of intent) and a shirorekha (the Devanagari headl
 - Web search is off until you turn it on in a chat. When it is on, the search words go to DuckDuckGo.
 - There is no telemetry. The fonts are bundled with the app, so they are not fetched from the internet.
 - A security policy stops the screen from loading anything from the internet. A picture link in an answer stays a link.
-- The screen runs on Microsoft WebView2. Its update checks and reports are turned off, but it still opens one connection to Microsoft at start. See [the setup guide](docs/setup-guide.md#what-leaves-the-pc).
+- The screen runs on Microsoft WebView2. Its update checks and reports are turned off, but at start it still downloads the Windows Microsoft account's profile and picture from `substrate.office.com`. No Anukri data is sent. See [the setup guide](docs/setup-guide.md#what-leaves-the-pc).
 
 ## Status
 

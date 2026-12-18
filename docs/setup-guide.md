@@ -61,9 +61,13 @@ That is all. Start a project, add documents, and ask.
 - One thing is outside Anukri's control.
   The screen runs on Microsoft WebView2, the Edge engine built into Windows.
   Anukri turns off its update checks, feature downloads and error reports.
-  But at start, WebView2 still opens one connection to Microsoft's Office servers.
-  Which Microsoft service it is has not been confirmed; Microsoft's diagnostic data is the likely one.
-  If this matters for your site, have IT check it with an administrator network capture, and test the Windows diagnostic data setting against it.
+  But at start, WebView2 still opens one connection to `substrate.office.com`, Microsoft's Office profile service.
+  If the person is signed in to Windows with a Microsoft account, WebView2 uses that sign-in to download the account's own profile and profile picture.
+  This was found in the WebView2 process memory: the replies are `profileb2` (profile) and `ImageB2` (picture), for the Microsoft Edge app ID.
+  It sends no Anukri data: no questions, no documents, no answers.
+  No app setting stops it. These were tested and did not help: about 25 Edge sign-in and account switches, and WebView2 private mode.
+  If this matters for your site, IT can block outgoing internet for `msedgewebview2.exe` with a firewall rule (Anukri does not need it; Ollama and web search go through Anukri itself, not WebView2).
+  This rule was not tested here, because it needs administrator rights, and it also affects other apps that use WebView2.
 
 ## Where the data is
 
