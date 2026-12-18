@@ -51,6 +51,7 @@ import {
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Kbd } from "@/components/ui/kbd";
 import { Button } from "@/components/ui/button";
+import { CUSTOM_TITLE_BAR } from "./TitleBar";
 
 const MOD = navigator.platform.toLowerCase().includes("mac") ? "⌘" : "Ctrl";
 
@@ -317,7 +318,11 @@ export function AppSidebar() {
 
   return (
     <Sidebar collapsible="icon">
-      <SidebarHeader className={cn("pt-4 pb-3", collapsed ? "items-center px-2" : "px-3")}>
+      {/* The header's empty space moves the window too, like a title bar. */}
+      <SidebarHeader
+        data-tauri-drag-region={CUSTOM_TITLE_BAR || undefined}
+        className={cn("pt-4 pb-3", collapsed ? "items-center px-2" : "px-3")}
+      >
         <Brand />
       </SidebarHeader>
 
