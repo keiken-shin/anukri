@@ -137,7 +137,9 @@ export function SaveAnswerMenu({ markdown }: { markdown: string }) {
           {saved ? <Check /> : <Download />}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-52">
+      {/* Upward: the button sits just above the chat box, which floats over
+          the bottom of the chat, so a menu opening down landed on it. */}
+      <DropdownMenuContent side="top" align="start" className="w-52">
         {OPTIONS.map((o) => (
           <DropdownMenuItem key={o.format} onSelect={() => choose(o.format)}>
             <o.icon />

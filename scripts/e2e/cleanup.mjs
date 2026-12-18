@@ -1,6 +1,6 @@
 // Remove everything an end-to-end check created.
 //
-// Finds by the tag (E2E-PHASE1 by default) rather than by remembered ids, so it also clears
+// Finds by the tag (every E2E- tag by default) rather than by remembered ids, so it also clears
 // anything left behind by an earlier failed run. Prints the counts before and
 // after so the user's own data can be seen to be untouched.
 
@@ -8,8 +8,8 @@ const { chromium } = await import(
   'file:///D:/Projects/Experimental/meow/verdant/node_modules/playwright/index.mjs'
 );
 
-// Pass the tag to clean, e.g. `node cleanup.mjs E2E-PHASE2`.
-const TAG = process.argv[2] || 'E2E-PHASE1';
+// Pass one tag to clean only that, e.g. `node cleanup.mjs E2E-PHASE2`.
+const TAG = process.argv[2] || 'E2E-';
 
 const browser = await chromium.connectOverCDP('http://127.0.0.1:9223');
 let page = null;

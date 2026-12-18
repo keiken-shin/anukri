@@ -86,7 +86,13 @@ try {
 } catch (e) {
   check('the script ran to the end', false, String(e && e.stack ? e.stack : e));
 } finally {
-  if (projectId) await call('delete_project', { id: projectId }).catch(() => {});
+  if (projectId) {
+    // Deleting a project keeps its chats as loose chats, so remove the test's own.
+    for (const s of await call('get_project_sessions', { projectId }).catch(() => [])) {
+      await call('delete_session', { id: s.id }).catch(() => {});
+    }
+    await call('delete_project', { id: projectId }).catch(() => {});
+  }
   await page.goto(`${origin}/`).catch(() => {});
 }
 const failed = results.filter((r) => !r.pass);

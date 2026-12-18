@@ -89,9 +89,10 @@ try {
   await menu.waitFor({ timeout: 5000 });
   const items = await menu.locator('[role="menuitem"]').allInnerTexts();
   check('the menu offers Word, Markdown and PDF', items.join('|').replace(/\n/g, ' ') === 'Word document .docx|Markdown .md|PDF .pdf', items.join(' | '));
+  await sleep(400); // let the open animation (a short slide) finish
   const b = await button.boundingBox();
   const m = await menu.boundingBox();
-  check('the menu opens next to its button', !!b && !!m && m.y >= b.y + b.height - 1 && Math.abs(m.x - b.x) < 4,
+  check('the menu opens next to its button', !!b && !!m && (m.y >= b.y + b.height - 1 || m.y + m.height <= b.y + 1) && Math.abs(m.x - b.x) < 4,
     `button ${JSON.stringify(b)} menu ${JSON.stringify(m)}`);
   await page.screenshot({ path: `${OUT}\\export-menu.png` });
   await page.keyboard.press('Escape');
