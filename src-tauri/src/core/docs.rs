@@ -853,13 +853,10 @@ fn endpoint(db: &Database) -> String {
 }
 
 fn read_object_bytes(app: &tauri::AppHandle, id: &str) -> Result<Vec<u8>, String> {
-    // The id is only accepted as a bare file name, so it cannot point outside
-    // the object store.
-    if std::path::Path::new(id).file_name().and_then(|n| n.to_str()) != Some(id) {
-        return Err("That is not a stored file.".into());
-    }
-    let dir = crate::commands::objects::get_objects_dir(app)?;
-    std::fs::read(dir.join(id)).map_err(|e| format!("Could not open the stored file: {}", e))
+    // One guard for the object store, in commands::objects, rather than a
+    // second copy of the rule here that could drift from it.
+    let path = crate::commands::objects::object_path(app, id)?;
+    std::fs::read(path).map_err(|e| format!("Could not open the stored file: {}", e))
 }
 
 /// The project's linked folder, when it has one that exists.

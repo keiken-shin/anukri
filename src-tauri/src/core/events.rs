@@ -61,6 +61,29 @@ pub enum RunEvent {
         /// `messages` table.
         preview: String,
     },
+    /// The run has stopped and is waiting for the person to allow or refuse
+    /// one tool call. The run makes no progress at all until an answer
+    /// arrives through `answer_permission`, or the run is cancelled.
+    PermissionRequested {
+        run_id: String,
+        idx: usize,
+        /// Answer with this id. One id, one answer.
+        request_id: String,
+        tool_name: String,
+        /// One line in plain words, e.g. "Run cargo test".
+        summary: String,
+        /// Exactly what will happen on yes: the command as it will be
+        /// spawned, or the text that will be replaced.
+        detail: String,
+    },
+    /// The question has gone away, because it was answered or because the run
+    /// stopped. `allowed` is false in every case except a clear yes.
+    PermissionResolved {
+        run_id: String,
+        idx: usize,
+        request_id: String,
+        allowed: bool,
+    },
     /// A row was written to `messages`, so the UI can refetch just that one.
     MessageSaved {
         run_id: String,
@@ -96,6 +119,8 @@ impl RunEvent {
             RunEvent::Token { .. } => "token",
             RunEvent::ToolCall { .. } => "tool_call",
             RunEvent::ToolResult { .. } => "tool_result",
+            RunEvent::PermissionRequested { .. } => "permission_requested",
+            RunEvent::PermissionResolved { .. } => "permission_resolved",
             RunEvent::MessageSaved { .. } => "message_saved",
             RunEvent::StepFinished { .. } => "step_finished",
             RunEvent::RunFinished { .. } => "run_finished",
@@ -115,6 +140,8 @@ impl RunEvent {
             | RunEvent::Token { run_id, .. }
             | RunEvent::ToolCall { run_id, .. }
             | RunEvent::ToolResult { run_id, .. }
+            | RunEvent::PermissionRequested { run_id, .. }
+            | RunEvent::PermissionResolved { run_id, .. }
             | RunEvent::MessageSaved { run_id, .. }
             | RunEvent::StepFinished { run_id, .. }
             | RunEvent::RunFinished { run_id, .. } => run_id,

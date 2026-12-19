@@ -545,32 +545,122 @@ Evidence (`scripts/e2e/r1-docs.mjs`, against the real app, 19/19 passed):
 The test files are made by `scripts/e2e/make-fixtures.py`.
 Phase 1 (23/23) and Phase 2 (22/22) still pass, with Phase 2 updated for the global `user_facts`.
 
-### Phase 3. Tools, checks, and isolation
+### Phase 3. Tools, checks, and isolation - BUILT 2026-12-19
 
 Goal: the app can change files and run commands, safely, and prove what it did.
 
-Work:
-
-- Tools: `read_file`, `edit_file`, `run_command`, and keep `web_search`.
-- `core/permission.rs` with the safe, ask, and auto policies and the command allow-list.
-- A git worktree per run, with approve and discard.
-- The three checkers from D4, with retry on failure.
-- Fix the path traversal in `read_object_*`.
-
 Done when: a run edits a file in a worktree, runs the tests, fails a check, retries, passes, and you approve the diff.
+**Met**, end to end in the running app, with the real model, in one run of 14 steps:
+`npm test` failed, the model read the files, used `edit_file`, ran the test again and got the command wrong, ran it a third time, and it passed.
+The project itself still failed at that point, because nothing had been approved yet - which is the whole point of the worktree.
+`scripts`-free e2e in the scratchpad drove the window's own `invoke`, pressed the real buttons, and read the files on disk.
 
-### Phase 4. The code map
+#### What was built
+
+- **T3.1 Tools - done.** `edit_file`, `write_file`, `run_command`, in `core/tools/edit.rs`.
+  `edit_file` replaces an exact piece of text rather than applying a model-written diff.
+  The gate measured why: a 27B model produces a correct unified diff rarely and a correct exact-match replacement reliably, and "that text appears 3 times" is something it can act on where "patch does not apply at line 42" is not.
+  They are offered **only** when the run has a scratch copy, so a session without one gets exactly the Phase 1 tool set.
+- **T3.2 `core/permission.rs` - done.** Pure: it parses text and returns a decision, and never touches the filesystem or spawns anything, which is what makes a security boundary testable.
+  Three rules shape it: no shell ever; allowed means reading the repository and building or testing it; some programs never run however the question is phrased.
+- **T3.3 A worktree per run - done.** `core/worktree.rs`. Detached, so no branch is left behind, and under the app's data folder, so a run in flight never shows up in the person's file explorer or their own `git status`.
+  Approve applies the patch to the working tree and commits nothing: their branch, staging area and history are left exactly as they were.
+- **T3.4 Schema conformance - done, by the tools themselves.** Each tool validates its own arguments and returns a mechanical error the model acts on. A separate checker would be a second copy of the same rule.
+- **T3.5 Diff applies - done.** `Worktree::applies_to_project`, `git apply --check`. It is also what makes approval honest: there is no point showing a diff and a button if pressing the button would half-apply it. The Apply button is replaced by the reason when it would not fit.
+- **T3.6 Tests and typecheck - done.** `core/checks.rs` reads `package.json` and `Cargo.toml` and tells the model, in the prompt, how this project checks itself. Only when the run can change files: telling a read-only run how to run the tests is prompt it cannot use, paid for in tokens.
+- **T3.7 Retry - done, by the existing loop.** A failed check comes back as tool output and the model acts on it. Seen working: the model ran `npm run typecheck`, read the failure, and reported it rather than claiming success.
+- **T3.8 Path traversal in `read_object_*` - fixed.** The four Tauri commands in `commands/objects.rs` joined a web-view-supplied id straight onto the object folder. `delete_object` was the dangerous one. One guard, `object_path`, now requires a UUID; `core/docs.rs` uses it too, so there is one rule rather than three copies.
+
+#### Decisions made while building
+
+- **D7 confirmed: no shell, ever.** The command string is parsed into a program and arguments and spawned directly.
+  This is not a detail: an allow-list that checks the first word is worthless if a shell gets the string afterwards, because `git status && rm -rf .` passes any check that only looks at `git`.
+- **Approval is a real wait.** The loop parks on a channel; it does not poll. Cancelling a run closes its questions, so a cancelled run never sits waiting on a prompt nobody will answer. Every failure path - cancel, shutdown, a dropped window - reads as **no**.
+- **A reloaded window can find its question again** (`pending_permissions`). Without it, reloading while a run is parked left the run waiting for an answer that no longer had a button to come from, and the only way out was to cancel.
+- **A run that cannot make a scratch copy does not start.** Quietly dropping the write tools looks like the app ignoring a switch the person deliberately turned on. The error says to run `git init`.
+- **A run that changed nothing discards its own scratch copy.** Found by checking `git worktree list` after testing: an unreviewed worktree stayed forever, filling the disk and cluttering the person's own repository.
+
+#### Bugs this phase found, that tests had not
+
+- **The editing switches never appeared in the tool menu.** `list_tools` built its context the way a run does, and the write tools are absent until a run has a worktree, so the menu never offered them and nothing could be switched on. No unit test caught it: every test built a context by hand. `list_tools` now asks `worktree::usable` and reports `can_edit` with a reason.
+- **A newline parsed as a space.** `cargo test\nrm -rf .` flattened into one command that was neither, because whitespace was handled before the shell characters. Caught by a test written for exactly that.
+- **Windows verbatim paths broke git.** `fs::canonicalize` returns `\\?\C:\...`; git reads the leading slashes as a URL-ish prefix and fails. Every path handed to git now goes through `git_arg`.
+- **`npm` is not an `.exe`.** On Windows `npm`, `npx` and `tsc` are `.cmd` shims, and `Command::new("npm")` simply fails. The OS only applies `PATHEXT` when a shell is involved, and there is deliberately no shell, so `exec::resolve_program` does the lookup by hand.
+
+#### Not a bug, worth knowing
+
+Approving a change can rewrite **every** line ending in the file, not just the edited line.
+This is git doing what the repository's own config asks: with `core.autocrlf=true`, `git apply` writes CRLF.
+Checked rather than assumed: `git checkout -- <file>` produces exactly the same bytes, and the worktree checkout had CRLF all along.
+The app does not pin `core.autocrlf`, on purpose: it goes through git precisely so a project gets the line endings its own config asks for.
+
+#### Still open in Phase 3
+
+- **A worktree with changes nobody answers is kept forever.** That is correct while the diff is waiting, but there is no housekeeping for a person who never answers. Filed as T9.15.
+- **The permission prompt has no keyboard shortcut.** Enter is deliberately not "allow". Whether a shortcut is wanted at all is a design decision, not an oversight.
+
+### Phase 4. The code map - BUILT 2026-12-19
 
 Goal: a big repository fits in a small prompt.
 
-Work:
+**Done when, and it is done.**
+Asked "which file defines `drive`, and on which line?" against this repository, the model answered `src-tauri/src/core/run.rs, line 475` in **one step with no tool call at all**, reading it straight from the map.
+Line 475 is `async fn drive(`.
+The graph page draws the map: 154 files, 1407 definitions, 444 imports.
 
-- `core/map.rs` with tree-sitter for Rust and TypeScript.
-- Symbols, definitions, references, and imports, built deterministically and cached.
-- Register the map as a context source, so the assembler can query it.
-- Re-point the graph page at the map.
+#### What was built
 
-Done when: a question about this repository is answered using the map, with no full file in the prompt, and the graph page draws the map.
+**T4.1 tree-sitter for Rust and TypeScript.**
+`tree-sitter` 0.27.3 with `tree-sitter-rust` 0.24.2, `tree-sitter-typescript` 0.23.2 and `tree-sitter-javascript` 0.25.0.
+The symbols come from each grammar's own shipped `tags.scm`, so upstream keeps them right as the languages change.
+Parsed, never pattern-matched: a test proves a `fn` inside a comment or a string is not reported as a definition.
+
+**T4.2 the map, built and cached.**
+`core/map.rs`: `Symbol { name, kind, line }`, `FileMap { path, language, symbols, imports }`, `CodeMap`.
+`MapCache` holds what was read per file, keyed on size and modified time, so a rebuild only parses what changed.
+Measured on this repository in a release build: a cold build is 321 ms; a warm one in the running app is **18 ms**.
+
+**T4.3 the map as a context source.**
+New `Kind::CodeMap` in the assembler.
+It is offered only when the run has file tools, because a map is a set of places to look and without `read_file` the model cannot go to any of them.
+Built from `ctx.root`, which is the scratch copy when a run can edit, so the model's map matches the files it is changing.
+
+**T4.4 the graph page draws it.**
+An **Ideas / Code** switch on the Knowledge Graph page, and a project picker when more than one project has a folder.
+In Code it shows one node per file with its name and how much it defines, coloured by language, with one arrow per import.
+Click a file and only its own imports stay lit; the rest drop away.
+Phase 5's T5.3 wants two indexes on this page, so this is a switch rather than a replacement.
+
+#### Decisions made while building
+
+- **Imports are parsed, not scanned, and include fully-qualified paths.** A `use`-only reader reported no link between `run.rs` and `map.rs`, which plainly depend on each other: `run.rs` calls `crate::core::map::build` without importing it.
+- **A specifier is matched against files that really exist**, by the tail of its path, instead of reimplementing each language's resolver. One rule covers `crate::core::map`, `@/stores/runStore` and `./sibling`. A package from outside the project matches nothing and is dropped, so there is never an arrow to a file the model cannot open.
+- **An ambiguous import is not guessed.** Two files with the same tail means no edge. A wrong arrow is a false claim about someone's own project.
+- **The map is rendered to the room left in the prompt, not to a fixed size.** The assembler decides, because how much fits is only known once the sections above it are paid for.
+- **No cache in the database.** It is derived from files that are right there, a stale row would be worse than no row, and losing it on restart costs one slow build.
+- **The map comes before the document passages**, and takes the room it needs. A map exists only when the project has a folder of code, so a project of documents alone has none and loses nothing.
+
+#### Bugs this phase found that tests had not
+
+1. **TypeScript's own tags query finds almost nothing.** It covers only what TypeScript adds: interfaces, signatures, abstract classes. A plain `class` or `function` is JavaScript syntax and its patterns live in the JavaScript grammar, which the TypeScript crate does not ship. Joining the two took the map from **73 files to 154** and from 809 definitions to 1385.
+2. **The query was compiled once per file.** Mapping this repository took **13 seconds**. The query text never changes. Compiling it once took it to 1 second in a debug build.
+3. **A `.tsx` file parsed as TypeScript loses every symbol.** The first element becomes an error node. TSX is its own grammar. A test holds that line.
+4. **The cache evicted the project every time a run edited anything.** One cache serves every project, and a run that can edit maps its worktree, so pruning everything not seen in that walk threw away the project's own entries. Now it prunes only under the root just walked.
+5. **`render` ran past its own budget.** It spent the whole budget on the first files, then added the remaining file names on top: a 15124-character budget produced 18882. The assembler then dropped the section **whole**, so the prompt had no map at all. Now the file names are paid for first and the rest is spent upgrading files to their symbols.
+6. **The map was in the prompt and useless.** At a fixed cap of a tenth of the window it came through as 154 file names with no definitions. The report said "code map, 4349 tokens, included", and the model went back to searching the files one by one: 5 steps with `grep_files` and `read_file`. A test now fails if a map that has room is still trimmed.
+7. **A bad project id leaked `Query returned no rows` to the screen.**
+
+#### A known limit, not a bug
+
+On a repository this size with a 32768-token window, the map needs about 9300 tokens and the document passages are then dropped, which the context report says in plain words.
+That is the right trade for a project of code, and a project of documents has no map at all.
+A smaller repository fits both; this one does not.
+
+#### Still open in Phase 4
+
+- **T9.16: the code map has no relevance ranking.** Every file is treated alike, so on a repository larger than this one the files the question is about may be the ones trimmed to a bare name. Ranking needs the question, which is Phase 5 territory.
+- **References are not collected.** The plan said "symbols, definitions, references, and imports". Definitions and imports are built; references between symbols are not. `grep_files` answers "who calls this", and a half-right reference graph would be worse than none. Filed as **T9.17**.
+
 
 ### Phase 5. Surfaces
 
@@ -741,10 +831,10 @@ State is one of: planned, in progress, done, deferred, blocked.
 - T3.8 Fix `read_object_*` path traversal. planned.
 
 ### Phase 4
-- T4.1 tree-sitter for Rust and TypeScript. planned.
-- T4.2 Symbol map build and cache. planned.
-- T4.3 Register the map as a context source. planned.
-- T4.4 Re-point the graph page at the map. planned.
+- T4.1 tree-sitter for Rust and TypeScript. DONE 2026-12-19. Three grammars, not two: TypeScript's own tags query needs JavaScript's to find a plain class or function.
+- T4.2 Symbol map build and cache. DONE 2026-12-19. Cold 321 ms, warm 18 ms on this repository.
+- T4.3 Register the map as a context source. DONE 2026-12-19. Kind::CodeMap, rendered to the room that is left.
+- T4.4 Re-point the graph page at the map. DONE 2026-12-19. An Ideas / Code switch; Phase 5's T5.3 wants both.
 
 ### Phase 5
 - T5.1 Run view. planned.
@@ -772,6 +862,201 @@ State is one of: planned, in progress, done, deferred, blocked.
 - T6.16 Persona pictures: 16 abstract pictures made with the local ComfyUI, one picked at random for each new persona (migration 014), changeable in the persona editor. **done 2026-12-16.**
 - T6.17 Session previews held the model's `<think>` text. **done 2026-12-16**: the preview now stores the answer only, and Search hides old previews that are only reasoning.
 
+### Phase 7. Adopt the prototype design system
+
+A design pass was made from `docs/design/claude-design-brief.md` and exists as a
+working prototype at `Anukri prototype.html`. It is not a skin: it answers
+every one of the seven needs listed in section 8 of that brief, and it names
+the parts that answer them (`ProofPair`, `GivenAs`, `ReadState`,
+`DraftWithVersions`, `MemoryNote`).
+
+What it brings that the app does not have:
+
+- **Three surface levels** instead of one: `--desk` behind, `--sheet` for the
+  panels resting on it, `--paper` for document passages. This is what produces
+  the rounded, separately padded sections.
+- **A marker colour** (`--marker`, highlighter yellow) used for citations, so
+  grounding has a look of its own rather than being ordinary text.
+- **Paper stays paper in dark mode** (`--paper:#dedad5` on a dark desk), so a
+  quoted passage always reads as a quoted passage.
+- **Three radii** (tab 3, control 6, panel 10) in place of one flat 8px.
+- **A reading typeface for documents** (Source Serif 4) separate from the UI
+  typeface (Atkinson Hyperlegible Next, an accessibility face).
+
+Four things conflicted with decisions already made. **Settled with the user on
+2026-12-18:**
+
+1. **Accent. Decided: keep ours.** Neel `#33387F`, Peacock and Graphite stay,
+   as chosen in T6.7. The prototype's plum is not adopted. Its `--marker`
+   yellow is a separate, additional token and does not clash.
+2. **Typeface. Open, with the evidence gathered 2026-12-18.** The app runs IBM
+   Plex Sans Variable with IBM Plex Mono, both self-hosted through
+   `@fontsource`, and has **no document face at all**. A specimen was built on
+   real content (the part number `1IO5-l0B`, a manual passage, a figures
+   table) and shown in the running browser. What it measured:
+   - Plex Sans cannot tell `I` from `l`: both are bare vertical strokes. It
+     cannot tell `O` from `0` either.
+   - **The cheap fix does not work.** `font-feature-settings: "zero" 1` on the
+     bundled variable Plex Sans changed nothing; the zero stayed unslashed.
+     This was checked on screen, not assumed.
+   - Atkinson Hyperlegible Next separates all of them: `I` has serifs, `l` has
+     a tail, `1` has a flag and a base, and the zero is slashed by default.
+   - Cost of Atkinson: wider (less text per line), static weights rather than
+     variable, a distinctive look, and it drops the Plex family match with the
+     brand.
+   - For documents, Source Serif 4 read best of the three tried; IBM Plex
+     Serif was more cramped and Literata heavier.
+   This matters because the users read part numbers and section references in
+   maintenance manuals, where misreading `1IO5-l0B` is a correctness failure,
+   not a matter of taste.
+3. **shadcn/ui. Decided: it stays.** T6.11 is not undone. The prototype is
+   adopted *through* the token layer in `src/index.css`, never by replacing
+   shadcn parts.
+4. **Paper in dark mode. Shown on 2026-12-18**, side by side against a passage
+   on the dark sheet; awaiting the user's pick.
+
+Tasks. **Order decided 2026-12-18: foundation first (T7.1, T7.2, T7.3), then
+Phase 3, then the screens (T7.4 onward).** Reason: Phase 3 builds three screens
+the prototype does not cover (the permission prompt, the diff approval, the run
+view). Building them on the old look and redesigning after would build them
+twice, and the permission prompt is a safety surface that should be written in
+the new plain voice the first time.
+
+- T7.1 Tokens. **done 2026-12-18.** `src/index.css` gained the three surfaces,
+  the marker and a wider step between desk and sheet. The step in lightness was
+  0.011, which the eye cannot see; it is 0.045 in light and 0.060 in dark.
+  `--paper` is the sheet in light and a warm light grey in dark, so a quoted
+  passage stays on paper either way. `--radius` moved from 0.5rem to 0.625rem,
+  which makes the derived shadcn steps land on 6px for controls and 10px for
+  panels, the scale the prototype used, with no new radius names. Neel,
+  Peacock and Graphite are untouched, and no shadcn part was replaced.
+  Corrected the same day: the sidebar was first given the desk colour, which
+  left it as a flat band beside a floating page. It takes `--card` now, like
+  the other sheets. See T7.2 for the tones as they stand.
+- T7.2 Shell. **done 2026-12-18**, then reworked the same day after a review
+  of the running app. The window is now one desk with three sheets on it: the
+  sidebar, the page, and the knowledge graph while it is open. Each is
+  rounded, bordered and padded away from the next.
+  - The brand moved out of the sidebar and into the title bar, so the mark and
+    the minimize / maximize / close buttons share one line, as they do in the
+    apps this is measured against. "Local · Private" is gone: it said nothing
+    the user had asked about and read as filler.
+  - The sidebar is shadcn's own `variant="floating"`, which already pads and
+    rounds it. Nothing new was written for it. It needs `top-10!` and a height
+    of `calc(100svh-2.5rem)`, because shadcn pins it with `fixed inset-y-0
+    h-svh` and it would otherwise cover the title bar.
+  - The collapse control is one `PanelLeft` icon in the title bar, in place of
+    the `PanelLeftClose` / `PanelLeftOpen` pair and the hover-swap on the mark.
+  - The graph panel is mounted only while it is open. Closed, it is one
+    `PanelRight` button in the title bar, not a 56px strip of empty sheet.
+    Its header title truncates instead of wrapping under its own buttons.
+  - Tones: in light the desk went to 0.942 and the sheet to 0.992, so the
+    sheet is warm off-white rather than stark white, and the border softened
+    to 0.918. In dark the desk went to 0.155 and the sheet to 0.205. The step
+    is 0.050 in both. A hard border, a shadow and a stark white together made
+    a panel look stuck on rather than resting; the tone step carries it now.
+  Checked in the running app: Projects and a real chat, light and dark,
+  sidebar open and collapsed, graph open and closed.
+- T7.3 Typeface. **done 2026-12-18.** Atkinson Hyperlegible Next for the
+  interface, Source Serif 4 for quoted passages, IBM Plex Mono kept for code.
+  IBM Plex Sans is removed, and so are the four faces tried and rejected
+  (Atkinson Mono, IBM Plex Serif, Literata, the older Atkinson). All three are
+  self-hosted through `@fontsource`; nothing is fetched from the internet.
+- T7.11 Our own iconography, and quiet scrollbars. **partly done 2026-12-19.**
+  - **Icons.** `src/components/icons/Panel.tsx` holds the first icon we drew
+    ourselves: the panel toggle, as a rounded frame with a solid rounded pane
+    inside it. Lucide is sharp and technical, 2px strokes and small radii,
+    and next to the rounded sheets it read as a diagram of a layout rather
+    than a thing to pick up. The new one is in both title-bar buttons. It
+    keeps lucide's contract, a 24x24 box coloured by `currentColor`, so an
+    icon can be swapped either way without touching anything around it.
+    **Open: the rest of the set.** Every other icon in the app is still
+    lucide. Drawing all of them is its own piece of work and should be
+    decided on its own, not slipped in here.
+  - **Micro-interactions.** At rest the pane inside the panel icon is a thin
+    bar against its own side of the frame. Point at the button and it widens
+    inward into the full pane over 200ms, its outer edge pinned, so the icon
+    acts out what the click is about to do before the click happens. `x`,
+    `width` and `rx` are geometry
+    properties on an SVG shape, so they are ordinary CSS properties and
+    transition like any other; the two shapes and the timing live together in
+    `index.css` under `.panel-icon-pane`, which drops the transition under
+    `prefers-reduced-motion`.
+    **Corrected 2026-12-19.** The first version tied the shape to whether the
+    panel was open, so the icon changed on click. That was a misreading of
+    the recording Anubhav shared: it shows a resting state and a hover state,
+    and the movement belongs to the pointer arriving, not to the panel's
+    state. The movement is driven by `.panel-btn:hover` now, which is also
+    why it lives in CSS rather than in the component. Anubhav then moved the
+    resting bar from the middle of the frame to its own side, so the icon
+    says which panel it belongs to even before you reach for it; the pane
+    now only fattens, it does not travel.
+  - **The hover chip.** The title-bar buttons take the same lift a sidebar
+    row gets when you point at it (`--sidebar-accent`, `rounded-md`, 32px),
+    so a control in the title bar answers the pointer the way every other
+    control in the app does. They used an ad-hoc `foreground/6%` wash before.
+  - **Scrollbars.** The bar is always visible, quiet rather than hidden, with
+    a small chevron at each end. It says how long the list is and where you
+    are in it, and a bar that appears only once you reach for it cannot
+    answer either question before you reach.
+    **Changed 2026-12-19**, after a first version that hid the bar until the
+    pointer was on the section. That version worked, and was wrong: Anubhav
+    asked for the bar to stay. `useQuietScrollbars` and the `sb-live` class
+    are deleted. The engine findings below were paid for and are kept,
+    because the next person to try a hover-driven scrollbar here will hit
+    every one of them.
+  - **Engine findings.** Measured in the running app on 2026-12-19, in
+    WebView2:
+    - A bare `::-webkit-scrollbar-*` rule works.
+    - A **class**-scoped rule works: `.x::-webkit-scrollbar-thumb` applies,
+      and swapping the class repaints the bar.
+    - An **attribute**-scoped rule never matches, not even with
+      `!important`: `[data-slot="sidebar-content"]::-webkit-scrollbar-thumb`
+      does nothing at all.
+    - **`:hover` never reaches a scrollbar part.**
+      `.x:hover::-webkit-scrollbar-thumb` silently does nothing, so the
+      CSS-only version of this feature cannot work here. The first attempt
+      used `*:hover::-webkit-scrollbar-thumb`, which looks right and is
+      worse than useless: the universal selector makes every bar visible all
+      the time, so it reads as working until you move the mouse away.
+      The way through, if a hover-driven scrollbar is ever wanted again, is
+      a class put on the hovered section from script; a class change forces
+      the element's style to be computed again, and the bar repaints.
+  - `transform` is not applied to a scrollbar part either, so the two
+    chevrons are two drawings rather than one rotated.
+  - `scrollbar-width` must stay unset anywhere in the app: set to anything
+    but `auto`, Chromium drops every `::-webkit-scrollbar-*` rule.
+  - Also removed `.custom-scrollbar`, used twice in `MessageBubbles.tsx` and
+    defined nowhere.
+  - **The two sheets are the same colour.** Asked on 2026-12-19 whether the
+    sidebar and the page were on different tints. Measured, both in the
+    running app and in the screenshot behind the question: both are painted
+    `oklch(0.205 0.012 262)`, and on screen they land one level apart in one
+    channel (`#15171C` against `#14171C`), which is below what an eye can
+    see. The sidebar reads lighter because it is a narrow strip with the dark
+    desk on both sides of it and is full of text, while the page is wide and
+    mostly empty. Nothing was changed. If they should also *look* the same,
+    the lever is the contrast around them, not their own colour.
+  Checked in the running app, light and dark: the bar reads the same with the
+  pointer on a section and away, and the icon's pane was caught part-way
+  through its move rather than only in its two end states.
+- T7.4 `ProofPair`: a claim and its passage readable at the same time, with
+  J and K to step between claims. Answers need 1 in section 8 of the brief.
+  proposed.
+- T7.5 `GivenAs`: the four document modes explained in plain words. Need 4.
+  proposed.
+- T7.6 `ReadState`: reading / ready / failed, with the reason. Need 7. proposed.
+- T7.7 The "a source the model never had" warning. Brief section 6.4. proposed.
+- T7.8 Make Save as Word easy to find. Need 6. proposed.
+- T7.9 The context budget in plain words ("kept free for the answer"). Need 5.
+  proposed.
+- T7.10 `DraftWithVersions`: a long piece as its own document, with versions.
+  proposed.
+
+Not covered by the prototype, and so still to be designed when Phase 3 builds
+them: the permission prompt, the diff approval, and the run view. The brief
+puts these in its section 9, "design only as a second pass".
+
 ### Carried bugs, not yet scheduled
 - T9.1 Tools toggled before the first message are ignored. **fixed 2026-12-17.** Cause: a chat box with no chat yet keeps its switches under an empty id, and the first message creates the chat under a new id, so the switches were looked up under the wrong key. They now move to the new chat when it is created. Checked in the app: Web search switched on in a new chat, and the model searched on the first message.
 - T9.2 Regenerate after a tool call does nothing. **fixed 2026-12-17.** Reproduced in the app: after a tool call the answer's parent is the tool result, and "Answer again" only looked one step up for the question, so it stopped silently. It now walks up to the question. Checked: a second answer appeared ("2 / 2"), and it called the tool again.
@@ -784,6 +1069,42 @@ State is one of: planned, in progress, done, deferred, blocked.
 - T9.8 Web search returned "no results" again and again. **fixed 2026-12-17.** Reproduced: after three quick searches DuckDuckGo answers with status 202 and a bot check page, which the tool read as an empty result, so the model kept searching and kept the block on. Now the block is reported plainly, and no search is sent for 5 minutes. Checked in the app: one search, then a clear "unavailable for about 5 minutes" answer. The app does not try to get past the bot check. A dependable search needs a search service; see section 13.
 - T9.9 A long linked-folder path was cut with no "..." (the title is a flex box, where an ellipsis never shows). **fixed 2026-12-17**, seen in the app.
 - T9.10 The Projects page still said "sessions" after Sessions were removed. **fixed 2026-12-17**: "chats".
+- T9.14 **Nothing turns on the debugging port the e2e scripts need.** Found
+  2026-12-18. `scripts/e2e/*.mjs` all connect to `127.0.0.1:9223`, but
+  `--remote-debugging-port` is not in `additionalBrowserArgs` in either
+  `tauri.conf.json` or `tauri.windows.conf.json` (R1.9 rewrote those args to
+  quiet WebView2), and no script, document or npm script sets it. Started
+  plainly, the app has no debugging port and every e2e script fails to connect.
+  The way through, used on 2026-12-18, is to set
+  `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9223` in the
+  environment before starting the app; WebView2 reads it and Tauri's own args
+  are kept. **Not fixed.** It should either be written into the e2e section of
+  the testing notes or given an npm script, so the checks do not depend on
+  somebody remembering. Leaving the port in the shipped config is the wrong
+  fix: it would open a debugging port on every user's machine.
+- T9.15 **A scratch copy nobody answers is kept forever.** Found 2026-12-19
+  while testing Phase 3. A run that changes nothing now discards its own
+  worktree, and applying or throwing away removes it. But a run whose diff is
+  simply never answered keeps its worktree and its entry in the person's
+  `git worktree list` indefinitely. That is correct while the diff is waiting:
+  the alternative is throwing away work the person has not looked at. What is
+  missing is housekeeping for the person who never answers. **Not fixed.**
+  Decide the rule first - by age, by count, or on the next run for the same
+  chat - rather than guessing one now.
+- T9.16 **The code map has no relevance ranking.** Found 2026-12-19 while
+  testing Phase 4. Every file is treated alike, so when the map does not fit,
+  which files keep their definitions is decided by path order and nothing
+  else. On this repository the whole map fits and the model answers in one
+  step. On a repository twice the size, the file the question is about may be
+  the one trimmed to a bare name, and the model would quietly fall back to
+  searching. **Not fixed.** Ranking needs the question, which is the two-model
+  split in Phase 5. Measure on a larger repository first.
+- T9.17 **References between symbols are not collected.** The Phase 4 plan
+  said "symbols, definitions, references, and imports". Definitions and
+  imports are built and proven; references are not. `grep_files` already
+  answers "who calls this", and a reference graph that is right most of the
+  time would be worse than none, because a wrong edge is a false claim about
+  the person's own code. **Not done, named rather than dropped quietly.**
 - T9.11 The build warns that the identifier `com.anukri.app` ends in `.app`, which clashes with app bundles on macOS. **not done, on purpose for now.** Changing it moves every user's data folder again (the rename just moved it to `com.anukri.app`). It only matters if a macOS build is ever made; decide then.
 - T9.12 The e2e scripts only found the dev app (`localhost:1420`). **fixed 2026-12-17**: they now find the dev app or the installed one (`tauri.localhost`) and take addresses from the page.
 - T9.13 The Save menu under an answer opened downward onto the chat box, which floats over the bottom of the chat, so its PDF row sat under the box's text. **fixed 2026-12-18**: it opens upward, and flips down by itself when there is no room above. Found by the export test's position check.

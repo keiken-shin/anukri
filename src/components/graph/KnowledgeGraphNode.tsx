@@ -12,6 +12,14 @@ type GraphNodeData = {
   selected?: boolean;
   /** 0.0–1.0 — controls visual prominence. Low relevance nodes are de-emphasized. */
   relevance?: number;
+  /**
+   * Small text at the end of the node, in place of the category.
+   *
+   * The code map uses it for the number of definitions in the file. Its nodes
+   * have no real category, and printing the same word on 154 of them said
+   * nothing and took the space that a useful number now has.
+   */
+  badge?: string;
 };
 
 export type KnowledgeFlowNode = Node<GraphNodeData, 'knowledgeNode'>;
@@ -54,9 +62,15 @@ export const KnowledgeGraphNode = memo(function KnowledgeGraphNode({ data, selec
         {data.label}
       </span>
 
-      {/* Category badge */}
-      <span className="text-[9px] text-muted-foreground tracking-wide ml-0.5 uppercase">
-        {data.category}
+      {/* Category badge, or whatever the caller gave instead */}
+      <span
+        className={cn(
+          'text-[9px] text-muted-foreground tracking-wide ml-0.5',
+          !data.badge && 'uppercase',
+          data.badge && 'tabular-nums',
+        )}
+      >
+        {data.badge ?? data.category}
       </span>
 
       {/* Handles — invisible but required for React Flow connections */}

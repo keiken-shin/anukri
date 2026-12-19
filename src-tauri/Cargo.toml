@@ -34,6 +34,11 @@ calamine = "0.40.0"
 zip = "9.9.0"
 quick-xml = "0.42.0"
 pulldown-cmark = { version = "0.13.6", default-features = false }
+tree-sitter = "0.27.3"
+tree-sitter-rust = "0.24.2"
+tree-sitter-typescript = "0.23.2"
+streaming-iterator = "0.1.9"
+tree-sitter-javascript = "0.25.0"
 
 # PDF output through WebView2's own PrintToPdf. Same versions Tauri uses, so
 # the webview handle Tauri gives us has these exact types.

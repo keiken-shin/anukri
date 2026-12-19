@@ -29,6 +29,23 @@ export interface ToolActivity {
 }
 
 /** One source that was offered a place in the prompt. */
+/**
+ * A question the run has stopped on.
+ *
+ * While this is set, the run in Rust is parked: it is awaiting an answer, not
+ * polling. Nothing happens until `answerPermission` is called or the run is
+ * cancelled, so this must never be dismissed without sending an answer.
+ */
+export interface PermissionRequest {
+  idx: number;
+  requestId: string;
+  toolName: string;
+  /** One line, plain words: "Run cargo test". */
+  summary: string;
+  /** Exactly what happens on yes. */
+  detail: string;
+}
+
 export interface SectionReport {
   kind: string;
   label: string;
@@ -62,7 +79,14 @@ export interface RunState {
   /** What went into the prompt and what was left out. */
   context: ContextReport | null;
   error: string | null;
+  /** Set while the run is waiting for the person to allow or refuse a tool. */
+  pending: PermissionRequest | null;
+  /** A write tool succeeded, so the run's scratch copy has a diff to review. */
+  wroteFiles: boolean;
 }
+
+/** The tools whose success means there is something to review. */
+const WRITE_TOOLS = ['edit_file', 'write_file'];
 
 type RunEvent =
   | { kind: 'run_started'; run_id: string; session_id: string; model_id: string; step_cap: number; tools: string[] }
@@ -71,6 +95,16 @@ type RunEvent =
   | { kind: 'token'; run_id: string; text: string }
   | { kind: 'tool_call'; run_id: string; idx: number; tool_name: string; arguments: string }
   | { kind: 'tool_result'; run_id: string; idx: number; tool_name: string; ok: boolean; preview: string }
+  | {
+      kind: 'permission_requested';
+      run_id: string;
+      idx: number;
+      request_id: string;
+      tool_name: string;
+      summary: string;
+      detail: string;
+    }
+  | { kind: 'permission_resolved'; run_id: string; idx: number; request_id: string; allowed: boolean }
   | { kind: 'message_saved'; run_id: string; message_id: string; role: string }
   | {
       kind: 'step_finished';
@@ -106,6 +140,8 @@ interface RunStore {
   start: () => Promise<UnlistenFn | undefined>;
   handleEvent: (event: RunEvent) => void;
   runForSession: (sessionId: string) => RunState | undefined;
+  /** Allow or refuse the tool call a run has stopped on. */
+  answerPermission: (runId: string, requestId: string, allow: boolean) => Promise<void>;
   cancel: (runId: string) => Promise<void>;
   /** Re-attach to runs that are still going, after a reload. */
   resume: () => Promise<void>;
@@ -124,6 +160,8 @@ function emptyRun(e: Extract<RunEvent, { kind: 'run_started' }>): RunState {
     toolActivity: [],
     context: null,
     error: null,
+    pending: null,
+    wroteFiles: false,
   };
 }
 
@@ -215,6 +253,12 @@ export const useRunStore = create<RunStore>((set, get) => ({
               ...s.runs,
               [event.run_id]: {
                 ...run,
+                // Remember that something was written, so the chat knows to
+                // offer the diff when the run ends. Asking the backend after
+                // every run instead would mean an error on the great majority
+                // of runs, which never write anything.
+                wroteFiles:
+                  run.wroteFiles || (event.ok && WRITE_TOOLS.includes(event.tool_name)),
                 toolActivity: run.toolActivity.map((t) =>
                   t.idx === event.idx
                     ? { ...t, ok: event.ok, preview: event.preview, status: event.ok ? 'ok' : 'error' }
@@ -241,6 +285,45 @@ export const useRunStore = create<RunStore>((set, get) => ({
         break;
       }
 
+      case 'permission_requested': {
+        set((s) => {
+          const run = s.runs[event.run_id];
+          if (!run) return s;
+          return {
+            runs: {
+              ...s.runs,
+              [event.run_id]: {
+                ...run,
+                activity: 'Waiting for you',
+                pending: {
+                  idx: event.idx,
+                  requestId: event.request_id,
+                  toolName: event.tool_name,
+                  summary: event.summary,
+                  detail: event.detail,
+                },
+              },
+            },
+          };
+        });
+        break;
+      }
+
+      case 'permission_resolved': {
+        // Clear it whoever answered, including another window or a cancel.
+        set((s) => {
+          const run = s.runs[event.run_id];
+          if (!run) return s;
+          return {
+            runs: {
+              ...s.runs,
+              [event.run_id]: { ...run, pending: null, activity: 'Thinking' },
+            },
+          };
+        });
+        break;
+      }
+
       case 'context_ready': {
         set((s) => {
           const run = s.runs[event.run_id];
@@ -263,6 +346,10 @@ export const useRunStore = create<RunStore>((set, get) => ({
                 stepsUsed: event.steps_used,
                 error: event.error,
                 activity: null,
+                // A finished run has nothing left to ask. Clearing it here as
+                // well means a prompt can never outlive its run and sit on
+                // screen with nothing behind it.
+                pending: null,
               },
             },
           };
@@ -273,6 +360,20 @@ export const useRunStore = create<RunStore>((set, get) => ({
         break;
       }
     }
+  },
+
+  answerPermission: async (runId, requestId, allow) => {
+    // Clear it straight away so the buttons cannot be pressed twice. The
+    // run's own `permission_resolved` event will clear it again, which is
+    // harmless, and arrives even when another window answered first.
+    set((s) => {
+      const run = s.runs[runId];
+      if (!run || run.pending?.requestId !== requestId) return s;
+      return {
+        runs: { ...s.runs, [runId]: { ...run, pending: null, activity: 'Thinking' } },
+      };
+    });
+    await invoke('answer_permission', { requestId, allow });
   },
 
   runForSession: (sessionId) => {
@@ -314,6 +415,11 @@ export const useRunStore = create<RunStore>((set, get) => ({
               tools: [],
               activity: 'Working',
               toolActivity: [],
+              // Set just after, from `pending_permissions`.
+              pending: null,
+              // Not known after a reload. The review card asks the backend
+              // directly when the run ends, so nothing is lost.
+              wroteFiles: false,
               // The live report is gone after a reload. The chat header reads
               // it back with `get_context_report`.
               context: null,
@@ -322,6 +428,43 @@ export const useRunStore = create<RunStore>((set, get) => ({
           },
           runIdBySession: { ...s.runIdBySession, [row.session_id]: row.id },
         }));
+      }
+
+      // A run parked on a permission prompt is waiting on an answer, not
+      // polling, so without this the prompt is gone and the run never moves
+      // again. Put the question back where it was.
+      const waiting = await invoke<
+        {
+          run_id: string;
+          idx: number;
+          request_id: string;
+          tool_name: string;
+          summary: string;
+          detail: string;
+        }[]
+      >('pending_permissions').catch(() => []);
+
+      for (const q of waiting) {
+        set((s) => {
+          const run = s.runs[q.run_id];
+          if (!run) return s;
+          return {
+            runs: {
+              ...s.runs,
+              [q.run_id]: {
+                ...run,
+                activity: 'Waiting for you',
+                pending: {
+                  idx: q.idx,
+                  requestId: q.request_id,
+                  toolName: q.tool_name,
+                  summary: q.summary,
+                  detail: q.detail,
+                },
+              },
+            },
+          };
+        });
       }
     } catch (e) {
       console.error('Could not check for runs still in flight:', e);

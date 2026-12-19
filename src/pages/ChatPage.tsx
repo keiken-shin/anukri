@@ -13,6 +13,8 @@ import { useSessionStore } from '@/stores/sessionStore';
 import { useMessageStore } from '@/stores/messageStore';
 import { startRun, CANVAS_SYSTEM_PROMPT } from '@/services/runs';
 import { useRunStore } from '@/stores/runStore';
+import { PermissionPrompt } from '@/components/chat/PermissionPrompt';
+import { ChangesReview } from '@/components/chat/ChangesReview';
 import { useProviderStore } from '@/stores/providerStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useProjectStore } from '@/stores/projectStore';
@@ -75,6 +77,14 @@ export function ChatPage() {
   const { sessions, createSession, updateSession, deleteSession } = useSessionStore();
   const { messagesBySession, activeVariantIds, setActiveVariant, streamingContent, isStreaming, streamingSessionId, fetchMessages, addMessage, setIsStreaming, setStreamingSessionId, setStreamingContent, stopStreaming } = useMessageStore();
   const { providers, activeModelId, setActiveModel } = useProviderStore();
+  // Subscribed, not read through getState: this has to re-render the moment
+  // the run stops to ask, and again the moment it is answered.
+  const activeRun = useRunStore((s) => (sessionId ? s.runForSession(sessionId) : undefined));
+  const pendingPermission = activeRun?.pending ?? null;
+  const activeRunId = activeRun?.runId ?? null;
+  // Only once the run has stopped. Offering to apply a diff while the model
+  // is still editing would be offering a half-finished change.
+  const showChanges = !!activeRun?.wroteFiles && activeRun.status !== 'running';
   const { settings } = useSettingsStore();
   const { projects } = useProjectStore();
   const { models, modelsLoading } = useModels();
@@ -726,6 +736,15 @@ export function ChatPage() {
           </div>
         )}
       </div>
+
+      {/* A run that has stopped to ask. Sits above the box, because the run
+          will not move until it is answered and the box is where the eye is. */}
+      {pendingPermission && activeRunId && (
+        <PermissionPrompt runId={activeRunId} request={pendingPermission} />
+      )}
+
+      {/* What the finished run changed, and whether to keep it. */}
+      {activeRunId && showChanges && <ChangesReview key={activeRunId} runId={activeRunId} />}
 
       {/* Chat Input */}
       <div className={`relative px-8 pb-6 ${!hasMessages ? 'pt-4' : 'pt-4'}`}>

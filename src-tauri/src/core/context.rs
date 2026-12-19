@@ -50,6 +50,12 @@ pub enum Kind {
     Persona,
     Memory,
     ProjectInstructions,
+    /// How this project checks itself, read from its own `package.json` and
+    /// `Cargo.toml`. Only present when the run can change files.
+    ProjectChecks,
+    /// What each file in the project defines, and on which line. Only present
+    /// when the run has file tools to act on it with.
+    CodeMap,
     Conversation,
     /// Passages found in the documents by searching for the question.
     Documents,
@@ -64,6 +70,8 @@ impl Kind {
             Kind::Persona => "persona",
             Kind::Memory => "memory",
             Kind::ProjectInstructions => "project instructions",
+            Kind::ProjectChecks => "how to check this project",
+            Kind::CodeMap => "code map",
             Kind::Conversation => "conversation",
             Kind::Documents => "document passages",
             Kind::Files => "project files",
@@ -114,6 +122,17 @@ pub struct Inputs {
     pub tools: String,
     pub persona: Option<String>,
     pub project_instructions: Option<String>,
+    /// How the project checks itself, when the run can change files.
+    pub project_checks: Option<String>,
+    /// The code map, when the run has file tools to act on it with.
+    ///
+    /// The map itself, not rendered text. How much of it fits is only known
+    /// once the sections above it have been paid for, so the assembler
+    /// renders it to the room that is actually left. Handing it a string
+    /// meant guessing a size in advance, and the first guess was far too
+    /// small: a real repository came through as a list of file names with no
+    /// definitions, which sent the model back to searching the files.
+    pub code_map: Option<crate::core::map::CodeMap>,
     /// Passages from the documents, best first.
     pub documents: Vec<crate::core::docs::Hit>,
     /// Why the document search could not run, when it failed.
@@ -158,6 +177,34 @@ pub fn assemble(db: &Database, input: Inputs) -> Assembled {
         candidates.push(Section {
             kind: Kind::ProjectInstructions,
             text: format!("# Project\n{}", i.trim()),
+        });
+    }
+
+    if let Some(text) = input.project_checks.as_ref().filter(|c| !c.trim().is_empty()) {
+        candidates.push(Section {
+            kind: Kind::ProjectChecks,
+            text: text.trim().to_string(),
+        });
+    }
+
+    // Before the passages, and deliberately.
+    //
+    // A map exists only when the project has a folder of code, so a project
+    // of documents alone has none and loses nothing here. When a project has
+    // both, the folder is the code, and knowing where things are is what
+    // answers a question about it. The map also takes a share of the room
+    // rather than all of it, so the passages keep a foothold, and both
+    // sections shrink by degrees instead of vanishing.
+    //
+    // Measured the other way round: with the passages first, the map was cut
+    // to file names with no definitions, and the model went back to searching
+    // the files one by one. Four steps instead of one.
+    let code_map = input.code_map;
+    if code_map.as_ref().is_some_and(|m| !m.files.is_empty()) {
+        // The text is filled in below, once the room is known.
+        candidates.push(Section {
+            kind: Kind::CodeMap,
+            text: String::new(),
         });
     }
 
@@ -221,6 +268,29 @@ pub fn assemble(db: &Database, input: Inputs) -> Assembled {
         // Passages are ranked, so when they do not all fit, the weakest go
         // first rather than the whole section.
         let mut cut = 0;
+        // The map is rendered to the room that is left, so it always fits and
+        // is never dropped whole. `render` keeps every file name and trims
+        // only the symbol lists, so the model is never told a file does not
+        // exist.
+        //
+        // The whole room, which is not as greedy as it sounds: the map is
+        // bounded by the project and takes only what its files need, where
+        // the passages would expand to fill anything offered. On a repository
+        // small enough, both fit.
+        //
+        // Measured on this one, which is not: at three quarters of the room
+        // the map lost the file the question was about and the model went
+        // back to searching; at the full room it answered in one step with no
+        // tool call at all. The passages are ranked and drop their weakest
+        // one at a time, so they fail softly. The map does not: a map missing
+        // the one file that matters is a map nobody can use.
+        if s.kind == Kind::CodeMap {
+            if let Some(m) = code_map.as_ref() {
+                let chars = (room as f64 * cpt) as usize;
+                s.text = crate::core::map::render(m, chars).unwrap_or_default();
+                cost = tokens_for(&s.text, cpt);
+            }
+        }
         if s.kind == Kind::Documents {
             let mut n = hits.len();
             while cost > room && n > 1 {
@@ -430,6 +500,8 @@ mod tests {
             tools: String::new(),
             persona: None,
             project_instructions: None,
+            project_checks: None,
+            code_map: None,
             documents: vec![],
             documents_error: None,
             files: vec![],

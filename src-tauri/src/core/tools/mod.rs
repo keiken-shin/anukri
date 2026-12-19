@@ -1,10 +1,10 @@
 //! The tool surface the model is allowed to call.
 //!
-//! Phase 1 ships read-only tools only. `edit_file` and `run_command` are
-//! deliberately absent: they need the git-worktree isolation and the
-//! permission gate that decision D7 schedules for a later phase, and shipping
-//! them without that would be the one shortcut in this plan that is actually
-//! unsafe.
+//! Phase 1 shipped reading only. Phase 3 adds `edit_file`, `write_file` and
+//! `run_command`, and they are offered **only** when the run has a scratch
+//! copy of the project to work in. A session with no worktree gets exactly
+//! the Phase 1 tool set, because a write tool pointed at a person's real
+//! project folder is the one shortcut in this plan that is actually unsafe.
 //!
 //! Layout note: the plan said one file per tool. Four of the five tools share
 //! the same path guard and the same directory walker, so they live together in
@@ -22,6 +22,7 @@
 
 pub mod create;
 pub mod documents;
+pub mod edit;
 pub mod files;
 pub mod memory;
 pub mod web;
@@ -33,9 +34,16 @@ use std::path::{Path, PathBuf};
 /// What a tool is allowed to touch during one run.
 #[derive(Clone, Debug, Default)]
 pub struct ToolContext {
-    /// The canonicalised workspace root. `None` means this session has no
-    /// project directory, and in that case no file tool is offered at all.
+    /// The folder every file tool reads and writes.
+    ///
+    /// When the run has a scratch copy this is the worktree, not the person's
+    /// project, so reads and writes see the same thing and a tool physically
+    /// cannot reach the real files. `None` means this session has no project
+    /// directory, and in that case no file tool is offered at all.
     pub root: Option<PathBuf>,
+    /// The scratch copy backing `root`, when there is one. Its presence is
+    /// what decides whether the writing tools are offered at all.
+    pub worktree: Option<PathBuf>,
     /// Which set of memory blocks this run reads and writes: the project id,
     /// or "" for the blocks that apply everywhere.
     pub scope: String,
@@ -64,6 +72,17 @@ impl ToolContext {
             root,
             ..Default::default()
         }
+    }
+
+    /// Point every file tool at the run's scratch copy.
+    ///
+    /// `root` moves with it, so reading and writing agree: the model sees its
+    /// own edits when it reads a file back, and no tool holds a path to the
+    /// person's real project at all.
+    pub fn in_worktree(mut self, worktree: &Path) -> Self {
+        self.root = Some(worktree.to_path_buf());
+        self.worktree = Some(worktree.to_path_buf());
+        self
     }
 
     pub fn in_scope(mut self, scope: Option<String>) -> Self {
@@ -180,6 +199,12 @@ pub fn definitions(ctx: &ToolContext) -> Vec<Value> {
     }
     if ctx.root.is_some() {
         defs.extend(files::definitions());
+        // Writing is offered only with a scratch copy to write into. Without
+        // one, `root` is the person's real project, and a write tool there
+        // would change their files with nothing to review first.
+        if ctx.worktree.is_some() {
+            defs.extend(edit::definitions());
+        }
     }
     defs
 }
@@ -190,6 +215,7 @@ pub fn all_names() -> Vec<&'static str> {
     names.extend(documents::NAMES);
     names.extend(memory::NAMES);
     names.extend(files::NAMES);
+    names.extend(edit::NAMES);
     names
 }
 
@@ -204,6 +230,19 @@ pub async fn execute(name: &str, args: &Value, ctx: &ToolContext, db: &Database)
         n if documents::NAMES.contains(&n) => documents::run(n, args, ctx, db).await,
         n if memory::NAMES.contains(&n) => memory::run(n, args, ctx, db).await,
         n if files::NAMES.contains(&n) => files::run(n, args, ctx),
+        n if edit::NAMES.contains(&n) => {
+            // Belt and braces. The loop refuses a write tool before it gets
+            // here, but a tool that can change files should not rely on one
+            // caller being careful.
+            if ctx.worktree.is_none() {
+                json!({
+                    "error": "There is no scratch copy of the project for this run, so nothing can be changed. \
+                              The project folder must be a git repository with at least one commit."
+                })
+            } else {
+                edit::run(n, args, ctx).await
+            }
+        }
         _ => json!({
             "error": format!("Unknown tool: {}. Available: {}.", name, all_names().join(", "))
         }),

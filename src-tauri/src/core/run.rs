@@ -27,6 +27,7 @@
 use crate::core::events::{self, RunEvent};
 use crate::core::{calibration, context};
 use crate::core::ledger;
+use crate::core::{approval, permission, worktree};
 use crate::core::tools::{self, ToolContext};
 use crate::db::Database;
 use rusqlite::params;
@@ -547,6 +548,32 @@ async fn drive(
                 (None, extra) => extra,
             },
             project_instructions: ledger::instructions_for_session(db, &input.session_id),
+            // Only when the run can change files. Telling a read-only run how
+            // to run the tests is prompt it cannot use, paid for in tokens.
+            project_checks: ctx
+                .worktree
+                .as_deref()
+                .and_then(crate::core::checks::describe),
+            // Only when the run has file tools to act on it with: a map is a
+            // set of places to look, and without `read_file` the model cannot
+            // go to any of them, so it would be a thousand tokens of nothing.
+            //
+            // Built from `ctx.root`, which is the scratch copy when there is
+            // one, so the model's map matches the files it is editing.
+            code_map: ctx
+                .root
+                .as_deref()
+                .filter(|_| {
+                    input
+                        .tool_names
+                        .iter()
+                        .any(|n| tools::files::NAMES.contains(&n.as_str()))
+                })
+                // The map itself. How much of it fits is the assembler's
+                // decision, made once the sections above it are paid for.
+                .map(|root| {
+                    crate::core::map::build(root, &app.state::<crate::core::map::MapCache>())
+                }),
             documents,
             documents_error,
             files: ledger::project_files_for_session(
@@ -808,7 +835,60 @@ async fn drive(
                     )
                 })
             } else {
-                tools::execute(&name, &args, &ctx, db).await
+                // The permission gate. `Allow` runs, `Refuse` never runs, and
+                // `Ask` stops the run here until the person answers. The run
+                // makes no progress while it waits, which is the point: an
+                // approval the loop does not actually wait for is theatre.
+                match permission::judge_tool(&name, &args) {
+                    permission::Decision::Allow => tools::execute(&name, &args, &ctx, db).await,
+                    permission::Decision::Refuse(why) => json!({ "error": why }),
+                    permission::Decision::Ask => {
+                        let req = approval::describe(&name, &args);
+                        // The State is dropped before the await: nothing from
+                        // the app handle is held while the run is parked.
+                        let (request_id, rx) = app
+                            .state::<approval::ApprovalDesk>()
+                            .open(&run_id, t_idx, req.clone());
+
+                        publish(&app, db,
+                            RunEvent::PermissionRequested {
+                                run_id: run_id.clone(),
+                                idx: t_idx,
+                                request_id: request_id.clone(),
+                                tool_name: req.tool_name.clone(),
+                                summary: req.summary.clone(),
+                                detail: req.detail.clone(),
+                            },
+                        );
+
+                        // A dropped sender means the run was cancelled or the
+                        // app is going away. Both read as no, because no is
+                        // the only safe direction for a default to point.
+                        let allowed = rx.await.unwrap_or(false);
+
+                        publish(&app, db,
+                            RunEvent::PermissionResolved {
+                                run_id: run_id.clone(),
+                                idx: t_idx,
+                                request_id,
+                                allowed,
+                            },
+                        );
+
+                        if allowed {
+                            tools::execute(&name, &args, &ctx, db).await
+                        } else {
+                            json!({
+                                "error": format!(
+                                    "You do not have permission to do this: {}. It was refused. \
+                                     Do not try it again. Say what you were going to do and why, \
+                                     and let the person decide.",
+                                    req.summary
+                                )
+                            })
+                        }
+                    }
+                }
             };
 
             let ok = result.get("error").is_none();
@@ -1000,6 +1080,33 @@ pub async fn start_run(app: AppHandle, input: StartRunInput) -> Result<String, S
         }
     }
 
+    // If the person switched on a tool that writes, cut a scratch copy of the
+    // project for this run. Everything the run reads and writes then happens
+    // there, and their own files are not touched until they approve a diff.
+    //
+    // When the scratch copy cannot be made, the run does not start. The
+    // alternative would be to quietly drop the write tools, which looks like
+    // the app ignoring a switch the person deliberately turned on. The error
+    // says exactly what to do about it.
+    let wants_writes = input
+        .tool_names
+        .iter()
+        .any(|n| tools::edit::NAMES.contains(&n.as_str()));
+    if wants_writes {
+        match ctx.root.clone() {
+            None => {
+                return Err("This chat has no project folder, so there is nothing to change. \
+                            Pick a project folder, or switch the editing tools off."
+                    .into())
+            }
+            Some(project) => {
+                let parent = worktree::parent_dir(&app)?;
+                let wt = worktree::prepare(&project, &parent, &run_id).await?;
+                ctx = ctx.in_worktree(&wt.path);
+            }
+        }
+    }
+
     // Only offer what the user switched on and what this session can actually
     // use. A file tool with no workspace is never advertised.
     let tool_defs: Vec<Value> = tools::definitions(&ctx)
@@ -1035,6 +1142,11 @@ pub async fn start_run(app: AppHandle, input: StartRunInput) -> Result<String, S
 
     let spawn_app = app.clone();
     let spawn_run_id = run_id.clone();
+    // Kept so the run can tidy up after itself. A worktree is only worth
+    // holding on to while there is a diff waiting to be approved.
+    let spawn_worktree = ctx.worktree.clone();
+    let spawn_project = ledger::workspace_root_for_session(&app.state::<Database>(), &input.session_id)
+        .and_then(|r| std::fs::canonicalize(r).ok());
     tauri::async_runtime::spawn(async move {
         let outcome = drive(
             spawn_app.clone(),
@@ -1066,6 +1178,19 @@ pub async fn start_run(app: AppHandle, input: StartRunInput) -> Result<String, S
             },
         );
 
+        // A run that changed nothing has nothing to review, so its scratch
+        // copy is dead weight: it fills the disk and shows up in the person's
+        // own `git worktree list` for a run they will never be asked about.
+        // One that *did* change something is left alone, because its diff is
+        // waiting for an answer.
+        if let (Some(path), Some(project)) = (spawn_worktree, spawn_project) {
+            let wt = worktree::Worktree { project, path };
+            let empty = wt.diff().await.map(|d| d.trim().is_empty()).unwrap_or(false);
+            if empty {
+                let _ = wt.discard().await;
+            }
+        }
+
         spawn_app.state::<RunRegistry>().done(&spawn_run_id);
     });
 
@@ -1073,9 +1198,40 @@ pub async fn start_run(app: AppHandle, input: StartRunInput) -> Result<String, S
 }
 
 /// Ask a run to stop. Whatever it has produced so far is kept.
+///
+/// Closing the run's open questions is part of stopping it. Without that, a
+/// run parked on a permission prompt would never notice the cancel: it is
+/// awaiting an answer, not checking the flag.
 #[tauri::command]
-pub async fn cancel_run(run_id: String, registry: State<'_, RunRegistry>) -> Result<bool, String> {
-    Ok(registry.cancel(&run_id))
+pub async fn cancel_run(
+    run_id: String,
+    registry: State<'_, RunRegistry>,
+    desk: State<'_, approval::ApprovalDesk>,
+) -> Result<bool, String> {
+    let stopped = registry.cancel(&run_id);
+    desk.close_run(&run_id);
+    Ok(stopped)
+}
+
+/// The window's answer to a permission prompt.
+///
+/// Returns false when the question is no longer open: already answered, or
+/// its run has stopped. The window uses that to take a stale prompt down.
+#[tauri::command]
+pub async fn answer_permission(
+    request_id: String,
+    allow: bool,
+    desk: State<'_, approval::ApprovalDesk>,
+) -> Result<bool, String> {
+    Ok(desk.answer(&request_id, allow))
+}
+
+/// Every question still waiting, so a reloaded window can put them back.
+#[tauri::command]
+pub async fn pending_permissions(
+    desk: State<'_, approval::ApprovalDesk>,
+) -> Result<Vec<approval::PendingView>, String> {
+    Ok(desk.pending())
 }
 
 /// Runs still in flight, so a reopened window can tell what is working.
@@ -1085,12 +1241,35 @@ pub async fn active_runs(registry: State<'_, RunRegistry>) -> Result<Vec<String>
 }
 
 /// The tools this build knows about, and whether this session could use them.
+///
+/// This answers a different question from `definitions` during a run. A run
+/// asks "what may the model call right now", and the write tools are absent
+/// until the run has a scratch copy. The menu asks "what may this person
+/// switch on", and a run started from this session *will* cut a scratch copy,
+/// so the write tools belong in the list. Deciding this from the run's own
+/// context left the editing switches out of the menu altogether, which no
+/// test caught: every test built a context by hand.
 #[tauri::command]
 pub async fn list_tools(session_id: Option<String>, db: State<'_, Database>) -> Result<Value, String> {
     let root = session_id
         .as_deref()
         .and_then(|s| ledger::workspace_root_for_session(&db, s));
-    let ctx = ToolContext::with_root(root);
+    let mut ctx = ToolContext::with_root(root);
+
+    // Can a scratch copy actually be made? If not, the editing switches are
+    // still listed, but with the reason, so the person can act on it rather
+    // than wonder where they went.
+    let (can_edit, blocked) = match ctx.root.clone() {
+        None => (false, None),
+        Some(project) => match crate::core::worktree::usable(&project).await {
+            Ok(()) => (true, None),
+            Err(why) => (false, Some(why)),
+        },
+    };
+    if let Some(project) = ctx.root.clone() {
+        ctx = ctx.in_worktree(&project);
+    }
+
     // create_file is always on, so it gets no switch in the tool menu.
     let switchable: Vec<Value> = tools::definitions(&ctx)
         .into_iter()
@@ -1100,6 +1279,9 @@ pub async fn list_tools(session_id: Option<String>, db: State<'_, Database>) -> 
         "available": switchable,
         "all": tools::all_names(),
         "has_workspace": ctx.root.is_some(),
+        "writes": tools::edit::NAMES,
+        "can_edit": can_edit,
+        "edit_blocked_reason": blocked,
     }))
 }
 

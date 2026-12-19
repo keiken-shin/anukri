@@ -14,17 +14,23 @@
 //! Layout note: the plan called the loop file `loop.rs`. `loop` is a Rust
 //! keyword, so it is `run.rs` here, named after the thing it runs.
 
+pub mod approval;
 pub mod blocks;
 pub mod calibration;
 pub mod canvas;
+pub mod checks;
 pub mod context;
 pub mod docs;
 pub mod docx;
 pub mod events;
+pub mod exec;
 pub mod ledger;
+pub mod map;
 pub mod ollama;
+pub mod permission;
 pub mod run;
 pub mod tools;
+pub mod worktree;
 
 /// Characters per token, measured in the Phase 0 gate on `qwen3.8:27b` at both
 /// 8192 and 32768 tokens. The app's old guess of 4 under-counts by about 24%,
