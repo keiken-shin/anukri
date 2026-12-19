@@ -124,9 +124,75 @@ pub async fn get_graph_data(project_id: Option<String>, db: State<'_, Database>)
     Ok(GraphData { nodes, edges })
 }
 
+/// A label reduced to what it means, for comparing two of them.
+///
+/// Lower case, letters and digits only, one space between words. "Step cap",
+/// "step-cap" and "Step  Cap!" all become `step cap`.
+///
+/// Nothing clever on purpose. Extraction run twice over the same chat returns
+/// the same names, so this catches the duplicates that actually happen, and it
+/// can never merge two nodes that a person would call different. "Token
+/// budget" and "context budget" still land as two nodes; telling those apart
+/// needs the embedding model, which is the upgrade if duplicates persist.
+fn node_key(label: &str) -> String {
+    let mut key = String::with_capacity(label.len());
+    let mut space = false;
+    for c in label.chars() {
+        if c.is_alphanumeric() {
+            if space && !key.is_empty() {
+                key.push(' ');
+            }
+            space = false;
+            key.extend(c.to_lowercase());
+        } else {
+            space = true;
+        }
+    }
+    key
+}
+
 #[tauri::command]
 pub async fn create_graph_node(input: CreateNodeInput, db: State<'_, Database>) -> Result<GraphNode, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
+
+    // Dedupe on write (D5). Without it, every extraction adds the same names
+    // again and the index becomes worse than plain text search. The connection
+    // is locked for both the look-up and the insert, so nothing can slip in
+    // between: one node per name per project, always.
+    let key = node_key(&input.label);
+    if !key.is_empty() {
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, label, category, color, x, y, metadata, project_id, created_at, updated_at
+                 FROM graph_nodes WHERE COALESCE(project_id, '') = COALESCE(?1, '')",
+            )
+            .map_err(|e| e.to_string())?;
+        let existing = stmt
+            .query_map(params![input.project_id], |row| {
+                Ok(GraphNode {
+                    id: row.get(0)?,
+                    label: row.get(1)?,
+                    category: row.get(2)?,
+                    color: row.get(3)?,
+                    x: row.get(4)?,
+                    y: row.get(5)?,
+                    metadata: row.get(6)?,
+                    project_id: row.get(7)?,
+                    created_at: row.get(8)?,
+                    updated_at: row.get(9)?,
+                })
+            })
+            .map_err(|e| e.to_string())?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?;
+
+        if let Some(found) = existing.into_iter().find(|n| node_key(&n.label) == key) {
+            // The node that is already there wins, with its position and its
+            // edges. A second copy would be a node the person has to tidy up.
+            return Ok(found);
+        }
+    }
+
     let id = uuid::Uuid::new_v4().to_string();
     let now = crate::core::now_rfc3339();
     let color = input.color.unwrap_or_else(|| category_to_color(&input.category));
@@ -244,4 +310,38 @@ pub async fn record_graph_extraction(input: ExtractionRecord, db: State<'_, Data
         params![id, input.session_id, input.model_id, now, input.node_count, input.edge_count],
     ).map_err(|e| e.to_string())?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::node_key;
+
+    #[test]
+    fn the_same_name_written_differently_is_one_node() {
+        let same = ["Step cap", "step-cap", "  Step  Cap!  ", "STEP CAP", "step/cap"];
+        for name in same {
+            assert_eq!(node_key(name), "step cap", "{name:?}");
+        }
+    }
+
+    #[test]
+    fn two_different_names_stay_two_nodes() {
+        assert_ne!(node_key("Token budget"), node_key("Context budget"));
+        assert_ne!(node_key("Run"), node_key("Runs"));
+        assert_ne!(node_key("read_file"), node_key("read_files"));
+    }
+
+    #[test]
+    fn a_name_with_no_letters_or_digits_has_no_key() {
+        // An empty key means "do not dedupe this", so a label of punctuation
+        // alone is never merged with another one.
+        assert_eq!(node_key("---"), "");
+        assert_eq!(node_key(""), "");
+    }
+
+    #[test]
+    fn digits_and_other_scripts_are_kept() {
+        assert_eq!(node_key("Phase 5"), "phase 5");
+        assert_eq!(node_key("अनुकृ"), "अनुकृ");
+    }
 }
