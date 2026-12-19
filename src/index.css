@@ -1,7 +1,27 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-@import "@fontsource-variable/ibm-plex-sans/wght.css";
-@import "@fontsource-variable/ibm-plex-sans/wght-italic.css";
+/*
+ * Atkinson Hyperlegible Next for the interface. It was drawn by the Braille
+ * Institute so that letters cannot be mistaken for one another, and that is
+ * not decoration here: our users read part numbers and section references out
+ * of maintenance manuals, where reading `1IO5-l0B` wrongly is a mistake, not
+ * a matter of taste. IBM Plex Sans, which this replaces, draws `I` and `l` as
+ * the same bare stroke and `O` and `0` almost alike, and its slashed-zero
+ * feature did nothing in the bundled variable build (checked on screen,
+ * 2026-12-18).
+ *
+ * Source Serif 4 for passages quoted out of a document, so a quotation reads
+ * as a quotation and not as more interface.
+ *
+ * IBM Plex Mono stays for code.
+ */
+@import "@fontsource/atkinson-hyperlegible-next/400.css";
+@import "@fontsource/atkinson-hyperlegible-next/500.css";
+@import "@fontsource/atkinson-hyperlegible-next/600.css";
+@import "@fontsource/atkinson-hyperlegible-next/700.css";
+@import "@fontsource/atkinson-hyperlegible-next/400-italic.css";
+@import "@fontsource-variable/source-serif-4/wght.css";
+@import "@fontsource-variable/source-serif-4/wght-italic.css";
 @import "@fontsource/ibm-plex-mono/400.css";
 @import "@fontsource/ibm-plex-mono/500.css";
 
@@ -15,6 +35,23 @@
  * light steps and cool, toward the ink, in the dark steps.
  * The accent is Neel (indigo) by default; Peacock and Graphite can be chosen.
  *
+ * There are three surfaces, not one, and the difference between them carries
+ * meaning:
+ *
+ *   --background  the desk. The ground everything rests on. Nothing is read
+ *                 off it directly.
+ *   --card        a sheet lying on the desk. Panels, lists, the chat. Sheets
+ *                 are separated by a gap and rounded at the corners, so the
+ *                 eye can see where one piece of work ends.
+ *   --paper       a passage quoted out of a document. It stays light even in
+ *                 dark mode, so a quotation always looks like a quotation and
+ *                 never like more interface. Use it for quoted text only,
+ *                 never for a whole screen.
+ *
+ * --marker is the highlighter. It marks the words in a passage that support a
+ * claim. It is the one place in the app where grounding has a colour of its
+ * own, so do not spend it on anything else.
+ *
  * Components are shadcn/ui, so they read the semantic tokens below
  * (background, foreground, primary, muted, border, ...). New code should use
  * those names, such as `bg-background` or `text-muted-foreground`.
@@ -23,15 +60,31 @@
  */
 
 :root {
-  --radius: 0.5rem;
+  /* 10px panels. The derived steps land on 6px for controls and 14px for the
+     largest surfaces, which is the three-step scale the prototype used. */
+  --radius: 0.625rem;
 
-  /* Paper and ink */
-  --background: oklch(0.986 0.004 85);
+  /* The desk, and the sheets on it. The step between them used to be 0.011
+     in lightness, which the eye cannot see; it is 0.050 now, so a sheet
+     reads as a separate thing resting on a ground. The sheet is warm
+     off-white rather than pure white: three separators at once (a hard
+     border, a shadow and a stark white) make a panel look stuck on instead
+     of resting, so the tone step does the work and the border stays soft. */
+  --background: oklch(0.942 0.005 85);
   --foreground: oklch(0.235 0.022 262);
-  --card: oklch(0.997 0.002 85);
+  --card: oklch(0.992 0.002 85);
   --card-foreground: var(--foreground);
-  --popover: oklch(0.997 0.002 85);
+  --popover: oklch(0.996 0.002 85);
   --popover-foreground: var(--foreground);
+
+  /* A passage quoted out of a document. In light mode it is the sheet. */
+  --paper: oklch(0.995 0.002 85);
+  --paper-foreground: var(--foreground);
+
+  /* The highlighter, for the words that support a claim. */
+  --marker: #ffe45c;
+  --marker-foreground: #1c191f;
+  --marker-line: #8a6c00;
 
   /* Accent (Neel by default; see [data-accent] below): actions, the current place, focus */
   --accent-base: oklch(0.378 0.118 276.1);
@@ -49,17 +102,19 @@
   --success: oklch(0.55 0.1 158);
   --warning: oklch(0.7 0.13 72);
 
-  --border: oklch(0.905 0.007 85);
+  --border: oklch(0.918 0.006 85);
   --input: oklch(0.88 0.008 85);
   --ring: color-mix(in oklch, var(--primary), white 30%);
 
-  --sidebar: oklch(0.968 0.006 85);
+  /* The sidebar is a sheet like the page and the graph, not a band of desk:
+     three pieces of work, each on its own sheet, all on one ground. */
+  --sidebar: var(--card);
   --sidebar-foreground: oklch(0.33 0.02 262);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: oklch(0.925 0.009 85);
+  --sidebar-accent: oklch(0.945 0.008 85);
   --sidebar-accent-foreground: var(--foreground);
-  --sidebar-border: oklch(0.9 0.008 85);
+  --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
 
   --selection: color-mix(in oklch, var(--primary) 20%, var(--background));
@@ -77,10 +132,25 @@
 
 /* Dark: deep blue-black paper, warm light text, a lighter accent. */
 .dark {
-  --background: oklch(0.185 0.012 262);
+  /* The desk goes deeper than the sheets, the same way round as in light.
+     The step is 0.050, matched to light, and the sheet stays close to the
+     desk rather than becoming a pale box: on a dark ground a large light
+     rectangle glares, so the border carries the edge and the tone only
+     lifts the sheet. */
+  --background: oklch(0.155 0.011 262);
   --foreground: oklch(0.93 0.006 85);
-  --card: oklch(0.215 0.013 262);
-  --popover: oklch(0.225 0.013 262);
+  --card: oklch(0.205 0.012 262);
+  --popover: oklch(0.235 0.013 262);
+
+  /* Paper stays paper. A quotation lifted out of a manual is shown on a light
+     ground even here, so the eye reads it as something taken from elsewhere
+     rather than as another panel. Only for quoted passages. */
+  --paper: oklch(0.885 0.008 85);
+  --paper-foreground: oklch(0.235 0.022 262);
+
+  --marker: #f4d849;
+  --marker-foreground: #1c191f;
+  --marker-line: #d9bb35;
 
   --primary: oklch(0.777 0.078 282);
   --primary-foreground: oklch(0.2 0.03 270);
@@ -98,10 +168,10 @@
   --input: oklch(1 0 0 / 0.14);
   --ring: color-mix(in oklch, var(--primary), black 15%);
 
-  --sidebar: oklch(0.165 0.012 262);
+  --sidebar: var(--card);
   --sidebar-foreground: oklch(0.84 0.008 85);
   --sidebar-accent: oklch(0.255 0.014 262);
-  --sidebar-border: oklch(1 0 0 / 0.08);
+  --sidebar-border: var(--border);
 
   --selection: color-mix(in oklch, var(--primary) 32%, var(--background));
   --overlay: oklch(0 0 0 / 0.55);
@@ -143,8 +213,15 @@
 }
 
 @theme inline {
-  --font-sans: "IBM Plex Sans Variable", "Segoe UI", system-ui, sans-serif;
+  --font-sans: "Atkinson Hyperlegible Next", "Segoe UI", system-ui, sans-serif;
+  --font-document: "Source Serif 4 Variable", Georgia, "Times New Roman", serif;
   --font-mono: "IBM Plex Mono", "Cascadia Mono", Consolas, monospace;
+
+  --color-paper: var(--paper);
+  --color-paper-foreground: var(--paper-foreground);
+  --color-marker: var(--marker);
+  --color-marker-foreground: var(--marker-foreground);
+  --color-marker-line: var(--marker-line);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -233,22 +310,126 @@
   }
 }
 
-/* Scrollbars: thin and quiet */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+/*
+ * The pane inside the panel icon.
+ *
+ * At rest it is a thin bar against its own side of the frame. Reach for the
+ * button and it widens into the full pane, so the icon acts out what the
+ * click is about to do before the click happens. The movement belongs to the
+ * button being hovered, not to which panel is open, which is why it lives
+ * here and not in the component.
+ *
+ * `x`, `width` and `rx` are geometry properties on an SVG shape, so they are
+ * ordinary CSS properties here and transition like any other. The curve
+ * starts quickly and settles, which is what makes a small movement read as a
+ * thing moving rather than a picture being swapped.
+ */
+.panel-icon-pane {
+  width: 1.9px;
+  rx: 0.95px;
+  transition:
+    x 200ms cubic-bezier(0.32, 0.72, 0, 1),
+    width 200ms cubic-bezier(0.32, 0.72, 0, 1),
+    rx 200ms cubic-bezier(0.32, 0.72, 0, 1);
 }
-::-webkit-scrollbar-track {
+/* The bar rests against its own side. Its outer edge never moves; on hover
+   it only grows inward, from a thin line into the thick pane. */
+.pane-left {
+  x: 6.3px;
+}
+.pane-right {
+  x: 15.8px;
+}
+.panel-btn:hover .panel-icon-pane,
+.panel-btn:focus-visible .panel-icon-pane {
+  width: 4px;
+  rx: 1.6px;
+}
+.panel-btn:hover .pane-right,
+.panel-btn:focus-visible .pane-right {
+  x: 13.7px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .panel-icon-pane {
+    transition: none;
+  }
+}
+
+/*
+ * Scrollbars.
+ *
+ * The bar is always there. It says how long the list is and where you are in
+ * it, and a bar that appears only once you reach for it cannot answer either
+ * question before you reach. It is quiet instead of hidden.
+ *
+ * The small chevrons at the ends say which way the list runs even when the
+ * thumb is nearly full height, and a bar with ends drawn reads as a made
+ * thing rather than a browser default.
+ *
+ * `scrollbar-width` must stay unset: setting it to anything but `auto` makes
+ * Chromium drop every rule below.
+ */
+:root {
+  --scrollbar-thumb: oklch(0.80 0.012 85);
+  --scrollbar-thumb-hover: oklch(0.68 0.014 85);
+  --scrollbar-up: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23908a82' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 15l7-7 7 7'/%3E%3C/svg%3E");
+  --scrollbar-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23908a82' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 9l7 7 7-7'/%3E%3C/svg%3E");
+}
+.dark {
+  --scrollbar-thumb: oklch(1 0 0 / 0.2);
+  --scrollbar-thumb-hover: oklch(1 0 0 / 0.34);
+  --scrollbar-up: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237e838d' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 15l7-7 7 7'/%3E%3C/svg%3E");
+  --scrollbar-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237e838d' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 9l7 7 7-7'/%3E%3C/svg%3E");
+}
+
+::-webkit-scrollbar {
+  width: 11px;
+  height: 11px;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
   background: transparent;
 }
+
+/* The 3px border is transparent and clipped away, which is what makes the
+   thumb a slim pill inside a wider, easier-to-hit gutter. */
 ::-webkit-scrollbar-thumb {
-  background: var(--border);
-  border: 2px solid transparent;
+  background-color: var(--scrollbar-thumb);
+  border: 3px solid transparent;
   background-clip: padding-box;
   border-radius: 9999px;
 }
-::-webkit-scrollbar-thumb:hover {
-  background-color: var(--color-zinc-400);
+::-webkit-scrollbar-thumb:hover,
+::-webkit-scrollbar-thumb:active {
+  background-color: var(--scrollbar-thumb-hover);
+}
+
+/*
+ * `single-button` keeps this to one arrow at each end, not the paired set
+ * some platforms draw. The ends hold their space whether or not an arrow is
+ * drawn, so the thumb never changes length on hover. Each arrow is its own
+ * drawing rather than one rotated by `transform`, which Chromium does not
+ * apply to a scrollbar part.
+ */
+::-webkit-scrollbar-button:single-button:vertical {
+  display: block;
+  height: 11px;
+  width: 11px;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 7px 7px;
+}
+::-webkit-scrollbar-button:single-button:vertical:decrement {
+  background-image: var(--scrollbar-up);
+}
+::-webkit-scrollbar-button:single-button:vertical:increment {
+  background-image: var(--scrollbar-down);
+}
+
+/* Sideways scrolling is for code blocks and strips of pictures, where an
+   arrow at each end is clutter. The bar alone is enough there. */
+::-webkit-scrollbar-button:horizontal {
+  display: none;
 }
 
 /* React Flow, used by the knowledge graph */
@@ -333,6 +514,11 @@
 
 [data-tauri-drag-region] {
   -webkit-app-region: drag;
+}
+/* `app-region` is inherited, and inside a drag region Windows keeps the
+   pointer for itself: a button there never sees hover. Controls opt out. */
+[data-tauri-drag-region] :is(button, a, input) {
+  -webkit-app-region: no-drag;
 }
 
 /* --- PDF output (SaveAnswerMenu and FileCard) -------------------------------

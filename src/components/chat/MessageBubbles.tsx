@@ -140,7 +140,7 @@ function CodeBlock({ code }: { code: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="relative my-3">
-      <pre className="custom-scrollbar overflow-x-auto rounded-lg bg-(--code-bg) px-4 py-3 font-mono text-xs leading-relaxed text-(--code-fg)">
+      <pre className="overflow-x-auto rounded-lg bg-(--code-bg) px-4 py-3 font-mono text-xs leading-relaxed text-(--code-fg)">
         <code>{code}</code>
       </pre>
       <Button
@@ -403,7 +403,7 @@ export function UserMessage({ message, onEdit }: UserMessageProps) {
                 </div>
               )}
               {images.length > 1 && (
-                <div className="custom-scrollbar -mx-1 mb-3 flex snap-x gap-2 overflow-x-auto px-1 pb-2">
+                <div className="-mx-1 mb-3 flex snap-x gap-2 overflow-x-auto px-1 pb-2">
                   {images.map((att) => (
                     <div key={att.id} className="shrink-0 snap-start">
                       <AttachmentThumbnail

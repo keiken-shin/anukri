@@ -12,8 +12,6 @@ import {
   Pin,
   PinOff,
   Trash2,
-  PanelLeftClose,
-  PanelLeftOpen,
   FolderKanban,
   ChevronRight,
 } from "lucide-react";
@@ -23,14 +21,12 @@ import { useSessionStore } from "@/stores/sessionStore";
 import { useProjectStore } from "@/stores/projectStore";
 import { useUiStore } from "@/stores/uiStore";
 import { useConfirmStore } from "@/stores/confirmStore";
-import { AnukriMark } from "@/components/brand/AnukriMark";
 import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
   SidebarGroupLabel,
-  SidebarHeader,
   SidebarInput,
   SidebarMenu,
   SidebarMenuAction,
@@ -51,7 +47,6 @@ import {
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Kbd } from "@/components/ui/kbd";
 import { Button } from "@/components/ui/button";
-import { CUSTOM_TITLE_BAR } from "./TitleBar";
 
 const MOD = navigator.platform.toLowerCase().includes("mac") ? "⌘" : "Ctrl";
 
@@ -152,59 +147,6 @@ function ItemActions({
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
-  );
-}
-
-function Brand() {
-  const navigate = useNavigate();
-  const { state, toggleSidebar } = useSidebar();
-
-  if (state === "collapsed") {
-    // Collapsed: the mark, which turns into the expand button on hover.
-    return (
-      <div className="group/brand relative size-8">
-        <AnukriMark className="absolute inset-0.5 size-7 transition-opacity group-hover/brand:opacity-0 group-has-focus-visible/brand:opacity-0" />
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={toggleSidebar}
-          className="absolute inset-0 opacity-0 group-hover/brand:opacity-100 focus-visible:opacity-100"
-          title={`Expand sidebar (${MOD} B)`}
-          aria-label="Expand sidebar"
-        >
-          <PanelLeftOpen />
-        </Button>
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex items-center justify-between gap-2">
-      <Button
-        variant="ghost"
-        onClick={() => navigate("/")}
-        className="h-auto min-w-0 justify-start gap-2.5 px-1 py-1 hover:bg-transparent"
-        aria-label="Anukri home"
-      >
-        <AnukriMark className="size-7 shrink-0" />
-        <span className="flex flex-col items-start leading-none">
-          <span className="text-[15px] font-semibold tracking-[-0.01em] text-foreground">anukri</span>
-          <span className="mt-1 text-[10px] font-medium tracking-[0.08em] text-muted-foreground uppercase">
-            Local · Private
-          </span>
-        </span>
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        onClick={toggleSidebar}
-        className="size-7 text-muted-foreground"
-        title={`Collapse sidebar (${MOD} B)`}
-        aria-label="Collapse sidebar"
-      >
-        <PanelLeftClose />
-      </Button>
-    </div>
   );
 }
 
@@ -317,16 +259,19 @@ export function AppSidebar() {
   );
 
   return (
-    <Sidebar collapsible="icon">
-      {/* The header's empty space moves the window too, like a title bar. */}
-      <SidebarHeader
-        data-tauri-drag-region={CUSTOM_TITLE_BAR || undefined}
-        className={cn("pt-4 pb-3", collapsed ? "items-center px-2" : "px-3")}
-      >
-        <Brand />
-      </SidebarHeader>
-
-      <SidebarContent>
+    // "floating" is shadcn's own sheet-on-a-ground variant: it pads the
+    // sidebar away from the window edge and rounds it, which is what every
+    // other panel does. The brand and the collapse button moved to the title
+    // bar, so this starts straight at the chat list.
+    // shadcn pins the sidebar to the window with `fixed inset-y-0 h-svh`, so
+    // without this it would cover the title bar. It starts below the bar
+    // instead; `!` because those two classes set the same properties.
+    <Sidebar
+      collapsible="icon"
+      variant="floating"
+      className="top-10! h-[calc(100svh-2.5rem)]!"
+    >
+      <SidebarContent className="pt-2">
         <SidebarGroup className="pt-0">
           <SidebarMenu>
             <SidebarMenuItem>

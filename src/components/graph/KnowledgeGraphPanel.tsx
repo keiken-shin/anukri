@@ -59,7 +59,7 @@ function getSessionNodes(
 
 export function KnowledgeGraphPanel() {
   const { nodes: storeNodes, edges: storeEdges, fetchGraph, addNode, addEdge, updateNodePositions } = useGraphStore();
-  const { graphPanelOpen, toggleGraphPanel } = useUiStore();
+  const { toggleGraphPanel } = useUiStore();
   const { messagesBySession } = useMessageStore();
   const { sessions } = useSessionStore();
   const { settings } = useSettingsStore();
@@ -314,49 +314,42 @@ export function KnowledgeGraphPanel() {
   );
 
   return (
+    // A sheet of its own, resting on the desk beside the page, so the two read
+    // as two pieces of work rather than one surface split by a line. AppShell
+    // only mounts this while the panel is open; closed, it is a title-bar
+    // button, not a strip of empty panel.
     <div
-      className={cn(
-        'relative flex shrink-0 flex-col overflow-x-hidden border-l bg-background transition-all duration-200 ease-in-out',
-        !graphPanelOpen && 'w-14'
-      )}
-      style={graphPanelOpen ? { width: `${width}px` } : undefined}
+      className="relative flex shrink-0 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm"
+      style={{ width: `${width}px` }}
     >
-      {graphPanelOpen && (
-        <div
-          role="separator"
-          aria-orientation="vertical"
-          aria-label="Resize the graph panel"
-          className="group absolute inset-y-0 left-0 z-10 w-1 cursor-col-resize hover:bg-primary"
-          onMouseDown={handleMouseDown}
-        />
-      )}
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize the graph panel"
+        className="group absolute inset-y-0 left-0 z-10 w-1 cursor-col-resize hover:bg-primary"
+        onMouseDown={handleMouseDown}
+      />
 
-      {graphPanelOpen ? (
-        <div className="flex items-center justify-between border-b px-4 py-2.5">
-          <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-            <Network className="size-3.5" />
-            Knowledge graph
-          </div>
-          <div className="flex items-center gap-1">
-            <Button variant="outline" size="sm" onClick={handleAutoLayout} className="h-7 px-2 text-xs" title="Arrange the nodes">
-              <Wand2 />
-              Layout
-            </Button>
-            {canExtract && extractButton('outline', 'Extract')}
-            <Button variant="ghost" size="icon-sm" onClick={() => toggleGraphPanel()} title="Hide the graph" aria-label="Hide the graph">
-              <PanelRightClose />
-            </Button>
-          </div>
+      <div className="flex items-center justify-between border-b px-4 py-2.5">
+        {/* The title gives way to the buttons when the panel is narrow,
+            rather than wrapping onto a second line under them. */}
+        <div className="flex min-w-0 items-center gap-2 text-xs font-medium text-muted-foreground">
+          <Network className="size-3.5 shrink-0" />
+          <span className="truncate">Knowledge graph</span>
         </div>
-      ) : (
-        <div className="flex justify-center border-b py-2.5">
-          <Button variant="ghost" size="icon" onClick={() => toggleGraphPanel()} title="Show the graph" aria-label="Show the graph">
-            <PanelRightOpen />
+        <div className="flex shrink-0 items-center gap-1">
+          <Button variant="outline" size="sm" onClick={handleAutoLayout} className="h-7 px-2 text-xs" title="Arrange the nodes">
+            <Wand2 />
+            Layout
+          </Button>
+          {canExtract && extractButton('outline', 'Extract')}
+          <Button variant="ghost" size="icon-sm" onClick={() => toggleGraphPanel()} title="Hide the graph" aria-label="Hide the graph">
+            <PanelRightClose />
           </Button>
         </div>
-      )}
+      </div>
 
-      {graphPanelOpen && lastIntent && (
+      {lastIntent && (
         <div className="border-b bg-muted/40 px-3 py-2">
           <p className="line-clamp-2 text-[11px] leading-relaxed text-muted-foreground" title={lastIntent}>
             <span className="font-medium text-foreground">Intent: </span>
@@ -365,8 +358,7 @@ export function KnowledgeGraphPanel() {
         </div>
       )}
 
-      {graphPanelOpen && (
-        <div className="relative flex-1">
+      <div className="relative flex-1">
           {displayNodes.length === 0 ? (
             <Empty className="absolute inset-0 border-0">
               <EmptyHeader>
@@ -399,10 +391,9 @@ export function KnowledgeGraphPanel() {
               <Background variant={BackgroundVariant.Dots} color="var(--border)" size={1} gap={12} />
             </ReactFlow>
           )}
-        </div>
-      )}
+      </div>
 
-      {graphPanelOpen && categoryStats.length > 0 && (
+      {categoryStats.length > 0 && (
         <div className="flex flex-wrap gap-x-3 gap-y-1 border-t px-3 py-2">
           {categoryStats.map(([cat, count]) => (
             <span key={cat} className="flex items-center gap-1 text-[10px] text-muted-foreground">

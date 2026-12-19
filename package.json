@@ -10,7 +10,8 @@
     "tauri": "tauri dev"
   },
   "dependencies": {
-    "@fontsource-variable/ibm-plex-sans": "^5.3.1",
+    "@fontsource-variable/source-serif-4": "^5.3.2",
+    "@fontsource/atkinson-hyperlegible-next": "^5.3.1",
     "@fontsource/ibm-plex-mono": "^5.3.2",
     "@radix-ui/react-dialog": "^1.1.17",
     "@tauri-apps/api": "^2.13.0",

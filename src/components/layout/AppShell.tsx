@@ -1,7 +1,7 @@
 import React, { Suspense, lazy } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { AppSidebar } from './Sidebar';
-import { CUSTOM_TITLE_BAR, TitleBar } from './TitleBar';
+import { TitleBar } from './TitleBar';
 import { SearchDialog } from '@/components/common/SearchDialog';
 
 // The graph editor is large, and the panel only shows on chat pages.
@@ -19,7 +19,7 @@ import { useSettingsStore } from '@/stores/settingsStore';
 import { useApplyTheme } from '@/hooks/useTheme';
 
 export function AppShell() {
-  const { sidebarCollapsed, toggleSidebar } = useUiStore();
+  const { sidebarCollapsed, toggleSidebar, graphPanelOpen } = useUiStore();
   useApplyTheme(
     useSettingsStore((s) => s.settings.theme),
     useSettingsStore((s) => s.settings.accent),
@@ -34,22 +34,27 @@ export function AppShell() {
 
   return (
     <TooltipProvider delayDuration={300}>
-      <SidebarProvider
-        open={!sidebarCollapsed}
-        onOpenChange={(open) => {
-          if (open === sidebarCollapsed) toggleSidebar();
-        }}
-        style={{ '--sidebar-width': '15rem' } as React.CSSProperties}
-        className="h-screen overflow-hidden"
-      >
-        <AppSidebar />
+      {/* The desk: one ground across the whole window. The title bar sits on
+          it and carries the brand, so the mark and the window buttons share a
+          line. Everything under the bar is a sheet resting on the desk, and
+          the gaps between the sheets are the desk showing through. */}
+      <div className="flex h-screen flex-col overflow-hidden bg-background">
+        <TitleBar showGraphToggle={showPanel} />
 
-        {/* The title bar spans the page and the graph panel, so the window
-            buttons sit in the window's top-right corner. */}
-        <div className="flex min-w-0 flex-1 flex-col bg-background">
-          {CUSTOM_TITLE_BAR && <TitleBar />}
-          <div className="flex min-h-0 flex-1">
-            <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
+        <SidebarProvider
+          open={!sidebarCollapsed}
+          onOpenChange={(open) => {
+            if (open === sidebarCollapsed) toggleSidebar();
+          }}
+          style={{ '--sidebar-width': '15rem' } as React.CSSProperties}
+          className="min-h-0 flex-1 overflow-hidden"
+        >
+          <AppSidebar />
+
+          {/* The sidebar brings its own 8px of desk on every side, so the page
+              only adds the three sides the sidebar does not cover. */}
+          <div className="flex min-h-0 flex-1 gap-2 p-2 pl-0">
+            <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm">
               <div className="flex-1 overflow-y-auto">
                 {/* Pages load on first visit (App.tsx). Loading is from disk and
                     takes a moment, so nothing is drawn meanwhile, not a spinner. */}
@@ -59,22 +64,23 @@ export function AppShell() {
               </div>
             </main>
 
-            {/* Right: Knowledge Graph Panel (chat only) */}
-            {showPanel && (
+            {/* The graph is a sheet only while it is open. Closed, it is the
+                one button in the title bar, not a strip of empty panel. */}
+            {showPanel && graphPanelOpen && (
               <Suspense fallback={null}>
                 <KnowledgeGraphPanel />
               </Suspense>
             )}
           </div>
-        </div>
 
-        <SearchDialog />
-        {settingsUsed.current && (
-          <Suspense fallback={null}>
-            <SettingsModal />
-          </Suspense>
-        )}
-      </SidebarProvider>
+          <SearchDialog />
+          {settingsUsed.current && (
+            <Suspense fallback={null}>
+              <SettingsModal />
+            </Suspense>
+          )}
+        </SidebarProvider>
+      </div>
     </TooltipProvider>
   );
 }
