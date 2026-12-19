@@ -152,6 +152,22 @@ impl Database {
             )?;
         }
 
+        if version < 15 {
+            conn.execute_batch(include_str!("../migrations/015_message_run.sql"))?;
+            conn.execute(
+                "INSERT INTO schema_version (version, applied_at) VALUES (15, datetime('now'))",
+                [],
+            )?;
+        }
+
+        if version < 16 {
+            conn.execute_batch(include_str!("../migrations/016_tasks.sql"))?;
+            conn.execute(
+                "INSERT INTO schema_version (version, applied_at) VALUES (16, datetime('now'))",
+                [],
+            )?;
+        }
+
         Ok(())
     }
 }

@@ -39,7 +39,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 
-type GraphView = 'ideas' | 'code';
+type GraphView = 'memory' | 'code';
 
 /** What the Rust code map returns. Mirrors `core::map::CodeMap`. */
 interface CodeSymbol { name: string; kind: string; line: number }
@@ -185,7 +185,7 @@ export function KnowledgeGraphPage() {
   // Two things can be drawn here. The ideas graph is built from what was said
   // in chats; the code map is read from the project's own files. They answer
   // different questions, so they are a switch rather than one merged picture.
-  const [view, setView] = useState<GraphView>('ideas');
+  const [view, setView] = useState<GraphView>('memory');
   const { projects, fetchProjects } = useProjectStore();
   const codeProjects = useMemo(
     () => projects.filter((p) => (p.workspace_root || '').trim().length > 0),
@@ -248,7 +248,7 @@ export function KnowledgeGraphPage() {
   }, [view, selectedNodeId, setFlowEdges]);
 
   useEffect(() => {
-    if (view !== 'ideas') return;
+    if (view !== 'memory') return;
     const fNodes: FlowNode[] = storeNodes.map((n) => {
       let relevance = 0.5;
       try {
@@ -272,7 +272,7 @@ export function KnowledgeGraphPage() {
 
   // Sync store edges to flow edges
   useEffect(() => {
-    if (view !== 'ideas') return;
+    if (view !== 'memory') return;
     const fEdges: FlowEdge[] = storeEdges.map((e) => ({
       id: e.id,
       source: e.source_id,
@@ -376,8 +376,11 @@ export function KnowledgeGraphPage() {
       {/* Header area */}
       <div className="border-b border-border px-12 pt-12 pb-6">
         <PageHeader
-          label={isCode ? 'What the project contains' : 'Connected ideas'}
-          title={isCode ? 'Code Map' : 'Knowledge Graph'}
+          // The two indexes the harness keeps (T5.3): what the code holds, and
+          // what the chats have said. Named for what each one is, so the page
+          // does not have to be explained.
+          label={isCode ? 'What the project contains' : 'What your chats have said'}
+          title={isCode ? 'Code map' : 'Memory index'}
           description={description}
           actions={
             <>
@@ -388,8 +391,8 @@ export function KnowledgeGraphPage() {
                 variant="outline"
                 size="sm"
               >
-                <ToggleGroupItem value="ideas" aria-label="Show the ideas graph">
-                  Ideas
+                <ToggleGroupItem value="memory" aria-label="Show the memory index">
+                  Memory
                 </ToggleGroupItem>
                 <ToggleGroupItem value="code" aria-label="Show the code map">
                   Code
@@ -511,8 +514,8 @@ export function KnowledgeGraphPage() {
               <EmptyMedia variant="icon">
                 <Network />
               </EmptyMedia>
-              <EmptyTitle>No ideas in the graph yet</EmptyTitle>
-              <EmptyDescription>Build one from a chat with the graph panel beside it, or add an idea yourself.</EmptyDescription>
+              <EmptyTitle>Nothing in the memory index yet</EmptyTitle>
+              <EmptyDescription>Build it from a chat with the graph panel beside it, or add an idea yourself.</EmptyDescription>
             </EmptyHeader>
             <EmptyContent>
               <Button variant="outline" size="sm" onClick={() => setAddModalOpen(true)}>

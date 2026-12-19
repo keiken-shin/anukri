@@ -547,13 +547,27 @@ async fn drive(
                 (Some(p), None) => Some(p),
                 (None, extra) => extra,
             },
+            // Read fresh on every step, so a task the person ticked off or
+            // reworded while the run was thinking is what the model sees next.
+            tasks: crate::core::tasks::list(db, &input.session_id)
+                .ok()
+                .and_then(|t| crate::core::tasks::render(&t)),
             project_instructions: ledger::instructions_for_session(db, &input.session_id),
             // Only when the run can change files. Telling a read-only run how
             // to run the tests is prompt it cannot use, paid for in tokens.
-            project_checks: ctx
-                .worktree
-                .as_deref()
-                .and_then(crate::core::checks::describe),
+            // The note about uncommitted work rides along: both are things the
+            // model must know before it touches this project, and neither
+            // exists for a run that cannot.
+            project_checks: match (
+                ctx.worktree
+                    .as_deref()
+                    .and_then(crate::core::checks::describe),
+                ctx.worktree_note.clone(),
+            ) {
+                (Some(checks), Some(note)) => Some(format!("{note}\n\n{checks}")),
+                (Some(checks), None) => Some(checks),
+                (None, note) => note,
+            },
             // Only when the run has file tools to act on it with: a map is a
             // set of places to look, and without `read_file` the model cannot
             // go to any of them, so it would be a thousand tokens of nothing.
@@ -934,6 +948,7 @@ async fn drive(
                 parent.as_deref(),
                 None,
                 call_id,
+                &run_id,
             ) {
                 publish(
                     &app,
@@ -977,6 +992,7 @@ fn save_assistant(
         parent,
         tool_calls,
         None,
+        run_id,
     ) {
         Ok(id) => {
             // Saved before the event, so the chat that reloads on it already
@@ -1072,6 +1088,12 @@ pub async fn start_run(app: AppHandle, input: StartRunInput) -> Result<String, S
     if !input.tool_names.iter().any(|n| n == tools::create::NAME) {
         input.tool_names.push(tools::create::NAME.to_string());
     }
+    // Planning needs no switch either. The list changes nothing outside the
+    // chat, and a plan is what keeps a weak model on course. Without this the
+    // tool is defined, never offered, and the task list stays empty for ever.
+    if !input.tool_names.iter().any(|n| n == tools::tasks::NAME) {
+        input.tool_names.push(tools::tasks::NAME.to_string());
+    }
     if !ctx.documents.is_empty() {
         for name in tools::documents::NAMES {
             if !input.tool_names.iter().any(|n| n == name) {
@@ -1102,7 +1124,10 @@ pub async fn start_run(app: AppHandle, input: StartRunInput) -> Result<String, S
             Some(project) => {
                 let parent = worktree::parent_dir(&app)?;
                 let wt = worktree::prepare(&project, &parent, &run_id).await?;
+                // Once, here, not once per step: it costs a `git status`.
+                let note = worktree::uncommitted_note(&project).await;
                 ctx = ctx.in_worktree(&wt.path);
+                ctx.worktree_note = note;
             }
         }
     }
@@ -1270,10 +1295,13 @@ pub async fn list_tools(session_id: Option<String>, db: State<'_, Database>) -> 
         ctx = ctx.in_worktree(&project);
     }
 
-    // create_file is always on, so it gets no switch in the tool menu.
+    // create_file and set_tasks are always on, so they get no switch here.
     let switchable: Vec<Value> = tools::definitions(&ctx)
         .into_iter()
-        .filter(|d| d["function"]["name"] != tools::create::NAME)
+        .filter(|d| {
+            d["function"]["name"] != tools::create::NAME
+                && d["function"]["name"] != tools::tasks::NAME
+        })
         .collect();
     Ok(json!({
         "available": switchable,

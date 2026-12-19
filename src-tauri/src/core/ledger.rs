@@ -168,6 +168,9 @@ pub fn append_message(
     parent_id: Option<&str>,
     tool_calls: Option<&str>,
     tool_call_id: Option<&str>,
+    // `run_id`: the run that wrote this message. Both callers are the loop, so
+    // it is never unknown: a message the loop wrote can always name its run.
+    run_id: &str,
 ) -> LedgerResult<String> {
     let id = uuid::Uuid::new_v4().to_string();
     let now = crate::core::now_rfc3339();
@@ -183,8 +186,8 @@ pub fn append_message(
 
     conn.execute(
         "INSERT INTO messages (id, session_id, role, content, model_id, created_at, sort_order,
-                               parent_id, attachments, tool_calls, tool_call_id)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, ?9, ?10)",
+                               parent_id, attachments, tool_calls, tool_call_id, run_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, ?9, ?10, ?11)",
         params![
             id,
             session_id,
@@ -195,7 +198,8 @@ pub fn append_message(
             sort_order,
             parent_id,
             tool_calls,
-            tool_call_id
+            tool_call_id,
+            run_id
         ],
     )
     .map_err(|e| e.to_string())?;

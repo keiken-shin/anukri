@@ -29,6 +29,7 @@ pub mod map;
 pub mod ollama;
 pub mod permission;
 pub mod run;
+pub mod tasks;
 pub mod tools;
 pub mod worktree;
 

@@ -25,6 +25,7 @@ pub mod documents;
 pub mod edit;
 pub mod files;
 pub mod memory;
+pub mod tasks;
 pub mod web;
 
 use crate::db::Database;
@@ -44,6 +45,9 @@ pub struct ToolContext {
     /// The scratch copy backing `root`, when there is one. Its presence is
     /// what decides whether the writing tools are offered at all.
     pub worktree: Option<PathBuf>,
+    /// What the scratch copy does not have: the project's uncommitted work.
+    /// Worked out once when the copy is cut, because it costs a `git status`.
+    pub worktree_note: Option<String>,
     /// Which set of memory blocks this run reads and writes: the project id,
     /// or "" for the blocks that apply everywhere.
     pub scope: String,
@@ -194,6 +198,9 @@ pub fn is_skipped(name: &str) -> bool {
 pub fn definitions(ctx: &ToolContext) -> Vec<Value> {
     let mut defs = vec![web::definition(), create::definition()];
     defs.extend(memory::definitions());
+    // Always offered. A plan is what keeps a weak model on course, and a run
+    // with no project folder needs one just as much as a run with one.
+    defs.push(tasks::definition());
     if !ctx.documents.is_empty() {
         defs.extend(documents::definitions(ctx));
     }
@@ -214,6 +221,7 @@ pub fn all_names() -> Vec<&'static str> {
     let mut names = vec![web::NAME, create::NAME];
     names.extend(documents::NAMES);
     names.extend(memory::NAMES);
+    names.extend(tasks::NAMES);
     names.extend(files::NAMES);
     names.extend(edit::NAMES);
     names
@@ -229,6 +237,7 @@ pub async fn execute(name: &str, args: &Value, ctx: &ToolContext, db: &Database)
         create::NAME => create::run(args),
         n if documents::NAMES.contains(&n) => documents::run(n, args, ctx, db).await,
         n if memory::NAMES.contains(&n) => memory::run(n, args, ctx, db).await,
+        n if tasks::NAMES.contains(&n) => tasks::run(args, ctx, db),
         n if files::NAMES.contains(&n) => files::run(n, args, ctx),
         n if edit::NAMES.contains(&n) => {
             // Belt and braces. The loop refuses a write tool before it gets

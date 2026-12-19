@@ -19,6 +19,11 @@ pub struct Message {
     /// JSON list of the numbered passages this answer could cite.
     #[serde(default)]
     pub sources: Option<String>,
+    /// The run that wrote this message, so the chat can show why that run
+    /// stopped. NULL on anything the user typed, and on messages from before
+    /// the column existed.
+    #[serde(default)]
+    pub run_id: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -37,7 +42,7 @@ pub struct CreateMessageInput {
 pub async fn get_messages(session_id: String, db: State<'_, Database>) -> Result<Vec<Message>, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let mut stmt = conn.prepare(
-        "SELECT id, session_id, role, content, model_id, created_at, sort_order, parent_id, attachments, tool_calls, tool_call_id, sources
+        "SELECT id, session_id, role, content, model_id, created_at, sort_order, parent_id, attachments, tool_calls, tool_call_id, sources, run_id
          FROM messages WHERE session_id = ?1 ORDER BY sort_order ASC"
     ).map_err(|e| e.to_string())?;
 
@@ -55,6 +60,7 @@ pub async fn get_messages(session_id: String, db: State<'_, Database>) -> Result
             tool_calls: row.get(9)?,
             tool_call_id: row.get(10)?,
             sources: row.get(11)?,
+            run_id: row.get(12)?,
         })
     }).map_err(|e| e.to_string())?;
 
@@ -107,6 +113,9 @@ pub async fn create_message(input: CreateMessageInput, db: State<'_, Database>) 
         tool_calls: input.tool_calls,
         tool_call_id: input.tool_call_id,
         sources: None,
+        // This command is how the web view saves what the user typed. The loop
+        // writes its own messages through `ledger::append_message`.
+        run_id: None,
     })
 }
 

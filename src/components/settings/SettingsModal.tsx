@@ -396,8 +396,8 @@ function ModelsPanel({ open }: { open: boolean }) {
           <FieldSeparator />
           <SettingField
             id="setting-extraction-model"
-            title="Graph model"
-            description="Finds the ideas and links for the knowledge graph. A small model is enough."
+            title="Helper model"
+            description="Does the small jobs: summaries, file summaries, naming a chat, shortening a full memory note, and building the memory index. A small model is enough, and it keeps the chat model free."
           >
             <Select
               value={settings.extraction_model || ACTIVE_MODEL}

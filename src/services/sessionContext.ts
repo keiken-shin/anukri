@@ -32,6 +32,59 @@ export async function summarizeSession(
   return parseThinking(response.content).content.trim();
 }
 
+const TITLE_PROMPT = `You name a chat. Read the exchange and reply with a short title.
+Rules: at most six words. No quotation marks, no full stop, no preamble.
+Name what the chat is about, not what the person asked for.
+Reply with the title and nothing else.`;
+
+/** The longest a generated title may be before it is thrown away. */
+const TITLE_MAX_CHARS = 60;
+
+/**
+ * Name a chat with the helper model.
+ *
+ * Until this runs, a chat is called the first fifty characters of the first
+ * message, cut mid-word: "https://rust-lang.org/tools/install/ Could you rea".
+ * One call to the small model turns that into something a person can scan in a
+ * sidebar.
+ *
+ * Returns null when the model gives back something unusable, and the caller
+ * then keeps the cut-off title. A bad title is worse than a plain one.
+ */
+export async function nameSession(
+  messages: ChatMessage[],
+  provider: LLMProvider,
+  modelId: string
+): Promise<string | null> {
+  const text = messages
+    .filter((m) => m.role !== 'system')
+    .map((m) => {
+      const content = m.role === 'assistant' ? parseThinking(m.content).content : m.content;
+      return `${m.role === 'user' ? 'User' : 'Assistant'}: ${content.slice(0, 2000)}`;
+    })
+    .join('\n\n');
+  if (!text.trim()) return null;
+
+  const response = await provider.chat({
+    model: modelId,
+    messages: [
+      { role: 'system', content: TITLE_PROMPT },
+      { role: 'user', content: text },
+    ],
+    stream: false,
+  });
+
+  // A small model often wraps the title in quotes, or answers in a sentence.
+  const title = parseThinking(response.content)
+    .content.trim()
+    .split('\n')[0]
+    .replace(/^["'`]+|["'`.]+$/g, '')
+    .trim();
+
+  if (!title || title.length > TITLE_MAX_CHARS) return null;
+  return title;
+}
+
 function isStale(s: Session): boolean {
   if (!s.summary || !s.summary_updated_at) return true;
   return new Date(s.summary_updated_at).getTime() < new Date(s.updated_at).getTime();

@@ -84,6 +84,8 @@ export interface Message {
   tool_call_id?: string;
   /** JSON list of the numbered passages the answer could cite. */
   sources?: string | null;
+  /** The run that wrote this message. Null on anything the user typed. */
+  run_id?: string | null;
 }
 
 

@@ -49,6 +49,10 @@ pub enum Kind {
     Tools,
     Persona,
     Memory,
+    /// The plan for this chat, which the harness owns and the model is shown
+    /// every step. Near the front on purpose: a plan the model cannot see is
+    /// the same as no plan, so it is never the section that gets cut.
+    Tasks,
     ProjectInstructions,
     /// How this project checks itself, read from its own `package.json` and
     /// `Cargo.toml`. Only present when the run can change files.
@@ -69,8 +73,9 @@ impl Kind {
             Kind::Tools => "tool definitions",
             Kind::Persona => "persona",
             Kind::Memory => "memory",
+            Kind::Tasks => "task list",
             Kind::ProjectInstructions => "project instructions",
-            Kind::ProjectChecks => "how to check this project",
+            Kind::ProjectChecks => "working on this project",
             Kind::CodeMap => "code map",
             Kind::Conversation => "conversation",
             Kind::Documents => "document passages",
@@ -121,6 +126,9 @@ pub struct Inputs {
     /// The tool definitions exactly as they will be sent, or empty.
     pub tools: String,
     pub persona: Option<String>,
+    /// The plan for this chat, already rendered. Short by construction: at
+    /// most twenty lines of at most two hundred characters.
+    pub tasks: Option<String>,
     pub project_instructions: Option<String>,
     /// How the project checks itself, when the run can change files.
     pub project_checks: Option<String>,
@@ -171,6 +179,10 @@ pub fn assemble(db: &Database, input: Inputs) -> Assembled {
         if let Some(text) = blocks::render(&bs) {
             candidates.push(Section { kind: Kind::Memory, text });
         }
+    }
+
+    if let Some(t) = input.tasks.as_ref().filter(|t| !t.trim().is_empty()) {
+        candidates.push(Section { kind: Kind::Tasks, text: t.trim().to_string() });
     }
 
     if let Some(i) = input.project_instructions.as_ref().filter(|p| !p.trim().is_empty()) {
@@ -499,6 +511,7 @@ mod tests {
             scope: String::new(),
             tools: String::new(),
             persona: None,
+            tasks: None,
             project_instructions: None,
             project_checks: None,
             code_map: None,

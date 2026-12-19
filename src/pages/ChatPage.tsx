@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useCallback, useState } from 'react';
+import React, { useEffect, useRef, useCallback, useState, useMemo } from 'react';
 import { Link, useParams, useNavigate, useLocation } from 'react-router-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { useConfirmStore } from '@/stores/confirmStore';
@@ -15,10 +15,12 @@ import { startRun, CANVAS_SYSTEM_PROMPT } from '@/services/runs';
 import { useRunStore } from '@/stores/runStore';
 import { PermissionPrompt } from '@/components/chat/PermissionPrompt';
 import { ChangesReview } from '@/components/chat/ChangesReview';
+import { RunDetails, type RunRow } from '@/components/chat/RunDetails';
+import { TaskList } from '@/components/chat/TaskList';
 import { useProviderStore } from '@/stores/providerStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useProjectStore } from '@/stores/projectStore';
-import { refreshSiblingSummaries } from '@/services/sessionContext';
+import { refreshSiblingSummaries, nameSession } from '@/services/sessionContext';
 import { useModels } from '@/hooks/useModels';
 import type { Message, ChatMessage } from '@/types';
 import { cn } from '@/utils';
@@ -91,6 +93,86 @@ export function ChatPage() {
   const isCanvasOpen = useCanvasStore(state => state.isOpen);
 
   const [streamingParentId, setStreamingParentId] = useState<string | null>(null);
+
+  // Every run of this session, in one call, so each answer can say what its
+  // run did without a lookup of its own. Re-read when a run stops, because
+  // that is when its step count and status become final.
+  const [runRows, setRunRows] = useState<RunRow[]>([]);
+  const runStatus = activeRun?.status;
+  useEffect(() => {
+    if (!sessionId) {
+      setRunRows([]);
+      return;
+    }
+    let live = true;
+    invoke<RunRow[]>('get_session_runs', { sessionId })
+      .then((rows) => {
+        if (live) setRunRows(rows);
+      })
+      .catch(() => {
+        if (live) setRunRows([]);
+      });
+    return () => {
+      live = false;
+    };
+  }, [sessionId, runStatus]);
+
+  const runById = useMemo(() => new Map(runRows.map((r) => [r.id, r])), [runRows]);
+
+  // Name the chat once, after its first answer, on the helper model (T5.5).
+  // Until then a chat is called the first fifty characters of the first
+  // message, cut mid-word. One small-model call turns that into something a
+  // person can scan. Named chats are remembered for this page's lifetime, so
+  // a re-render cannot ask twice.
+  const namedRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!sessionId || runStatus !== 'done' || namedRef.current.has(sessionId)) return;
+    const msgs = messagesBySession[sessionId] ?? [];
+    if (msgs.length !== 2) return;
+
+    const defaultProvider = providers.find((p) => p.is_default) || providers[0];
+    if (!defaultProvider) return;
+    namedRef.current.add(sessionId);
+
+    const provider = providerRegistry.createOllama(
+      defaultProvider.id,
+      settings.ollama_host || defaultProvider.endpoint,
+    );
+    nameSession(
+      msgs.map((m) => ({ role: m.role, content: m.content }) as ChatMessage),
+      provider,
+      settings.extraction_model || activeModelId || defaultProvider.id,
+    )
+      .then(async (title) => {
+        if (title) await updateSession(sessionId, { title });
+      })
+      .catch(() => {
+        // The cut-off title stays. Naming a chat is a nicety, never a failure
+        // worth telling the person about.
+      });
+  }, [
+    sessionId,
+    runStatus,
+    messagesBySession,
+    providers,
+    settings.ollama_host,
+    settings.extraction_model,
+    activeModelId,
+    updateSession,
+  ]);
+
+  // A run that failed before it wrote anything has no answer to sit under, so
+  // it would otherwise vanish from the chat entirely. Those are listed at the
+  // end, oldest first, so a run is never silently missing.
+  const sessionMessages: Message[] = sessionId
+    ? messagesBySession[sessionId] ?? EMPTY_MESSAGES
+    : EMPTY_MESSAGES;
+  const runsWithoutAnswer = useMemo(() => {
+    const seen = new Set(sessionMessages.map((m) => m.run_id).filter(Boolean));
+    return runRows
+      .filter((r) => !seen.has(r.id) && r.status !== 'running')
+      .sort((a, b) => a.started_at.localeCompare(b.started_at));
+  }, [runRows, sessionMessages]);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -723,6 +805,11 @@ export function ChatPage() {
                       totalVariants={totalVariants > 0 ? totalVariants : undefined}
                       onSwitchVariant={handleSwitchVariant}
                       onFork={handleFork}
+                      run={
+                        group.messages
+                          .map((m) => (m.run_id ? runById.get(m.run_id) : undefined))
+                          .find(Boolean)
+                      }
                     />
                   );
                 }
@@ -732,10 +819,26 @@ export function ChatPage() {
             {isStreaming && streamingSessionId === sessionId && (!activePath.length || activePath[activePath.length - 1].role === 'user') && (
                <AssistantMessageGroup messages={[]} streamingContent={streamingContent} messageIndex={activePath.length} />
             )}
+            {runsWithoutAnswer.length > 0 && (
+              <div className="mb-6 flex flex-col gap-1">
+                {runsWithoutAnswer.map((r) => (
+                  <RunDetails key={r.id} run={r} />
+                ))}
+              </div>
+            )}
             <div ref={messagesEndRef} />
           </div>
         )}
       </div>
+
+      {/* The plan, which the model and the person share. Re-read after every
+          step, because the model rewrites it as it works. */}
+      {sessionId && (
+        <TaskList
+          sessionId={sessionId}
+          reloadKey={`${runStatus ?? 'idle'}-${activeRun?.stepsUsed ?? 0}`}
+        />
+      )}
 
       {/* A run that has stopped to ask. Sits above the box, because the run
           will not move until it is answered and the box is where the eye is. */}

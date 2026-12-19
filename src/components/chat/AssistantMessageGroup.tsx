@@ -10,6 +10,7 @@ import { ActionButton, MarkdownRenderer, VariantSwitch, timeOf } from './Message
 import { SaveAnswerMenu } from './SaveAnswerMenu';
 import { FileCard, madeFiles } from './FileCard';
 import { parseSources, withSourceList } from './Citations';
+import { RunDetails, type RunRow } from './RunDetails';
 
 /** Raw text or JSON a tool returned, in a small scrolling box. */
 function RawResult({ text }: { text: string }) {
@@ -147,6 +148,8 @@ interface AssistantMessageGroupProps {
   totalVariants?: number;
   onSwitchVariant?: (direction: 'prev' | 'next') => void;
   messageIndex?: number;
+  /** The run that wrote these messages, when the chat knows it. */
+  run?: RunRow;
 }
 
 export function AssistantMessageGroup({
@@ -160,6 +163,7 @@ export function AssistantMessageGroup({
   totalVariants,
   onSwitchVariant,
   messageIndex,
+  run,
 }: AssistantMessageGroupProps) {
   const [copied, setCopied] = useState(false);
   const [timelineExpanded, setTimelineExpanded] = useState(false);
@@ -299,6 +303,11 @@ export function AssistantMessageGroup({
           ))}
         </div>
       )}
+
+      {/* What the run did, under the answer it produced. Always shown, not on
+          hover: "stopped at the step limit" changes how the answer should be
+          read, so it must not be something a person has to go looking for. */}
+      {run && <RunDetails run={run} />}
 
       {finalMessage && (
         <div className="mt-2 flex items-center justify-between opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 has-[[data-state=open]]:opacity-100">

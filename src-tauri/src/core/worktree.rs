@@ -37,6 +37,57 @@ async fn git(cwd: &Path, args: &[&str]) -> Result<exec::Output, String> {
     exec::run("git", &owned, cwd, GIT_TIMEOUT).await
 }
 
+/// The line that tells the model what its scratch copy does not have.
+///
+/// The copy is `git worktree add --detach HEAD`, so it holds the project **as
+/// last committed**. Work that is not committed is not in it. A model told
+/// nothing about that hunts for a file that is not there and runs out of
+/// steps, which is exactly what happened the first time this was measured.
+///
+/// Returns nothing when the project is clean, which is the normal case.
+pub async fn uncommitted_note(project: &Path) -> Option<String> {
+    let out = git(project, &["status", "--porcelain"]).await.ok()?;
+    if !out.ok() {
+        return None;
+    }
+    let files: Vec<&str> = out
+        .stdout
+        .lines()
+        .filter_map(|l| l.get(3..))
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    if files.is_empty() {
+        return None;
+    }
+
+    const SHOW: usize = 20;
+    let listed = files
+        .iter()
+        .take(SHOW)
+        .map(|f| format!("- {f}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let more = files.len().saturating_sub(SHOW);
+    Some(format!(
+        "You are working in a copy of the project as it was last committed. \
+         {} file{} {} uncommitted work, so {} not as you will find {} here, and a \
+         new file among them is not here at all. Do not go looking for it: say so \
+         instead.\n{}{}",
+        files.len(),
+        if files.len() == 1 { "" } else { "s" },
+        if files.len() == 1 { "has" } else { "have" },
+        if files.len() == 1 { "it is" } else { "they are" },
+        if files.len() == 1 { "it" } else { "them" },
+        listed,
+        if more > 0 {
+            format!("\n- and {more} more")
+        } else {
+            String::new()
+        }
+    ))
+}
+
 /// A path in the form git will accept as an argument.
 ///
 /// `fs::canonicalize` on Windows returns a verbatim path, `\\?\C:\...`. Rust's
@@ -385,6 +436,24 @@ mod tests {
         let c = git(p, &["commit", "-q", "-m", "first"]).await.unwrap();
         assert!(c.ok(), "commit failed: {}", c.for_model());
         dir
+    }
+
+    #[tokio::test]
+    async fn a_clean_project_gets_no_note() {
+        let dir = repo_with_one_commit("clean").await;
+        assert!(uncommitted_note(dir.path()).await.is_none());
+    }
+
+    #[tokio::test]
+    async fn uncommitted_work_is_named_so_the_model_stops_hunting_for_it() {
+        let dir = repo_with_one_commit("dirty").await;
+        fs::write(dir.path().join("hello.txt"), "one\ntwo\nchanged\n").unwrap();
+        fs::write(dir.path().join("brand-new.rs"), "fn main() {}\n").unwrap();
+
+        let note = uncommitted_note(dir.path()).await.expect("expected a note");
+        assert!(note.contains("hello.txt"), "{note}");
+        assert!(note.contains("brand-new.rs"), "{note}");
+        assert!(note.contains("last committed"), "{note}");
     }
 
     #[tokio::test]

@@ -676,6 +676,55 @@ Work:
 
 Done when: all three task types from Phase 0 run from the GUI, start to finish.
 
+**BUILT 2026-12-20.** T5.1 to T5.4 are done; T5.5 is done except the critic
+pass. The canvas is untouched, as the plan says.
+
+**Done-when met: 3 of 3, through the app's own commands, on `qwen3.8:27b`.**
+The three Phase 0 task shapes were run again, this time from the GUI rather
+than from `scripts/gate/run-gate.mjs`, and scored the same mechanical way.
+
+| Task | Result | How it went |
+|---|---|---|
+| `inventory` | PASS | 81 of 81 command names, none missing, none invented. 3 steps, one `read_file`. |
+| `tasklist` | PASS | 4 file paths, all of them real. 8 tasks written with `set_tasks`, two already ticked off. 14 steps. |
+| `patch` | PASS | `edit_file` on a real constant, one permission prompt answered, the diff holds the change. 5 steps. Nothing applied to the repository. |
+
+The first attempt scored 1 of 3, and both failures were real faults, not the
+model's:
+
+1. **`set_tasks` was defined but never offered.** The loop only offers a tool
+   the person switched on. `create_file` is force-added for that reason;
+   `set_tasks` was not, so the task list could never be written to. Planning
+   now needs no switch either, and it is hidden from the tool menu like
+   `create_file`.
+2. **The scratch copy is the project as last committed.** `git worktree add
+   --detach HEAD` means uncommitted work is not in the copy. The patch task
+   asked for a file that had not been committed, so the model searched for it,
+   could not find it, and gave up after four steps - correct behaviour, with
+   no way to know why. The run now opens with a line naming the uncommitted
+   files and saying they are not there. See T9.21 for what is still open.
+
+**The critic pass is deliberately not built.**
+P2 says "run a cheap critic pass on the small model".
+The Phase 0 gate already measured that family of idea and found nothing in it:
+condition B, which added schema-constrained output plus a mechanical check plus
+retries, scored 0.67 against the baseline's 0.67.
+Only tools moved the number, from 0 out of 5 to 5 out of 5.
+A model critic is weaker evidence than a mechanical check, so there is no
+reason to expect it to do better than the thing that did nothing, and it costs a
+second model call on every answer.
+It stays open as an idea, not as work in progress.
+If it is ever built it should be measured the same way the gate was, and
+dropped again if the number does not move.
+
+**What the model can now plan with.**
+The task list is the first piece of P4 that is real: the plan lives in SQLite,
+the model is shown it on every step, and the person can edit it.
+What is still missing from P4 is the other half, the harness choosing which
+step runs next.
+Today the model still decides that for itself; the list only records it.
+That half is not in this phase's work list and is not claimed as done.
+
 ### Phase 6. Cut and rebrand
 
 Goal: one name, one commit.
@@ -837,11 +886,11 @@ State is one of: planned, in progress, done, deferred, blocked.
 - T4.4 Re-point the graph page at the map. DONE 2026-12-19. An Ideas / Code switch; Phase 5's T5.3 wants both.
 
 ### Phase 5
-- T5.1 Run view. planned.
-- T5.2 Harness task list. planned.
-- T5.3 Memory index view on the graph page. planned.
-- T5.4 Kind B dedupe on write. planned.
-- T5.5 Two-model role split. planned.
+- T5.1 Run view. **done 2026-12-20.** Under every answer: what the run did, how many steps against its cap, and why it stopped. `messages.run_id` (migration 015) ties an answer to its run, so the link is exact rather than guessed from timestamps. A run that wrote no answer is listed at the end of the chat, so it cannot vanish. The step list is fetched only when opened. A plain one-step answer fades in with the other message buttons; anything a person needs to know stays on screen.
+- T5.2 Harness task list. **done 2026-12-20.** `tasks` table (migration 016), one list per chat, in the prompt on every step. One tool, `set_tasks`, which rewrites the whole list: a weak model loses an index between steps, and a list sent in full cannot drift. The person sees the same list above the box and can tick, reword or remove a task. Both sides write through the same validation.
+- T5.3 Memory index view on the graph page. **done 2026-12-20.** The page now names its two indexes for what they are: **Memory index** (what the chats have said) and **Code map** (what the project contains). The data behind the memory view is the extracted concept graph, as D5 says.
+- T5.4 Kind B dedupe on write. **done 2026-12-20.** `create_graph_node` reduces a label to letters, digits and single spaces and returns the node that is already there instead of adding a second one. The connection is locked for both the look-up and the insert, so nothing slips between them. Deliberately mechanical: it can never merge two nodes a person would call different. "Token budget" and "context budget" still land as two; telling those apart needs the embedding model, which is the upgrade if duplicates persist.
+- T5.5 Two-model role split. **partly done 2026-12-20.** Summaries, file summaries and extraction already ran on the helper model; memory compaction too. Added: a chat is named by the helper model after its first answer, instead of being called the first fifty characters of the first message cut mid-word. The setting is now labelled "Helper model" and says what it actually does. **The critic pass is deliberately not built** - see below.
 
 ### Phase 6
 - T6.1 Choose the new name. **done 2026-12-10**: Anukri (अनुकृ), for a public product.
@@ -1105,6 +1154,40 @@ puts these in its section 9, "design only as a second pass".
   answers "who calls this", and a reference graph that is right most of the
   time would be worse than none, because a wrong edge is a false claim about
   the person's own code. **Not done, named rather than dropped quietly.**
+- T9.18 **Only two of D4's three checkers run on their own.** Found 2026-12-20
+  while reading `checks.rs` for Phase 5's run view. Ollama's `tools` field
+  constrains every tool call, and `git apply --check` gates a diff before it is
+  written. The third, the project's own tests and typecheck, is detected from
+  `package.json` and `Cargo.toml` and then only **put in the prompt**: the
+  model is told to run it with `run_command`, and nothing makes it. So there
+  are no check results for the run view to show. The Phase 3 commit message
+  said all three ran; that line was corrected before the commit was pushed.
+  Running them after each approved change, and recording the result on the run,
+  is the work. **Not done.**
+- T9.19 **`fork_session` dropped two columns in silence.** Found 2026-12-20
+  while adding `messages.run_id`. The fork copied nine of the eleven columns a
+  message has: `sources` had been missing since migration 013, so a forked
+  answer lost its citations, and `run_id` would have been lost the same way.
+  **Fixed 2026-12-20**, and a test now holds the list of copied columns against
+  the real table, so the next new column cannot be forgotten quietly. Proved by
+  removing `sources` from the list and watching the test fail with the right
+  message.
+- T9.21 **An editing run cannot see uncommitted work, and applying its diff
+  onto a dirty file is untested.** Found 2026-12-20 by the Phase 5 done-when
+  check. The scratch copy is `git worktree add --detach HEAD`, so it holds the
+  project as last committed: a file the person has edited but not committed is
+  stale in the copy, and a file they have just created is not in it at all.
+  The run is now told this in plain words at the start, with the file names, so
+  it stops hunting - but it still cannot act on those files. Approving a diff
+  built against HEAD onto a working tree that has its own changes to the same
+  lines should fail at `git apply` rather than clobber anything, because git
+  checks context lines, but **that has not been tested**. Basing the copy on
+  `git stash create` instead would include uncommitted tracked changes and
+  still miss untracked files. This is a design decision, not an oversight, and
+  it should be decided rather than guessed. **Not done.**
+- T9.20 **The task list has no way to add a task by hand.** The person can tick
+  one off, reword it and take it out, but a new one has to be asked for in the
+  chat. Small, and worth doing when the list is used in anger. **Not done.**
 - T9.11 The build warns that the identifier `com.anukri.app` ends in `.app`, which clashes with app bundles on macOS. **not done, on purpose for now.** Changing it moves every user's data folder again (the rename just moved it to `com.anukri.app`). It only matters if a macOS build is ever made; decide then.
 - T9.12 The e2e scripts only found the dev app (`localhost:1420`). **fixed 2026-12-17**: they now find the dev app or the installed one (`tauri.localhost`) and take addresses from the page.
 - T9.13 The Save menu under an answer opened downward onto the chat box, which floats over the bottom of the chat, so its PDF row sat under the box's text. **fixed 2026-12-18**: it opens upward, and flips down by itself when there is no room above. Found by the export test's position check.

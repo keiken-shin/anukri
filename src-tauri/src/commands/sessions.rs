@@ -226,16 +226,20 @@ pub async fn fork_session(input: ForkSessionInput, db: State<'_, Database>) -> R
     // attachments, tool_calls and tool_call_id are carried across too. Without
     // them, forking a chat that used tools silently dropped every tool call and
     // every attachment, and the branch ended in an empty assistant message.
+    // `sources` and `run_id` are carried too. Every column a message has must
+    // be listed here: a column left out is dropped from the fork in silence,
+    // which is how tool calls and attachments were lost before, and how the
+    // citations under a forked answer would disappear.
     let mut select_stmt = conn.prepare(
         "SELECT role, content, model_id, created_at, sort_order, parent_id,
-                attachments, tool_calls, tool_call_id
+                attachments, tool_calls, tool_call_id, sources, run_id
          FROM messages WHERE id = ?1"
     ).map_err(|e| e.to_string())?;
 
     let mut insert_stmt = conn.prepare(
         "INSERT INTO messages (id, session_id, role, content, model_id, created_at, sort_order,
-                               parent_id, attachments, tool_calls, tool_call_id)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)"
+                               parent_id, attachments, tool_calls, tool_call_id, sources, run_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)"
     ).map_err(|e| e.to_string())?;
 
     for old_id in input.message_ids {
@@ -251,12 +255,14 @@ pub async fn fork_session(input: ForkSessionInput, db: State<'_, Database>) -> R
             let attachments: Option<String> = row.get(6).unwrap();
             let tool_calls: Option<String> = row.get(7).unwrap();
             let tool_call_id: Option<String> = row.get(8).unwrap();
+            let sources: Option<String> = row.get(9).unwrap();
+            let run_id: Option<String> = row.get(10).unwrap();
 
             let new_parent_id = old_parent_id.and_then(|p| id_map.get(&p).cloned());
 
             insert_stmt.execute(params![
                 new_msg_id, new_session_id, role, content, model_id, created_at, sort_order,
-                new_parent_id, attachments, tool_calls, tool_call_id
+                new_parent_id, attachments, tool_calls, tool_call_id, sources, run_id
             ]).map_err(|e| e.to_string())?;
 
             id_map.insert(old_id, new_msg_id);
@@ -277,4 +283,64 @@ pub async fn fork_session(input: ForkSessionInput, db: State<'_, Database>) -> R
         created_at: now.clone(),
         updated_at: now,
     })
+}
+
+/// Every column of `messages`, as `fork_session` above copies them.
+///
+/// `id` and `session_id` are new in the fork, so they are not copied. Every
+/// other column must be. Twice now a column was added and the fork kept quiet
+/// about dropping it, so the test below holds this list against the real table
+/// instead of trusting a reader to notice.
+#[cfg(test)]
+const FORKED_COLUMNS: &[&str] = &[
+    "role",
+    "content",
+    "model_id",
+    "created_at",
+    "sort_order",
+    "parent_id",
+    "attachments",
+    "tool_calls",
+    "tool_call_id",
+    "sources",
+    "run_id",
+];
+
+#[cfg(test)]
+mod tests {
+    use super::FORKED_COLUMNS;
+    use crate::db::Database;
+
+    #[test]
+    fn fork_copies_every_column_a_message_has() {
+        let db = Database::new(":memory:").unwrap();
+        let conn = db.conn.lock().unwrap();
+        let mut stmt = conn.prepare("PRAGMA table_info(messages)").unwrap();
+        let columns: Vec<String> = stmt
+            .query_map([], |r| r.get::<_, String>(1))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+
+        for column in &columns {
+            if column == "id" || column == "session_id" {
+                continue;
+            }
+            assert!(
+                FORKED_COLUMNS.contains(&column.as_str()),
+                "`messages` has a column `{column}` that fork_session does not copy. \
+                 Add it to the SELECT, the INSERT and FORKED_COLUMNS, or a forked \
+                 chat loses it without saying so."
+            );
+        }
+
+        // And the other way, so a column dropped from the table does not leave
+        // a name here that the SQL still asks for.
+        for name in FORKED_COLUMNS {
+            assert!(
+                columns.iter().any(|c| c == name),
+                "fork_session copies `{name}`, which `messages` no longer has."
+            );
+        }
+    }
 }

@@ -167,6 +167,8 @@ pub fn run() {
             core::run::pending_permissions,
             core::run::active_runs,
             core::map::get_code_map,
+            core::tasks::get_tasks,
+            core::tasks::set_tasks,
             core::worktree::get_run_changes,
             core::worktree::approve_run_changes,
             core::worktree::discard_run_changes,
