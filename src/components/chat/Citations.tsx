@@ -1,8 +1,7 @@
 import { cn } from '@/utils';
 import { Badge } from '@/components/ui/badge';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useUiStore } from '@/stores/uiStore';
 
 /** One numbered passage an answer was given (`Hit` in core/docs.rs). */
 export interface Source {
@@ -62,12 +61,15 @@ export function remarkCitations() {
 }
 
 /**
- * One [n] in an answer. A known source opens its passage, so the reader can
- * check the claim against the document. A number the model was never given
- * is shown as a warning: that part of the answer has no source.
+ * One [n] in an answer. A known source opens its passage in the sheet beside
+ * the page (T7.4), so the claim stays in view while the reader checks it; the
+ * chip of the open one is marked in highlighter. A number the model was never
+ * given is shown as a warning: that part of the answer has no source.
  */
-export function CitationChip({ n, sources }: { n: number; sources: Source[] }) {
+export function CitationChip({ n, sources, messageId }: { n: number; sources: Source[]; messageId: string }) {
   const source = sources.find((s) => s.n === n);
+  const openProof = useUiStore((s) => s.openProof);
+  const open = useUiStore((s) => s.proof?.messageId === messageId && s.proof.n === n);
   const chip = 'mx-px h-[1.125rem] min-w-5 rounded-md px-1 align-[0.15em] text-[11px] leading-none tabular-nums';
 
   if (!source) {
@@ -85,24 +87,30 @@ export function CitationChip({ n, sources }: { n: number; sources: Source[] }) {
     );
   }
   return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Badge asChild variant="secondary" className={cn(chip, 'cursor-pointer hover:bg-accent hover:text-foreground')}>
-          <button type="button" aria-label={`Source ${n}: ${placeOf(source)}`} title={placeOf(source)}>
-            {n}
-          </button>
-        </Badge>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-[26rem] max-w-[90vw] gap-0 p-0">
-        <div className="flex items-baseline gap-2 border-b px-3 py-2">
-          <span className="shrink-0 text-xs font-semibold">Source {n}</span>
-          <span className="truncate text-xs text-muted-foreground">{placeOf(source)}</span>
-        </div>
-        <ScrollArea className="[&>[data-slot=scroll-area-viewport]]:max-h-72">
-          <p className="px-3 py-2 text-xs leading-relaxed whitespace-pre-wrap">{source.text}</p>
-        </ScrollArea>
-      </PopoverContent>
-    </Popover>
+    <Badge
+      asChild
+      variant="secondary"
+      className={cn(
+        chip,
+        'cursor-pointer hover:bg-accent hover:text-foreground',
+        // Highlighter, not the accent: the open claim is marked the way a
+        // reader marks a line in a manual.
+        open && 'bg-marker text-marker-foreground ring-1 ring-marker-line hover:bg-marker hover:text-marker-foreground',
+      )}
+    >
+      <button
+        type="button"
+        // Not an id: an answer may cite the same source twice, and two
+        // elements with one id is broken HTML.
+        data-cite={`${messageId}-${n}`}
+        aria-label={`Source ${n}: ${placeOf(source)}`}
+        aria-pressed={open}
+        title={placeOf(source)}
+        onClick={() => openProof({ messageId, sources, n })}
+      >
+        {n}
+      </button>
+    </Badge>
   );
 }
 /**

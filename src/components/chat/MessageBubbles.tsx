@@ -252,7 +252,7 @@ export const MarkdownRenderer = ({
         ),
         a: ({ href, children }) =>
           href?.startsWith('#source-') && sources ? (
-            <CitationChip n={Number(href.slice(8))} sources={sources} />
+            <CitationChip n={Number(href.slice(8))} sources={sources} messageId={messageId} />
           ) : (
             <a href={href} className="text-primary underline underline-offset-2 hover:opacity-80" target="_blank" rel="noreferrer">
               {children}

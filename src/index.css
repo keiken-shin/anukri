@@ -77,8 +77,12 @@
   --popover: oklch(0.996 0.002 85);
   --popover-foreground: var(--foreground);
 
-  /* A passage quoted out of a document. In light mode it is the sheet. */
-  --paper: oklch(0.995 0.002 85);
+  /* A passage quoted out of a document: warm cream, a shade off the sheet it
+     sits on. It was first set to the sheet's own tone, and a real passage
+     showed why that fails - in light mode the quotation vanished into the
+     answer, so only dark kept the promise that a quotation always reads as
+     one. Warm, not grey, so it reads as paper and not as a disabled box. */
+  --paper: oklch(0.968 0.014 85);
   --paper-foreground: var(--foreground);
 
   /* The highlighter, for the words that support a claim. */

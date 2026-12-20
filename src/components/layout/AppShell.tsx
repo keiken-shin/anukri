@@ -3,6 +3,7 @@ import { Outlet, useLocation } from 'react-router-dom';
 import { AppSidebar } from './Sidebar';
 import { TitleBar } from './TitleBar';
 import { SearchDialog } from '@/components/common/SearchDialog';
+import { ProofPanel } from '@/components/chat/ProofPanel';
 
 // The graph editor is large, and the panel only shows on chat pages.
 const KnowledgeGraphPanel = lazy(() =>
@@ -71,6 +72,10 @@ export function AppShell() {
                 <KnowledgeGraphPanel />
               </Suspense>
             )}
+
+            {/* The passage behind the claim the reader clicked. It takes the
+                same place as the graph, and the store never opens both. */}
+            {showPanel && <ProofPanel />}
           </div>
 
           <SearchDialog />

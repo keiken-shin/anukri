@@ -974,8 +974,15 @@ the new plain voice the first time.
 - T7.1 Tokens. **done 2026-12-18.** `src/index.css` gained the three surfaces,
   the marker and a wider step between desk and sheet. The step in lightness was
   0.011, which the eye cannot see; it is 0.045 in light and 0.060 in dark.
-  `--paper` is the sheet in light and a warm light grey in dark, so a quoted
-  passage stays on paper either way. `--radius` moved from 0.5rem to 0.625rem,
+  `--paper` was first the sheet in light and a warm light grey in dark.
+  **Corrected 2026-12-20**, when T7.4 put a real passage on screen: in light
+  mode the quotation vanished into the answer, because paper and sheet were
+  one shade apart in a tone nobody can see, so only dark kept the promise that
+  a quotation always reads as one. Light paper is now a warm cream,
+  `oklch(0.968 0.014 85)` against the sheet's `oklch(0.992 0.002 85)`, and the
+  quotation carries a hairline border so it has an edge whatever the tokens
+  say. Both modes were then looked at in the running app.
+  `--radius` moved from 0.5rem to 0.625rem,
   which makes the derived shadcn steps land on 6px for controls and 10px for
   panels, the scale the prototype used, with no new radius names. Neel,
   Peacock and Graphite are untouched, and no shadcn part was replaced.
@@ -1089,13 +1096,33 @@ the new plain voice the first time.
   Checked in the running app, light and dark: the bar reads the same with the
   pointer on a section and away, and the icon's pane was caught part-way
   through its move rather than only in its two end states.
-- T7.4 `ProofPair`: a claim and its passage readable at the same time, with
-  J and K to step between claims. Answers need 1 in section 8 of the brief.
-  proposed.
+- T7.4 `ProofPair`. **done 2026-12-20.** Answers need 1 of the brief: the
+  reader could not see a claim and the passage behind it at the same time.
+  The pieces were nearly all there already and the last one was missing: the
+  passages have been saved with every answer since migration 013, and
+  `Citations.tsx` already turned each `[n]` into a chip. But the chip opened a
+  **popover**, which covers the answer, so reading the proof hid the claim it
+  was proving - the need, unmet, by one component choice.
+  `src/components/chat/ProofPanel.tsx` is a sheet beside the page instead,
+  in the slot the graph panel uses; `uiStore` never opens both, because two
+  sheets would squeeze the answer, the one thing that must stay in view. The
+  open claim is marked in `--marker`, every place it is cited, and stepping
+  scrolls it back on screen. J and K step between claims, with the arrows for
+  anyone who does not know them, and Esc closes. The keys are ignored while
+  the reader is typing - checked, because a panel that eats letters from the
+  chat box would be worse than no panel.
+- T7.7 The "a source the model never had" warning. **It was already built**,
+  and the plan said "proposed" because nobody looked. `CitationChip` has shown
+  an unknown `[n]` as `n?` in warning colours, with "the model wrote source n,
+  but it was never given a source n", since the citation work. Seen on screen
+  2026-12-20. **The other half is still missing**: the comments in
+  `core/docs.rs` say "the app checks each [n] in the answer against it", and
+  nothing in Rust does. The check is the chip, at the moment of drawing. That
+  is enough for a reader and not enough for anything else, such as refusing to
+  save an answer with an invented source. Carried as T9.22.
 - T7.5 `GivenAs`: the four document modes explained in plain words. Need 4.
   proposed.
 - T7.6 `ReadState`: reading / ready / failed, with the reason. Need 7. proposed.
-- T7.7 The "a source the model never had" warning. Brief section 6.4. proposed.
 - T7.8 Make Save as Word easy to find. Need 6. proposed.
 - T7.9 The context budget in plain words ("kept free for the answer"). Need 5.
   proposed.
@@ -1172,6 +1199,27 @@ puts these in its section 9, "design only as a second pass".
   the real table, so the next new column cannot be forgotten quietly. Proved by
   removing `sources` from the list and watching the test fail with the right
   message.
+- T9.22 **Nothing checks an answer's `[n]` outside the chip that draws it.**
+  Found 2026-12-20 while building T7.4. `core/docs.rs` says in two places that
+  "the app checks each [n] the model wrote against it", and no Rust does. The
+  only check is `CitationChip`, which marks an unknown number `n?` as it
+  renders. That serves the reader, and nothing else: saving an answer as Word
+  keeps the invented number, the run is still recorded as done, and no count
+  of invented sources exists to measure the model by. The honest fix is a
+  check in the loop that marks the answer, not more UI. **Not done.**
+- T9.23 **A screenshot of this app over CDP can be a frozen frame.** Found
+  2026-12-20, the hard way: a light-mode check "passed" on a picture of the
+  dark app. `Page.captureScreenshot` on WebView2 returns the last frame the
+  compositor drew whenever the window is not being presented, which it is not
+  while another app is in front. Proved by painting the body red and getting a
+  byte-identical PNG. `fromSurface: false` does not help, and
+  `Page.startScreencast` yields no frames at all. What works: set
+  `Emulation.setDeviceMetricsOverride`, then capture with
+  `captureBeyondViewport: true`, which goes through a fresh raster.
+  `scripts/e2e` takes no screenshots, so nothing in the repository is wrong
+  today, but the next person to add one will walk into this. **Any
+  visual claim in this plan made from a screenshot before this date should be
+  treated as unproven until it is looked at again.**
 - T9.21 **An editing run cannot see uncommitted work, and applying its diff
   onto a dirty file is untested.** Found 2026-12-20 by the Phase 5 done-when
   check. The scratch copy is `git worktree add --detach HEAD`, so it holds the
