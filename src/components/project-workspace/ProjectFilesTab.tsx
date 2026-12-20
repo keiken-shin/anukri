@@ -10,8 +10,9 @@ import { useProviderStore } from '@/stores/providerStore';
 import { providerRegistry } from '@/providers/registry';
 import { summarizeFile } from '@/services/sessionContext';
 import {
-  DOC_EXTS, INLINE_MAX_CHARS, describeDocument, getDocuments, indexDocument, type DocumentInfo,
+  DOC_EXTS, INLINE_MAX_CHARS, getDocuments, indexDocument, type DocumentInfo,
 } from '@/services/documents';
+import { ReadState } from '@/components/documents/ReadState';
 import type { IncludeMode, Project, ProjectFile } from '@/types';
 import { LinkedFolder } from './LinkedFolder';
 import { Button } from '@/components/ui/button';
@@ -22,7 +23,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
 
 const MODE_LABEL: Record<IncludeMode, string> = {
   search: 'Search',
@@ -38,33 +39,6 @@ const MODE_HELP: Record<IncludeMode, string> = {
   reference: 'Never sent on its own. The assistant can still search it when asked.',
 };
 
-/** One line under a file's name: what the reader made of it. */
-function FileStatus({ doc, size, onRetry }: { doc?: DocumentInfo; size: number; onRetry: () => void }) {
-  const kb = `${(size / 1024).toFixed(1)} KB`;
-  if (!doc) return <ItemDescription>{kb}</ItemDescription>;
-  if (doc.status === 'reading') {
-    return (
-      <ItemDescription className="flex items-center gap-1.5" role="status">
-        <Spinner className="size-3" /> Reading
-      </ItemDescription>
-    );
-  }
-  if (doc.status === 'failed') {
-    return (
-      <ItemDescription className="text-destructive" role="alert">
-        {doc.error || 'Could not be read.'}{' '}
-        <Button variant="link" size="sm" onClick={onRetry} className="h-auto p-0 text-xs text-destructive">
-          Try again
-        </Button>
-      </ItemDescription>
-    );
-  }
-  return (
-    <ItemDescription>
-      {kb} · {describeDocument(doc)}
-    </ItemDescription>
-  );
-}
 function emptyDoc(file: ProjectFile): DocumentInfo {
   return { object_id: file.object_id, owner: file.project_id, name: file.name, status: 'reading', error: null, pages: 0, chars: 0, chunks: 0, embed_model: null, path: null };
 }
@@ -254,20 +228,39 @@ export function ProjectFilesTab({ project, files }: ProjectFilesTabProps) {
                   </ItemMedia>
                   <ItemContent className="min-w-0">
                     <ItemTitle className="w-full truncate font-normal">{f.name}</ItemTitle>
-                    <FileStatus doc={docs[f.object_id]} size={f.size} onRetry={() => readDocument(f)} />
+                    <ItemDescription>
+                      <ReadState doc={docs[f.object_id]} size={f.size} onRetry={() => readDocument(f)} />
+                    </ItemDescription>
                   </ItemContent>
                   <ItemActions>
                     <Select
                       value={f.include_mode || 'inline'}
                       onValueChange={(v) => updateProjectFileMode(f.project_id, f.id, v as IncludeMode)}
                     >
+                      {/* The label alone, not `SelectValue`: the item now
+                          carries its explanation too, and that belongs in the
+                          open menu, not squeezed into a 9rem button. */}
                       <SelectTrigger size="sm" className="h-7 w-36 text-xs" aria-label={`How ${f.name} is used`}>
-                        <SelectValue />
+                        {MODE_LABEL[(f.include_mode || 'inline') as IncludeMode]}
                       </SelectTrigger>
-                      <SelectContent align="end">
+                      {/* T7.5 `GivenAs`, need 4 of the brief: the four ways a
+                          document is given to the model were not explained.
+                          The words existed, as a `title` - a tooltip that
+                          needs a hover and a wait, and never shows on a
+                          keyboard. They are on the page now, where the choice
+                          is made, and cost nothing when the menu is shut. */}
+                      {/* `position="popper"`, not the default "item-aligned":
+                          that mode lays the chosen item over the trigger, and
+                          with two-line items the sum put the whole menu off
+                          the bottom of the window. Measured at left 0, top 800
+                          in an 800px-tall window - invisible. */}
+                      <SelectContent position="popper" align="end" className="max-w-80">
                         {(Object.keys(MODE_LABEL) as IncludeMode[]).map((m) => (
-                          <SelectItem key={m} value={m} title={MODE_HELP[m]}>
-                            {MODE_LABEL[m]}
+                          <SelectItem key={m} value={m} className="items-start py-2">
+                            <span className="flex flex-col gap-0.5">
+                              <span>{MODE_LABEL[m]}</span>
+                              <span className="text-xs leading-snug text-wrap text-muted-foreground">{MODE_HELP[m]}</span>
+                            </span>
                           </SelectItem>
                         ))}
                       </SelectContent>

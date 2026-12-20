@@ -1120,9 +1120,41 @@ the new plain voice the first time.
   nothing in Rust does. The check is the chip, at the moment of drawing. That
   is enough for a reader and not enough for anything else, such as refusing to
   save an answer with an invented source. Carried as T9.22.
-- T7.5 `GivenAs`: the four document modes explained in plain words. Need 4.
-  proposed.
-- T7.6 `ReadState`: reading / ready / failed, with the reason. Need 7. proposed.
+- T7.5 `GivenAs`. **done 2026-12-20.** Need 4 of the brief: the four ways a
+  document is given to the model were not explained. The words already
+  existed, as `MODE_HELP` - passed to each menu item as a `title`, which is a
+  tooltip: it needs a hover and a wait, it never appears for a keyboard, and
+  nobody reads it when choosing. The four explanations are on the page now,
+  under their labels, in the menu where the choice is made, and cost nothing
+  while the menu is shut. The closed button shows the label alone, so the
+  explanations do not have to squeeze into a 9rem control.
+  **One real bug came out of this and was fixed.** Two-line items broke
+  Radix's default `position="item-aligned"`, which lays the chosen item over
+  the trigger: the sums put the whole menu at left 0, top 800 in an 800px-tall
+  window - entirely off screen. `position="popper"` anchors it to the trigger
+  instead. Measured open at left 677, top 443, right edge flush with the
+  trigger's, nothing clipped. It would have been easy to miss: the menu had
+  the right words in the DOM the whole time, and no error anywhere.
+- T7.6 `ReadState`. **done 2026-12-20.** Need 7 of the brief: the reader could
+  not tell when a document had finished being read and was ready. The three
+  states have been in the database since R1 and both lists already drew them,
+  but a ready document said only "5 pages", and a page count does not answer
+  "can I ask about this yet?". It says "Ready to ask about" now, with a tick,
+  next to the pages and the size. One component,
+  `src/components/documents/ReadState.tsx`, for both the work-area list and
+  the linked-folder list, because the words must not drift apart: the same
+  file in two places is one thing to the person reading it.
+  Checked in the running app with a folder holding two readable files and a
+  file that is not really a PDF: "Ready to ask about · about 1 page" against
+  "This PDF could not be read. It may be damaged, locked with a password, or
+  not really a PDF. Try again".
+  Looked for and **not** found: a half-ready state. `store` sets `ready` only
+  after reading and embedding, in one transaction, so `ready` means ready.
+  There is one way to make a `ready` document unsearchable - the search
+  filters on `d.embed_model`, so changing the embedding model would orphan
+  every document silently - but the `embedding_model` setting is read and
+  never written by any screen, so it cannot happen through the app today. Not
+  built on, because the state cannot occur.
 - T7.8 Make Save as Word easy to find. Need 6. proposed.
 - T7.9 The context budget in plain words ("kept free for the answer"). Need 5.
   proposed.
@@ -1199,14 +1231,84 @@ puts these in its section 9, "design only as a second pass".
   the real table, so the next new column cannot be forgotten quietly. Proved by
   removing `sources` from the list and watching the test fail with the right
   message.
-- T9.22 **Nothing checks an answer's `[n]` outside the chip that draws it.**
-  Found 2026-12-20 while building T7.4. `core/docs.rs` says in two places that
-  "the app checks each [n] the model wrote against it", and no Rust does. The
-  only check is `CitationChip`, which marks an unknown number `n?` as it
-  renders. That serves the reader, and nothing else: saving an answer as Word
-  keeps the invented number, the run is still recorded as done, and no count
-  of invented sources exists to measure the model by. The honest fix is a
-  check in the loop that marks the answer, not more UI. **Not done.**
+- T9.24 **A document sent whole has no source number, so citing it is read as
+  an invented source.** Found 2026-12-20 by a real run, once the model server
+  came back. The answer was right and cited `[1]` and `[2]`; only one source
+  was saved, so `[2]` drew as `2?`, "the model was never given a source 2".
+  It had been given it. A project file in "Whole file" or "Summary" mode goes
+  into the prompt through `ledger::project_files_for_session`, which returns
+  name-and-body pairs and never calls `Sources::add`; `docs::candidates` then
+  skips those same files in an automatic search (it keeps only
+  `mode == "search"`), so nothing else numbers them either. The model is
+  marked a liar for citing a document it really was handed, and the warning
+  that should mean "check this yourself" fires on the honest case. This is
+  the **common** case: a short document is exactly the one a person sends
+  whole. The fix is to number a whole-file document like any other source,
+  which changes how the documents section of the prompt is built, so it is
+  its own piece of work. It should land before T9.22, which would otherwise
+  refuse honest answers. **Not done.**
+- T9.22 **Nothing checks an answer's `[n]`, or the words in front of it,
+  outside the chip that draws them.** Found 2026-12-20 while building T7.4;
+  scoped the same day after reading UpaSārathi
+  (`github.com/HimanshuMohanty-Git24/upasarathi`, MIT), which does this in
+  code and has a recorded run of it catching a model inventing a verse.
+  `core/docs.rs` says in two places that "the app checks each [n] the model
+  wrote against it", and no Rust does.
+  The only check is `CitationChip`, which marks an unknown number `n?` as it
+  renders.
+  That serves the reader and nothing else: saving as Word keeps the invented
+  number, the run is still recorded as done, and no count exists to measure a
+  model by.
+  Worse, **the number is all that is checked**.
+  The model can write "the coupling bolts are tightened to 95 Nm [3]" where
+  passage 3 says 85 Nm, and the chip stays green.
+  For a maintenance manual that is a wrong torque figure wearing a source
+  number, which is what makes it look checked.
+
+  **The whole of it, and no more:**
+  - A new `core/cite.rs` holding one pure function,
+    `check(answer, &[Hit]) -> Report`. No I/O, no model call, no new crate.
+  - It finds every `[n]` and reports the ones no passage carries. This is what
+    `CitationChip` already does, moved to where the loop and the save path can
+    both reach it.
+  - It finds every span in quotation marks, and looks for it in the passage
+    that sentence cites: slide a window along the span, count how many windows
+    occur in the passage, and call it found at half or better. This is
+    UpaSārathi's `locate()`, rewritten in Rust. It is a string match, not a
+    model.
+  - **Quoted spans only.** Their corpus is Sanskrit, where quoting is exact.
+    Ours is any PDF, and our users paraphrase. Check every sentence and it
+    cries wolf until somebody turns it off.
+  - One integer column, `runs.unfound_sources`, on a table that already
+    exists. The run view from T5.1 already draws a line for each run and can
+    carry it.
+
+  **What it must not become:**
+  - No new screen, no new panel, no new settings switch.
+  - No new table, and no column on `messages`.
+  - No model call, and so no repair pass yet. A repair pass is a second call
+    on every failing answer, and the Phase 0 gate measured that family at 0.67
+    against a 0.67 baseline. Build the check, see how often it fires, then
+    decide.
+  - It reports; it does not refuse. The answer is still shown.
+  - No judge and no three-way benchmark. That grades models, which
+    `scripts/gate/` already does for this project.
+
+  Size if it is done right: one Rust file of about 80 lines with its tests,
+  one migration line, one line in `RunDetails.tsx`. **Not done.**
+- T9.24 **The app cannot say "your documents do not cover this".** Noticed
+  2026-12-20 beside T9.22.
+  `retrieve` filters at `MIN_SCORE` 0.35, lets a keyword match through as an
+  escape hatch, and then hands over whatever survives.
+  Nothing says "the search found nothing close", so a few weak passages reach
+  the prompt and the model dutifully cites them.
+  UpaSārathi makes this a first-class state, `INSUFFICIENT_EVIDENCE`, and
+  refuses on it.
+  Ours need not refuse. It needs to tell the model plainly, in the passage
+  block it already writes, that nothing matched, so "I cannot find this in
+  your documents" becomes the obvious thing to say.
+  Kept apart from T9.22 on purpose: that one is a check after the answer, this
+  is one line of prompt before it. **Not done.**
 - T9.23 **A screenshot of this app over CDP can be a frozen frame.** Found
   2026-12-20, the hard way: a light-mode check "passed" on a picture of the
   dark app. `Page.captureScreenshot` on WebView2 returns the last frame the

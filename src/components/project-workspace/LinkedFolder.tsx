@@ -3,7 +3,8 @@ import { Folder, FolderOpen, RefreshCw, X } from 'lucide-react';
 import { open } from '@tauri-apps/plugin-dialog';
 import { useProjectStore } from '@/stores/projectStore';
 import { useToolStore } from '@/stores/toolStore';
-import { describeDocument, getDocuments, indexDocument, syncFolder, type DocumentInfo, type SyncReport } from '@/services/documents';
+import { getDocuments, indexDocument, syncFolder, type DocumentInfo, type SyncReport } from '@/services/documents';
+import { ReadState } from '@/components/documents/ReadState';
 import type { Project } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
@@ -138,23 +139,11 @@ export function LinkedFolder({ project }: { project: Project }) {
                     <span className="truncate" title={d.name}>
                       {d.name}
                     </span>
-                    <span className="ml-auto shrink-0 text-muted-foreground">
-                      {d.status === 'reading' && 'Reading'}
-                      {d.status === 'ready' && describeDocument(d)}
-                      {d.status === 'failed' && (
-                        <span className="text-destructive" title={d.error ?? ''}>
-                          Could not be read ·{' '}
-                          <Button
-                            variant="link"
-                            size="sm"
-                            onClick={() => indexDocument(d.object_id, d.name).finally(refresh)}
-                            className="h-auto p-0 text-xs text-destructive"
-                          >
-                            Try again
-                          </Button>
-                        </span>
-                      )}
-                    </span>
+                    <ReadState
+                      doc={d}
+                      onRetry={() => indexDocument(d.object_id, d.name).finally(refresh)}
+                      className="ml-auto shrink-0 text-muted-foreground"
+                    />
                   </li>
                 ))}
               </ul>
