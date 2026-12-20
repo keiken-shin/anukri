@@ -1231,22 +1231,41 @@ puts these in its section 9, "design only as a second pass".
   the real table, so the next new column cannot be forgotten quietly. Proved by
   removing `sources` from the list and watching the test fail with the right
   message.
-- T9.24 **A document sent whole has no source number, so citing it is read as
-  an invented source.** Found 2026-12-20 by a real run, once the model server
-  came back. The answer was right and cited `[1]` and `[2]`; only one source
-  was saved, so `[2]` drew as `2?`, "the model was never given a source 2".
-  It had been given it. A project file in "Whole file" or "Summary" mode goes
-  into the prompt through `ledger::project_files_for_session`, which returns
-  name-and-body pairs and never calls `Sources::add`; `docs::candidates` then
-  skips those same files in an automatic search (it keeps only
-  `mode == "search"`), so nothing else numbers them either. The model is
-  marked a liar for citing a document it really was handed, and the warning
-  that should mean "check this yourself" fires on the honest case. This is
-  the **common** case: a short document is exactly the one a person sends
-  whole. The fix is to number a whole-file document like any other source,
-  which changes how the documents section of the prompt is built, so it is
-  its own piece of work. It should land before T9.22, which would otherwise
-  refuse honest answers. **Not done.**
+- T9.24 **A document sent whole had no source number, so citing it was read as
+  an invented source. Found and fixed 2026-12-20.**
+  Found by a real run, once the model server came back. The answer was right
+  and cited `[1]` and `[2]`; only one source was saved, so `[2]` drew as `2?`,
+  "the model was never given a source 2". It had been given it. A project file
+  in "Whole file" or "Summary" mode went into the prompt through
+  `ledger::project_files_for_session`, which returned name-and-body pairs and
+  never called `Sources::add`; `docs::candidates` skips those same files in an
+  automatic search (it keeps only `mode == "search"`), so nothing else
+  numbered them either. The model was marked a liar for citing a document it
+  really had been handed, and the warning that should mean "check this
+  yourself" fired on the honest case - the **common** case, since a short
+  document is exactly the one a person sends whole.
+
+  The fix. `ProjectFileText` carries the object id, so a file in the prompt
+  can be a source at all. The files section is rendered like the passages,
+  `[n] name` then the text, and repeats the citing rule, because a chat with
+  files and no passages never saw that rule before. The numbers are assigned
+  **after** the passages', which works because of an ordering that was already
+  there: passages are laid out first and keep a prefix of their numbers when
+  the weakest are cut, so a file can never take a number a passage had. A file
+  goes in whole or not at all, so `files_kept` is all or none, and a file that
+  did not fit takes no number - a number the model never saw is one it could
+  cite without being given it.
+
+  Proved twice. A unit test fails with the right message when the number is
+  taken out of the rendering, checked by taking it out. And the run that found
+  it was done again, same documents, same question, the same file in whole-file
+  mode: 2 marks, 2 sources, no warning chip, and clicking `[2]` shows the whole
+  file in the proof panel under its name, with no page, because a whole file
+  has no one page to point at.
+
+  What it costs: the whole file's text is saved in `messages.sources` for every
+  answer that cites it. Bounded by what fits the prompt, and not measured as a
+  problem; worth watching if a chat cites a long file many times.
 - T9.22 **Nothing checks an answer's `[n]`, or the words in front of it,
   outside the chip that draws them.** Found 2026-12-20 while building T7.4;
   scoped the same day after reading UpaSārathi
@@ -1296,8 +1315,9 @@ puts these in its section 9, "design only as a second pass".
 
   Size if it is done right: one Rust file of about 80 lines with its tests,
   one migration line, one line in `RunDetails.tsx`. **Not done.**
-- T9.24 **The app cannot say "your documents do not cover this".** Noticed
-  2026-12-20 beside T9.22.
+- T9.25 **The app cannot say "your documents do not cover this".** Noticed
+  2026-12-20 beside T9.22. Renumbered from T9.24 the same day: two different
+  items had been given that number.
   `retrieve` filters at `MIN_SCORE` 0.35, lets a keyword match through as an
   escape hatch, and then hands over whatever survives.
   Nothing says "the search found nothing close", so a few weak passages reach

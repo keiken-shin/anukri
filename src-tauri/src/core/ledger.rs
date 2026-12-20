@@ -311,7 +311,7 @@ pub fn project_files_for_session(
     db: &Database,
     session_id: &str,
     objects_dir: Option<&std::path::Path>,
-) -> Vec<(String, String)> {
+) -> Vec<ProjectFileText> {
     type Row = (String, String, Option<String>, String, Option<String>, Option<String>, Option<String>);
     let rows: Vec<Row> = {
         let Ok(conn) = db.conn.lock() else {
@@ -347,9 +347,26 @@ pub fn project_files_for_session(
                 _ if doc_status.is_some() => doc_text.filter(|_| doc_status.as_deref() == Some("ready"))?,
                 _ => read_object(objects_dir?, object_id.as_deref()?)?,
             };
-            (!body.trim().is_empty()).then_some((name, body))
+            (!body.trim().is_empty()).then_some(ProjectFileText {
+                name,
+                object_id: object_id.unwrap_or_default(),
+                body,
+            })
         })
         .collect()
+}
+
+/// A project file that goes into the prompt whole, or as its summary.
+///
+/// It carries `object_id` because a file in the prompt is a source like any
+/// other: the model may cite it, and a citation has to lead back to a file
+/// (T9.24). Before this it was only a name and a body, so nothing could
+/// number it, and citing it was reported to the reader as an invented source.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProjectFileText {
+    pub name: String,
+    pub object_id: String,
+    pub body: String,
 }
 
 /// Read a stored object's text. The id comes from the database, but it is
@@ -437,14 +454,24 @@ mod tests {
         let files = project_files_for_session(&db, "s", Some(&dir));
         std::fs::remove_dir_all(&dir).ok();
         assert_eq!(
-            files,
+            files.iter().map(|f| (f.name.as_str(), f.body.as_str())).collect::<Vec<_>>(),
             vec![
-                ("inline.md".to_string(), "text from the object store".to_string()),
-                ("sum.md".to_string(), "short sum".to_string()),
-                ("nosum.md".to_string(), "unsummarised".to_string()),
-                ("old.md".to_string(), "legacy text".to_string()),
+                ("inline.md", "text from the object store"),
+                ("sum.md", "short sum"),
+                ("nosum.md", "unsummarised"),
+                ("old.md", "legacy text"),
             ],
             "reference files stay out, summaries replace text, and an object id is a bare name only"
+        );
+        // Each one carries its object id, so a file in the prompt can be a
+        // source and a citation of it can lead back to a file (T9.24).
+        // `old.md` is the exception on purpose: it is a row from before the
+        // object store, with its text in the column and no id to give. It is
+        // still numbered and still citable; only "open the original" would
+        // have nothing to open, and that is not built.
+        assert_eq!(
+            files.iter().map(|f| f.object_id.as_str()).collect::<Vec<_>>(),
+            vec!["obj-1", "obj-3", "obj-4", ""],
         );
     }
 }

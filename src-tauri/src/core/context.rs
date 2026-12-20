@@ -145,7 +145,7 @@ pub struct Inputs {
     pub documents: Vec<crate::core::docs::Hit>,
     /// Why the document search could not run, when it failed.
     pub documents_error: Option<String>,
-    pub files: Vec<(String, String)>,
+    pub files: Vec<crate::core::ledger::ProjectFileText>,
     pub earlier_sessions: Vec<(String, String)>,
     pub messages: Vec<ChatMessage>,
 }
@@ -157,10 +157,32 @@ pub struct Assembled {
     /// How many of the document passages made it into the prompt: the first
     /// this many, since the weakest are cut first.
     pub documents_kept: usize,
+    /// How many project files made it in. All of them or none: a file goes in
+    /// whole or not at all. Their source numbers follow the passages'.
+    pub files_kept: usize,
 }
 
 fn tokens_for(text: &str, chars_per_token: f64) -> usize {
     (text.chars().count() as f64 / chars_per_token).ceil() as usize
+}
+
+/// The project files section, with each file numbered as a source.
+///
+/// T9.24: a file sent whole used to go in under a plain `## name`, with no
+/// number, while the model was told to cite everything it used and to invent
+/// nothing. So citing a file it really had been given came back to the reader
+/// as an invented source. The numbers carry on from the passages, which is
+/// why `after` is passed in: the passages are laid out first and keep a
+/// prefix of the numbers, so a file can never take one of theirs.
+fn render_files(files: &[crate::core::ledger::ProjectFileText], after: usize) -> String {
+    let mut out = format!(
+        "# Project files\nThese files were added to this project and are here in full. {}\n",
+        docs::CITE_RULE
+    );
+    for (i, f) in files.iter().enumerate() {
+        out.push_str(&format!("\n[{}] {}\n{}\n", after + i + 1, f.name, f.body.trim()));
+    }
+    out
 }
 
 /// Build the prompt.
@@ -226,15 +248,11 @@ pub fn assemble(db: &Database, input: Inputs) -> Assembled {
     }
 
     if !input.files.is_empty() {
-        let body = input
-            .files
-            .iter()
-            .map(|(name, text)| format!("## {}\n{}", name, text.trim()))
-            .collect::<Vec<_>>()
-            .join("\n\n");
+        // Rendered again inside the loop, once the passages have taken their
+        // numbers: a file is a source too, and its number follows theirs.
         candidates.push(Section {
             kind: Kind::Files,
-            text: format!("# Project files\n{}", body),
+            text: render_files(&input.files, 0),
         });
     }
 
@@ -257,6 +275,7 @@ pub fn assemble(db: &Database, input: Inputs) -> Assembled {
     let mut reports: Vec<SectionReport> = Vec::new();
     let mut kept: Vec<Section> = Vec::new();
     let mut documents_kept = 0;
+    let mut files_kept = 0;
 
     if !input.tools.is_empty() {
         used = tokens_for(&input.tools, crate::core::TOOL_CHARS_PER_TOKEN);
@@ -312,9 +331,18 @@ pub fn assemble(db: &Database, input: Inputs) -> Assembled {
             }
             cut = hits.len() - n;
         }
+        // The passages are laid out before the files, so by now their numbers
+        // are settled and the files take the ones after.
+        if s.kind == Kind::Files {
+            s.text = render_files(&input.files, documents_kept);
+            cost = tokens_for(&s.text, cpt);
+        }
         if cost <= room {
             if s.kind == Kind::Documents {
                 documents_kept = hits.len() - cut;
+            }
+            if s.kind == Kind::Files {
+                files_kept = input.files.len();
             }
             if cut > 0 {
                 reports.push(SectionReport {
@@ -401,6 +429,7 @@ pub fn assemble(db: &Database, input: Inputs) -> Assembled {
         system,
         messages,
         documents_kept,
+        files_kept,
         report: ContextReport {
             budget_tokens: budget,
             used_tokens: used,
@@ -504,6 +533,10 @@ mod tests {
         }
     }
 
+    fn pf(name: &str, body: String) -> crate::core::ledger::ProjectFileText {
+        crate::core::ledger::ProjectFileText { name: name.into(), object_id: "o".into(), body }
+    }
+
     fn base(num_ctx: usize) -> Inputs {
         Inputs {
             num_ctx,
@@ -561,7 +594,7 @@ mod tests {
         let mut i = base(32768);
         i.persona = Some("System persona.".into());
         i.project_instructions = Some("Follow the house style.".into());
-        i.files = vec![("notes.md".into(), "Some notes.".into())];
+        i.files = vec![pf("notes.md", "Some notes.".into())];
 
         let out = assemble(&d, i);
         let order: Vec<Kind> = out
@@ -582,7 +615,7 @@ mod tests {
         // The old code sliced the joined string, so the reader got half a
         // file and no sign that anything was missing.
         let mut i = base(2000);
-        i.files = vec![("huge.txt".into(), "x".repeat(200_000))];
+        i.files = vec![pf("huge.txt", "x".repeat(200_000))];
         i.project_instructions = Some("Short and important.".into());
 
         let out = assemble(&db(), i);
@@ -603,7 +636,7 @@ mod tests {
         // 2529 / 2.53 = 999.6, so exactly 1000 once rounded up. 2530 lands a
         // hair over 1000 in floating point.
         i.tools = "t".repeat(2529);
-        i.files = vec![("big.md".into(), "f".repeat(2000))];
+        i.files = vec![pf("big.md", "f".repeat(2000))];
         let out = assemble(&db(), i);
 
         let tools = &out.report.sections[0];
@@ -662,7 +695,7 @@ mod tests {
     #[test]
     fn the_conversation_is_never_squeezed_out_by_reference_material() {
         let mut i = base(4000);
-        i.files = vec![("big.md".into(), "y".repeat(20_000))];
+        i.files = vec![pf("big.md", "y".repeat(20_000))];
         i.messages = vec![msg("user", "What does the file say?")];
 
         let out = assemble(&db(), i);
@@ -676,7 +709,7 @@ mod tests {
         blocks::append(&d, "", "user_facts", "A fact.").unwrap();
         let mut i = base(8000);
         i.persona = Some("Persona.".into());
-        i.files = vec![("a.md".into(), "content ".repeat(100))];
+        i.files = vec![pf("a.md", "content ".repeat(100))];
         i.messages = (0..20).map(|n| msg("user", &format!("m{}", n))).collect();
 
         let out = assemble(&d, i);
@@ -721,7 +754,7 @@ mod tests {
         crate::core::ledger::create_run(&d, "r1", "s1", "m", 8).unwrap();
 
         let mut i = base(2000);
-        i.files = vec![("huge.txt".into(), "x".repeat(200_000))];
+        i.files = vec![pf("huge.txt", "x".repeat(200_000))];
         let out = assemble(&d, i);
         save_report(&d, "r1", &out.report).unwrap();
 
@@ -736,6 +769,39 @@ mod tests {
 
     fn hit(file: &str, page: usize, chars: usize) -> docs::Hit {
         docs::Hit { n: 1, object_id: "o".into(), file: file.into(), page, heading: None, text: "p".repeat(chars) }
+    }
+
+    #[test]
+    fn a_project_file_is_numbered_as_a_source_after_the_passages() {
+        // T9.24. A file sent whole used to go in under a bare `## name`,
+        // while the model was told to cite everything and invent nothing.
+        // Citing it then came back to the reader as an invented source.
+        let mut i = base(32768);
+        i.documents = vec![hit("manual.pdf", 12, 100), hit("manual.pdf", 13, 100)];
+        i.files = vec![pf("notes.md", "Some notes.".into()), pf("spec.md", "A spec.".into())];
+        let out = assemble(&db(), i);
+        let system = out.system.unwrap();
+
+        assert_eq!(out.documents_kept, 2);
+        assert_eq!(out.files_kept, 2, "a file goes in whole or not at all");
+        assert!(system.contains("[3] notes.md\nSome notes."), "the first file follows the two passages");
+        assert!(system.contains("[4] spec.md\nA spec."), "{system}");
+        assert!(
+            system.contains("never make one up"),
+            "the files section repeats the citing rule, or a model that only sees files will not cite"
+        );
+    }
+
+    #[test]
+    fn a_project_file_that_does_not_fit_takes_no_number() {
+        // A number the model never saw is a number it could cite without
+        // having been given it, which is exactly what T9.24 is about.
+        let mut i = base(2000);
+        i.files = vec![pf("huge.txt", "x".repeat(200_000))];
+        let out = assemble(&db(), i);
+        assert_eq!(out.files_kept, 0);
+        let s = out.report.sections.iter().find(|s| s.kind == Kind::Files).unwrap();
+        assert!(!s.included);
     }
 
     #[test]

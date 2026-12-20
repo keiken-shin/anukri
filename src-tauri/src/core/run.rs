@@ -532,6 +532,11 @@ async fn drive(
             h
         })
         .collect();
+    let project_files = ledger::project_files_for_session(
+        db,
+        &input.session_id,
+        crate::commands::objects::get_objects_dir(&app).ok().as_deref(),
+    );
     let assembled = context::assemble(
         db,
         context::Inputs {
@@ -590,17 +595,29 @@ async fn drive(
                 }),
             documents,
             documents_error,
-            files: ledger::project_files_for_session(
-                db,
-                &input.session_id,
-                crate::commands::objects::get_objects_dir(&app).ok().as_deref(),
-            ),
+            files: project_files.clone(),
             earlier_sessions: ledger::sibling_summaries(db, &input.session_id),
             messages: history,
         },
     );
     history = assembled.messages;
     ctx.sources.truncate(assembled.documents_kept);
+    // A project file in the prompt is a source like a passage, numbered after
+    // them (T9.24). Only the ones that went in: a number for a file the model
+    // never saw would be a number it could cite without being given.
+    for f in project_files.iter().take(assembled.files_kept) {
+        ctx.sources.add(crate::core::docs::Hit {
+            n: 0,
+            object_id: f.object_id.clone(),
+            file: f.name.clone(),
+            // A whole file has no one page and no one heading: the claim can
+            // be anywhere in it, and saying otherwise would point the reader
+            // at the wrong place.
+            page: 0,
+            heading: None,
+            text: f.body.clone(),
+        });
+    }
     let system = assembled.system.clone();
     let _ = context::save_report(db, &run_id, &assembled.report);
     publish(
