@@ -12,12 +12,21 @@ export interface Proof {
   n: number;
 }
 
+/** The draft open beside the page; `n` is a version, else the latest. */
+export interface OpenDraft {
+  id: string;
+  n?: number;
+}
+
 interface UiStore {
   searchOpen: boolean;
   graphPanelOpen: boolean;
   sidebarCollapsed: boolean;
   settingsOpen: boolean;
   proof: Proof | null;
+  draft: OpenDraft | null;
+  /** The draft fills the page, for reading. */
+  draftWide: boolean;
 
   openSearch: () => void;
   closeSearch: () => void;
@@ -28,6 +37,9 @@ interface UiStore {
   closeProof: () => void;
   /** Move to the claim before or after this one. Stops at the ends. */
   stepProof: (by: 1 | -1) => void;
+  openDraft: (d: OpenDraft) => void;
+  closeDraft: () => void;
+  toggleDraftWide: () => void;
   toggleSidebar: () => void;
   openSettings: () => void;
   closeSettings: () => void;
@@ -40,15 +52,21 @@ export const useUiStore = create<UiStore>((set) => ({
   sidebarCollapsed: false,
   settingsOpen: false,
   proof: null,
+  draft: null,
+  draftWide: false,
 
   openSearch: () => set({ searchOpen: true }),
   closeSearch: () => set({ searchOpen: false }),
   toggleSearch: () => set((state) => ({ searchOpen: !state.searchOpen })),
   // One sheet beside the page at a time. Two would squeeze the answer, which
   // is the one thing the reader must keep in view.
-  toggleGraphPanel: () => set((state) => (state.graphPanelOpen ? { graphPanelOpen: false } : { graphPanelOpen: true, proof: null })),
-  setGraphPanelOpen: (v) => set(v ? { graphPanelOpen: true, proof: null } : { graphPanelOpen: false }),
-  openProof: (p) => set({ proof: p, graphPanelOpen: false }),
+  toggleGraphPanel: () =>
+    set((state) => (state.graphPanelOpen ? { graphPanelOpen: false } : { graphPanelOpen: true, proof: null, draft: null })),
+  setGraphPanelOpen: (v) => set(v ? { graphPanelOpen: true, proof: null, draft: null } : { graphPanelOpen: false }),
+  openProof: (p) => set({ proof: p, graphPanelOpen: false, draft: null }),
+  openDraft: (d) => set({ draft: d, proof: null, graphPanelOpen: false }),
+  closeDraft: () => set({ draft: null, draftWide: false }),
+  toggleDraftWide: () => set((state) => ({ draftWide: !state.draftWide })),
   closeProof: () => set({ proof: null }),
   stepProof: (by) =>
     set((state) => {

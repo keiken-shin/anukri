@@ -495,6 +495,16 @@ pub async fn save_answer(markdown: String, title: String, format: String, path: 
     std::fs::write(&path, bytes).map_err(|e| format!("Could not save the file: {}", e))
 }
 
+/// Save a code draft where the person chose, exactly as written.
+#[tauri::command]
+pub async fn save_text(path: String, content: String) -> Result<(), String> {
+    write_text(&path, &content)
+}
+
+fn write_text(path: &str, content: &str) -> Result<(), String> {
+    std::fs::write(path, content).map_err(|e| format!("Could not save the file: {}", e))
+}
+
 /// The kinds of file this app saves, and so the only kinds it will open.
 const OPENABLE: [&str; 3] = ["docx", "md", "pdf"];
 
@@ -544,6 +554,16 @@ fn free_path(dir: &std::path::Path, file_name: &str) -> std::path::PathBuf {
 
 #[cfg(test)]
 mod download_tests {
+    #[test]
+    fn save_text_writes_the_bytes_given() {
+        let dir = std::env::temp_dir().join(format!("anukri-text-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("page.html");
+        super::write_text(&path.to_string_lossy(), "<p>Hi \u{2192}</p>\n").unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "<p>Hi \u{2192}</p>\n");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     #[test]
     fn opens_only_what_the_app_saves() {
         use std::path::Path;

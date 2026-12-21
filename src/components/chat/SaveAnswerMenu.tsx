@@ -84,16 +84,23 @@ export async function writeDocument(markdown: string, title: string, format: Doc
   else await invoke('save_answer', { markdown, title, format, path });
 }
 
+/** The kinds of file "Open" may start. Code is never opened: a saved .js
+ *  or .py file would run, not show. Mirrors `OPENABLE` in `core/docx.rs`. */
+const OPENABLE = ['docx', 'md', 'pdf'];
+
 /** "Saved", with the two things a person does next: open it, or find it. */
 function saved(title: string, path: string) {
+  const ext = path.split('.').pop()?.toLowerCase() ?? '';
+  const folder = { label: 'Show in folder', onClick: () => revealItemInDir(path) };
   toast.success(title, {
     // The name only: a full path beside two buttons wraps into a column one
     // word wide, and "Show in folder" answers where it went.
     description: path.split(/[\\/]/).pop(),
     // Long enough to reach for a button: the default 4 s is gone before most people have read the path.
     duration: 10_000,
-    action: { label: path.endsWith('.docx') ? 'Open in Word' : 'Open file', onClick: () => openSaved(path) },
-    cancel: { label: 'Show in folder', onClick: () => revealItemInDir(path) },
+    ...(OPENABLE.includes(ext)
+      ? { action: { label: ext === 'docx' ? 'Open in Word' : 'Open file', onClick: () => openSaved(path) }, cancel: folder }
+      : { action: folder }),
   });
 }
 
@@ -128,6 +135,30 @@ export async function saveDocumentAs(markdown: string, title: string, format: Do
   if (!path) return null;
   try {
     await writeDocument(markdown, title, format, path);
+    saved('Saved', path);
+    return path;
+  } catch (e) {
+    fail(e);
+    return null;
+  }
+}
+
+/** Save a code draft as its own file, exactly as written. */
+export async function saveTextAs(content: string, title: string, ext: string): Promise<string | null> {
+  if (asking) return null;
+  asking = true;
+  let path: string | null;
+  try {
+    path = await save({
+      defaultPath: `${cleanFileName(title) || 'Draft'}.${ext}`,
+      filters: [{ name: `.${ext} file`, extensions: [ext] }],
+    });
+  } finally {
+    asking = false;
+  }
+  if (!path) return null;
+  try {
+    await invoke('save_text', { path, content });
     saved('Saved', path);
     return path;
   } catch (e) {

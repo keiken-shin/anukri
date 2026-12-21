@@ -1,0 +1,226 @@
+import { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
+import { invoke } from '@tauri-apps/api/core';
+import { ChevronDown, Code2, Download, Maximize2, Minimize2, Play, RotateCcw, X } from 'lucide-react';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { parseSources, withSourceList } from '@/components/chat/Citations';
+import { SaveAsWordButton, saveTextAs } from '@/components/chat/SaveAnswerMenu';
+import { timeOf } from '@/components/chat/MessageBubbles';
+import { useDraftStore, type Draft, type DraftVersion } from '@/stores/draftStore';
+import { useUiStore } from '@/stores/uiStore';
+import { cn } from '@/utils';
+import { DraftBody } from './DraftBody';
+import { codeExtension, kindOf } from './kinds';
+
+/** The chat on screen, if the page is one. */
+function chatIdOf(pathname: string): string | null {
+  return pathname.match(/^\/chat\/([^/]+)/)?.[1] ?? null;
+}
+
+/** Every version, newest first; picking one shows it. */
+function VersionMenu({ versions, shown, onShow }: { versions: DraftVersion[]; shown: DraftVersion; onShow: (n: number) => void }) {
+  const latest = versions[0]?.n ?? shown.n;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="sm" className="-ml-2 h-7 gap-1 px-2 text-xs text-muted-foreground">
+          Version {shown.n} of {latest}
+          <ChevronDown className="size-3" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="max-h-96 w-80 overflow-y-auto">
+        <DropdownMenuRadioGroup value={String(shown.n)} onValueChange={(v) => onShow(Number(v))}>
+          {versions.map((v) => (
+            <DropdownMenuRadioItem key={v.id} value={String(v.n)} className="items-start py-2">
+              <span className="flex min-w-0 flex-col">
+                <span className="flex gap-2 text-xs">
+                  <span className="font-medium">Version {v.n}</span>
+                  <span className="text-muted-foreground">
+                    {timeOf(v.created_at)} · {v.made_by === 'you' ? 'You' : 'Model'}
+                  </span>
+                </span>
+                <span className="text-xs text-muted-foreground">{v.change}</span>
+              </span>
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/**
+ * T7.10. A draft beside the page: the longer thing the model made, with every
+ * version. One panel for every kind; what differs per kind is in `kinds.ts`.
+ */
+export function DraftPanel() {
+  const open = useUiStore((s) => s.draft);
+  const wide = useUiStore((s) => s.draftWide);
+  const openDraft = useUiStore((s) => s.openDraft);
+  const closeDraft = useUiStore((s) => s.closeDraft);
+  const toggleWide = useUiStore((s) => s.toggleDraftWide);
+  const revision = useDraftStore((s) => (open ? s.revision[open.id] ?? 0 : 0));
+  const { pathname } = useLocation();
+
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [versions, setVersions] = useState<DraftVersion[]>([]);
+  const [showChanges, setShowChanges] = useState(false);
+  const [preview, setPreview] = useState(false);
+
+  const id = open?.id;
+  useEffect(() => {
+    if (!id) return;
+    let live = true;
+    Promise.all([invoke<Draft>('get_draft', { id }), invoke<DraftVersion[]>('get_draft_versions', { draftId: id })])
+      .then(([d, v]) => {
+        if (!live) return;
+        setDraft(d);
+        setVersions(v);
+      })
+      // Deleted while open: there is nothing left to show.
+      .catch(() => live && closeDraft());
+    return () => {
+      live = false;
+    };
+  }, [id, revision, closeDraft]);
+
+  // A new draft starts on its own text, not the last one's switches.
+  useEffect(() => {
+    setShowChanges(false);
+    setPreview(false);
+  }, [id]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (el && (el.isContentEditable || /^(input|textarea|select)$/i.test(el.tagName))) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeDraft();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, closeDraft]);
+
+  if (!open || !draft || draft.id !== open.id || versions.length === 0) return null;
+
+  const spec = kindOf(draft.kind);
+  const Icon = spec.icon;
+  const shown = versions.find((v) => v.n === open.n) ?? versions[0];
+  const isLatest = shown.n === versions[0].n;
+  const previous = versions.find((v) => v.n === shown.n - 1)?.content ?? null;
+  const isHtml = (draft.language ?? '').toLowerCase() === 'html';
+
+  const goBack = async () => {
+    try {
+      await invoke('revert_draft', { draftId: draft.id, n: shown.n, sessionId: chatIdOf(pathname) });
+      useDraftStore.getState().bump(draft.id);
+      openDraft({ id: draft.id });
+    } catch (e) {
+      toast.error('Could not go back', { description: String(e) });
+    }
+  };
+
+  return (
+    <div
+      className={cn(
+        'flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm',
+        // Beside the page it takes about half; wide, it takes the page's place.
+        wide ? 'flex-1' : 'w-1/2 max-w-[52rem] min-w-[24rem] shrink-0',
+      )}
+      aria-label="Draft"
+    >
+      <div className="flex items-center gap-2 border-b px-3 py-2">
+        <Icon className="size-4 shrink-0 text-muted-foreground" />
+        <h2 className="min-w-0 flex-1 truncate text-sm font-medium" title={draft.title}>
+          {draft.title}
+        </h2>
+        {spec.save === 'document' ? (
+          <SaveAsWordButton markdown={withSourceList(shown.content, parseSources(shown.sources))} title={draft.title} />
+        ) : (
+          <Button size="sm" onClick={() => saveTextAs(shown.content, draft.title, codeExtension(draft.language))}>
+            <Download />
+            Save as .{codeExtension(draft.language)}
+          </Button>
+        )}
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          onClick={toggleWide}
+          aria-label={wide ? 'Show beside the chat' : 'Fill the page'}
+          title={wide ? 'Show beside the chat' : 'Fill the page'}
+        >
+          {wide ? <Minimize2 /> : <Maximize2 />}
+        </Button>
+        <Button variant="ghost" size="icon-sm" onClick={closeDraft} aria-label="Close" title="Close (Esc)">
+          <X />
+        </Button>
+      </div>
+
+      <div className="flex min-h-10 flex-wrap items-center gap-x-4 gap-y-1 border-b px-3 py-1">
+        <span className="text-xs text-muted-foreground">{spec.label}</span>
+        <VersionMenu versions={versions} shown={shown} onShow={(n) => openDraft({ id: draft.id, n })} />
+        <div className="flex items-center gap-2">
+          <Switch id="draft-changes" checked={showChanges && previous !== null} disabled={previous === null} onCheckedChange={setShowChanges} />
+          <Label htmlFor="draft-changes" className="text-xs font-normal text-muted-foreground">
+            Show what changed
+          </Label>
+        </div>
+        {isHtml && (
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            size="sm"
+            value={preview ? 'preview' : 'code'}
+            onValueChange={(v) => v && setPreview(v === 'preview')}
+            aria-label="View"
+            className="ml-auto"
+          >
+            <ToggleGroupItem value="code" className="gap-1.5 px-2.5 text-xs">
+              <Code2 />
+              Code
+            </ToggleGroupItem>
+            <ToggleGroupItem value="preview" className="gap-1.5 px-2.5 text-xs">
+              <Play />
+              Preview
+            </ToggleGroupItem>
+          </ToggleGroup>
+        )}
+      </div>
+
+      {!isLatest && (
+        <div className="flex items-center justify-between gap-3 border-b bg-muted/40 px-3 py-2 text-xs">
+          <span className="text-muted-foreground">
+            You are looking at version {shown.n}: {shown.change}
+          </span>
+          <Button size="sm" variant="outline" className="h-7 shrink-0 text-xs" onClick={goBack}>
+            <RotateCcw />
+            Go back to this one
+          </Button>
+        </div>
+      )}
+
+      <DraftBody
+        kind={draft.kind}
+        language={draft.language}
+        content={shown.content}
+        previous={previous}
+        showChanges={showChanges}
+        preview={preview}
+      />
+    </div>
+  );
+}
