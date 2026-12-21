@@ -269,6 +269,10 @@ pub async fn fork_session(input: ForkSessionInput, db: State<'_, Database>) -> R
         }
     }
 
+    // 4. The fork uses the same drafts. Their cards in the copied answers
+    // must still open, and the model in the fork must see them.
+    crate::core::drafts::copy_links(&conn, &input.session_id, &new_session_id)?;
+
     Ok(Session {
         id: new_session_id,
         title: new_title,

@@ -250,6 +250,20 @@ pub fn link(db: &Database, session_id: &str, draft_id: &str) -> Result<(), Strin
     Ok(())
 }
 
+/// Give chat `to` every draft chat `from` uses. For a forked chat: the fork
+/// works on the same drafts rather than copies, and each version records
+/// which chat wrote it. Takes the connection because the fork already holds
+/// the lock.
+pub fn copy_links(conn: &Connection, from: &str, to: &str) -> Result<(), String> {
+    conn.execute(
+        "INSERT OR IGNORE INTO draft_links (session_id, draft_id, created_at)
+         SELECT ?2, draft_id, ?3 FROM draft_links WHERE session_id = ?1",
+        params![from, to, crate::core::now_utc_seconds()],
+    )
+    .map_err(err)?;
+    Ok(())
+}
+
 /// Go back to version `n`: a new version with its content, by the person.
 pub fn revert(db: &Database, draft_id: &str, n: i64, session_id: Option<&str>) -> Result<Version, String> {
     let conn = db.conn.lock().map_err(err)?;
@@ -486,6 +500,17 @@ mod tests {
     #[test]
     fn render_is_none_without_drafts() {
         assert!(render(&[], None, 10_000).is_none());
+    }
+
+    #[test]
+    fn a_fork_uses_the_same_drafts() {
+        let db = db();
+        let (d, _) = create(&db, "s", "document", "Plan", None, v("a", "one")).unwrap();
+        copy_links(&db.conn.lock().unwrap(), "s", "s2").unwrap();
+        let ids: Vec<String> = linked(&db, "s2").unwrap().into_iter().map(|x| x.id).collect();
+        assert_eq!(ids, vec![d.id.clone()]);
+        assert_eq!(versions(&db, &d.id).unwrap().len(), 1, "linked, not copied");
+        assert_eq!(list(&db, None, None, None).unwrap().len(), 1);
     }
 
     #[test]
