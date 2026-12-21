@@ -1187,8 +1187,27 @@ the new plain voice the first time.
   count was checked against the real `withSourceList` output instead.
 - T7.9 The context budget in plain words ("kept free for the answer"). Need 5.
   proposed.
-- T7.10 `DraftWithVersions`: a long piece as its own document, with versions.
-  proposed.
+- T7.10 `DraftWithVersions`: a long piece as its own document, with versions. **done 2026-12-21.**
+  Design: `docs/superpowers/specs/2026-12-21-drafts-design.md`. Plan: `docs/superpowers/plans/2026-12-21-drafts.md`. Branch `feat/drafts`.
+  - A **draft** is a longer thing the model writes for the person: a document or a code file. One system serves both kinds; what differs per kind is one table (`src/components/drafts/kinds.ts`, `KINDS` in `core/drafts.rs`).
+  - Drafts live in the database (migration 017: `drafts`, `draft_versions`, `draft_links`). Every change is a new version, with a one-line change note and who made it.
+  - The model has two tools, always on: `write_draft` (new draft, or a whole new text) and `edit_draft` (exact-text edits, all or nothing). They replace `create_file`, the Canvas switch and its prompt.
+  - The model is shown the chat's drafts and the whole text of the open one, read again before every step.
+  - The draft opens beside the chat, in the same slot as the proof and graph panels. It has a version menu, "Show what changed" (by word for writing, by line for code), "Go back to this one", Save (Word, PDF, Markdown for documents; the file itself for code), Preview for HTML, and Fill the page. Ctrl S saves the open draft.
+  - The **Drafts** page lists every draft, apart from chats: search by title, filter by kind and project, open one, take it into a new chat, delete it. "Add a draft" in the chat's + menu brings one into a chat.
+  - Deleting a chat keeps its drafts. A forked chat uses the same drafts.
+  - **Found on the way and fixed:**
+    - The model believed the chat over the draft. After the person went back to version 1, the real model answered "20 minutes" twice, though the text it was shown said 10-15. The drafts section now names each draft's last change, and when the person made it, a note goes at the end of the person's latest message, in the prompt only. Then it answered 10-15. Test: `a_change_the_person_made_is_named_in_the_last_message`.
+    - See T9.27: the prompt was built once per run, so the model saw its own edit as missing and made it twice.
+    - Draft headings were near-white on the paper in dark mode. A new `on-paper` style gives everything on the paper the paper's colors.
+  Checked in the running app with the real model (qwen3.8:27b): a document made, changed with one exact edit, compared, sent back to version 1, and asked about; an HTML page made, changed twice, compared line by line, sent back to version 1, shown in Preview, and saved through `save_text` (722 bytes, version 1's text); both survived app restarts; a fork used the same draft; the library listed, searched and filtered; a draft used in a new chat got one new version there; deleting the origin chat kept the draft with all 7 versions; deleting a draft showed the exact warning and closed its open panel. Looked at in light and dark. `cargo test` 281 passed, clippy, tsc and the build clean.
+  **Not checked:** clicking through the real Save window for a draft, because the user was working in the app at the time. The same save code opened the real Save window in T7.8.
+- T7.11 **Edit a draft by hand.** Type in the draft beside the chat; each save is a version made by "you". **Not done.** Follow-up from T7.10.
+- T7.12 **Aim a request at one part of a draft.** Click a section, then ask; the model is told which part. **Not done.** Follow-up from T7.10.
+- T7.13 **Drafts in Search.** Search finds text inside drafts, not only their titles. **Not done.** Follow-up from T7.10.
+- T7.14 **A drafts list on the project page.** The library can already filter by project; the project page has no list of its own. **Not done.** Follow-up from T7.10.
+- T7.15 **Old file cards as drafts.** Answers from before T7.10 still show their `create_file` cards, and old Canvas code shows as a plain code block. Converting them is optional. **Not done, on purpose for now.**
+- T7.16 **"Show what changed" shows a document as plain text with marks**, not as formatted text. Marks inside formatted headings and lists would split them. It reads, but it is plainer than the draft. **Not done.**
 
 Not covered by the prototype, and so still to be designed when Phase 3 builds
 them: the permission prompt, the diff approval, and the run view. The brief
@@ -1405,6 +1424,15 @@ puts these in its section 9, "design only as a second pass".
   scrollbars. **Not changed:** the artifact panel still has the old look (a
   strip inside the page, not a sheet beside it like the proof panel). That
   belongs to T7.10, which redesigns long pieces as their own documents.
+  **Update 2026-12-21:** T7.10 replaced the artifact panel with the draft panel, a sheet beside the chat.
+- T9.27 **The model saw its own changes only on the next run.** Found by the T7.10 test 2026-12-21. **fixed 2026-12-21.**
+  The system prompt was built once, before the first step of a run, and reused on every step.
+  So after `edit_draft`, the next step still showed the old text, and the model made the same edit again: the draft got the new step twice.
+  The task list had the same fault, though its comment said it was read fresh on every step.
+  The prompt now keeps its parts, and before every step after the first, the task list and the drafts are read again and put back in their places (`Assembled::system_with`).
+  Test: `the_task_list_and_the_drafts_are_read_again_each_step`. Checked with the real model: one request, one new version.
+- T9.28 **Saving an answer that is all HTML code as Word gives a Word file full of code.** Found 2026-12-21 while doing T7.8. Such a piece is now usually a code draft, saved as its own file, so this matters less. **Not done.**
+- T9.29 **The Save button under an older answer shows only when the pointer is over that answer.** Found 2026-12-21 while doing T7.8. The latest answer has the header button and Ctrl S. **Not done.**
 
 ### Dropped on purpose
 - Multi-vendor adapters for Claude Code, Codex, and ACP. dropped. No longer the product.
