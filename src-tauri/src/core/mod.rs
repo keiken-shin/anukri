@@ -22,6 +22,7 @@ pub mod checks;
 pub mod context;
 pub mod docs;
 pub mod docx;
+pub mod drafts;
 pub mod events;
 pub mod exec;
 pub mod ledger;

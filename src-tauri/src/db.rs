@@ -168,6 +168,14 @@ impl Database {
             )?;
         }
 
+        if version < 17 {
+            conn.execute_batch(include_str!("../migrations/017_drafts.sql"))?;
+            conn.execute(
+                "INSERT INTO schema_version (version, applied_at) VALUES (17, datetime('now'))",
+                [],
+            )?;
+        }
+
         Ok(())
     }
 }

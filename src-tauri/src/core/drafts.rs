@@ -1,0 +1,437 @@
+//! Drafts: the longer things the model makes for the person, kept with every
+//! version. One store for every kind (T7.10, docs/superpowers/specs/2026-12-21-drafts-design.md).
+//!
+//! What differs per kind lives in `KINDS` here and in `src/components/drafts/kinds.ts`,
+//! and nowhere else.
+//!
+//! A version, once written, is never changed or deleted by the model. Going
+//! back to an old version writes a new one. A draft outlives the chat that
+//! made it; only the person deletes one.
+
+use crate::db::Database;
+use rusqlite::{params, Connection, OptionalExtension};
+use serde::{Deserialize, Serialize};
+use tauri::State;
+
+/// Every kind of draft. Adding one means adding it here and in `kinds.ts`.
+pub const KINDS: &[&str] = &["document", "code"];
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Draft {
+    pub id: String,
+    pub origin_session_id: Option<String>,
+    /// The title of the chat that made it, while that chat still exists.
+    pub origin_title: Option<String>,
+    pub project_id: Option<String>,
+    pub kind: String,
+    pub title: String,
+    pub language: Option<String>,
+    pub latest: i64,
+    pub latest_change: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Version {
+    pub id: String,
+    pub draft_id: String,
+    pub n: i64,
+    pub content: String,
+    pub change: String,
+    pub made_by: String,
+    pub session_id: Option<String>,
+    pub message_id: Option<String>,
+    pub sources: Option<String>,
+    pub created_at: String,
+}
+
+/// A version about to be written.
+pub struct NewVersion<'a> {
+    pub content: &'a str,
+    pub change: &'a str,
+    /// `model` or `you`.
+    pub made_by: &'a str,
+    pub session_id: Option<&'a str>,
+    pub message_id: Option<&'a str>,
+    pub sources: Option<&'a str>,
+}
+
+const DRAFT_SELECT: &str = "SELECT d.id, d.origin_session_id, s.title, d.project_id, d.kind, d.title, d.language,
+        v.n, v.change, d.created_at, d.updated_at
+     FROM drafts d
+     JOIN draft_versions v ON v.draft_id = d.id
+        AND v.n = (SELECT MAX(n) FROM draft_versions WHERE draft_id = d.id)
+     LEFT JOIN sessions s ON s.id = d.origin_session_id";
+
+fn map_draft(r: &rusqlite::Row) -> rusqlite::Result<Draft> {
+    Ok(Draft {
+        id: r.get(0)?,
+        origin_session_id: r.get(1)?,
+        origin_title: r.get(2)?,
+        project_id: r.get(3)?,
+        kind: r.get(4)?,
+        title: r.get(5)?,
+        language: r.get(6)?,
+        latest: r.get(7)?,
+        latest_change: r.get(8)?,
+        created_at: r.get(9)?,
+        updated_at: r.get(10)?,
+    })
+}
+
+const VERSION_COLS: &str = "id, draft_id, n, content, change, made_by, session_id, message_id, sources, created_at";
+
+fn map_version(r: &rusqlite::Row) -> rusqlite::Result<Version> {
+    Ok(Version {
+        id: r.get(0)?,
+        draft_id: r.get(1)?,
+        n: r.get(2)?,
+        content: r.get(3)?,
+        change: r.get(4)?,
+        made_by: r.get(5)?,
+        session_id: r.get(6)?,
+        message_id: r.get(7)?,
+        sources: r.get(8)?,
+        created_at: r.get(9)?,
+    })
+}
+
+fn err(e: impl std::fmt::Display) -> String {
+    e.to_string()
+}
+
+fn get_in(conn: &Connection, draft_id: &str) -> Result<Draft, String> {
+    conn.query_row(&format!("{DRAFT_SELECT} WHERE d.id = ?1"), params![draft_id], map_draft)
+        .optional()
+        .map_err(err)?
+        .ok_or_else(|| "That draft does not exist. It may have been deleted.".to_string())
+}
+
+/// Write the next version. `n` is read and inserted under the one lock the
+/// caller holds, so two writes can never take the same number.
+fn insert_version(conn: &Connection, draft_id: &str, v: &NewVersion) -> Result<Version, String> {
+    let n: i64 = conn
+        .query_row("SELECT COALESCE(MAX(n), 0) + 1 FROM draft_versions WHERE draft_id = ?1", params![draft_id], |r| r.get(0))
+        .map_err(err)?;
+    let id = uuid::Uuid::new_v4().to_string();
+    let now = crate::core::now_utc_seconds();
+    conn.execute(
+        &format!("INSERT INTO draft_versions ({VERSION_COLS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)"),
+        params![id, draft_id, n, v.content, v.change, v.made_by, v.session_id, v.message_id, v.sources, now],
+    )
+    .map_err(err)?;
+    conn.execute("UPDATE drafts SET updated_at = ?2 WHERE id = ?1", params![draft_id, now]).map_err(err)?;
+    conn.query_row(&format!("SELECT {VERSION_COLS} FROM draft_versions WHERE id = ?1"), params![id], map_version)
+        .map_err(err)
+}
+
+/// A new draft at version 1, remembered as made by this chat (and its
+/// project), and linked to it.
+pub fn create(
+    db: &Database,
+    session_id: &str,
+    kind: &str,
+    title: &str,
+    language: Option<&str>,
+    v: NewVersion,
+) -> Result<(Draft, Version), String> {
+    if !KINDS.contains(&kind) {
+        return Err(format!("kind must be one of: {}.", KINDS.join(", ")));
+    }
+    let conn = db.conn.lock().map_err(err)?;
+    let project_id: Option<String> = conn
+        .query_row("SELECT project_id FROM sessions WHERE id = ?1", params![session_id], |r| r.get(0))
+        .optional()
+        .map_err(err)?
+        .flatten();
+    let id = uuid::Uuid::new_v4().to_string();
+    let now = crate::core::now_utc_seconds();
+    conn.execute(
+        "INSERT INTO drafts (id, origin_session_id, project_id, kind, title, language, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
+        params![id, session_id, project_id, kind, title, language, now],
+    )
+    .map_err(err)?;
+    let version = insert_version(&conn, &id, &v)?;
+    conn.execute(
+        "INSERT OR IGNORE INTO draft_links (session_id, draft_id, created_at) VALUES (?1, ?2, ?3)",
+        params![session_id, id, now],
+    )
+    .map_err(err)?;
+    let draft = get_in(&conn, &id)?;
+    Ok((draft, version))
+}
+
+pub fn add_version(db: &Database, draft_id: &str, v: NewVersion) -> Result<Version, String> {
+    let conn = db.conn.lock().map_err(err)?;
+    get_in(&conn, draft_id)?;
+    insert_version(&conn, draft_id, &v)
+}
+
+pub fn latest(db: &Database, draft_id: &str) -> Result<Version, String> {
+    let conn = db.conn.lock().map_err(err)?;
+    conn.query_row(
+        &format!("SELECT {VERSION_COLS} FROM draft_versions WHERE draft_id = ?1 ORDER BY n DESC LIMIT 1"),
+        params![draft_id],
+        map_version,
+    )
+    .optional()
+    .map_err(err)?
+    .ok_or_else(|| "That draft does not exist. It may have been deleted.".to_string())
+}
+
+/// Every version of a draft, newest first.
+pub fn versions(db: &Database, draft_id: &str) -> Result<Vec<Version>, String> {
+    let conn = db.conn.lock().map_err(err)?;
+    let mut stmt = conn
+        .prepare(&format!("SELECT {VERSION_COLS} FROM draft_versions WHERE draft_id = ?1 ORDER BY n DESC"))
+        .map_err(err)?;
+    let rows = stmt.query_map(params![draft_id], map_version).map_err(err)?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(err)
+}
+
+pub fn get(db: &Database, draft_id: &str) -> Result<Draft, String> {
+    let conn = db.conn.lock().map_err(err)?;
+    get_in(&conn, draft_id)
+}
+
+/// Every draft, newest change first, filtered for the library.
+pub fn list(db: &Database, project_id: Option<&str>, kind: Option<&str>, title_query: Option<&str>) -> Result<Vec<Draft>, String> {
+    let conn = db.conn.lock().map_err(err)?;
+    let like = title_query.map(str::trim).filter(|q| !q.is_empty()).map(|q| format!("%{}%", q.replace('%', "\\%").replace('_', "\\_")));
+    let mut stmt = conn
+        .prepare(&format!(
+            "{DRAFT_SELECT}
+             WHERE (?1 IS NULL OR d.project_id = ?1)
+               AND (?2 IS NULL OR d.kind = ?2)
+               AND (?3 IS NULL OR d.title LIKE ?3 ESCAPE '\\')
+             ORDER BY d.updated_at DESC, d.rowid DESC"
+        ))
+        .map_err(err)?;
+    let rows = stmt.query_map(params![project_id, kind, like], map_draft).map_err(err)?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(err)
+}
+
+/// The drafts linked to one chat, newest change first.
+pub fn linked(db: &Database, session_id: &str) -> Result<Vec<Draft>, String> {
+    let conn = db.conn.lock().map_err(err)?;
+    let mut stmt = conn
+        .prepare(&format!(
+            "{DRAFT_SELECT}
+             JOIN draft_links l ON l.draft_id = d.id AND l.session_id = ?1
+             ORDER BY d.updated_at DESC, d.rowid DESC"
+        ))
+        .map_err(err)?;
+    let rows = stmt.query_map(params![session_id], map_draft).map_err(err)?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(err)
+}
+
+pub fn is_linked(db: &Database, session_id: &str, draft_id: &str) -> Result<bool, String> {
+    let conn = db.conn.lock().map_err(err)?;
+    conn.query_row(
+        "SELECT 1 FROM draft_links WHERE session_id = ?1 AND draft_id = ?2",
+        params![session_id, draft_id],
+        |_| Ok(()),
+    )
+    .optional()
+    .map(|o| o.is_some())
+    .map_err(err)
+}
+
+pub fn link(db: &Database, session_id: &str, draft_id: &str) -> Result<(), String> {
+    let conn = db.conn.lock().map_err(err)?;
+    get_in(&conn, draft_id)?;
+    conn.execute(
+        "INSERT OR IGNORE INTO draft_links (session_id, draft_id, created_at) VALUES (?1, ?2, ?3)",
+        params![session_id, draft_id, crate::core::now_utc_seconds()],
+    )
+    .map_err(err)?;
+    Ok(())
+}
+
+/// Go back to version `n`: a new version with its content, by the person.
+pub fn revert(db: &Database, draft_id: &str, n: i64, session_id: Option<&str>) -> Result<Version, String> {
+    let conn = db.conn.lock().map_err(err)?;
+    let content: String = conn
+        .query_row("SELECT content FROM draft_versions WHERE draft_id = ?1 AND n = ?2", params![draft_id, n], |r| r.get(0))
+        .optional()
+        .map_err(err)?
+        .ok_or_else(|| format!("This draft has no version {}.", n))?;
+    let change = format!("Went back to version {}", n);
+    insert_version(
+        &conn,
+        draft_id,
+        &NewVersion { content: &content, change: &change, made_by: "you", session_id, message_id: None, sources: None },
+    )
+}
+
+/// Delete a draft and every version of it. Only the person does this.
+pub fn delete(db: &Database, draft_id: &str) -> Result<(), String> {
+    let conn = db.conn.lock().map_err(err)?;
+    conn.execute("DELETE FROM drafts WHERE id = ?1", params![draft_id]).map_err(err)?;
+    Ok(())
+}
+
+// ── commands ─────────────────────────────────────────────────────────────────
+
+#[tauri::command]
+pub async fn list_drafts(
+    project_id: Option<String>,
+    kind: Option<String>,
+    query: Option<String>,
+    db: State<'_, Database>,
+) -> Result<Vec<Draft>, String> {
+    list(&db, project_id.as_deref(), kind.as_deref(), query.as_deref())
+}
+
+#[tauri::command]
+pub async fn get_draft(id: String, db: State<'_, Database>) -> Result<Draft, String> {
+    get(&db, &id)
+}
+
+#[tauri::command]
+pub async fn get_draft_versions(draft_id: String, db: State<'_, Database>) -> Result<Vec<Version>, String> {
+    versions(&db, &draft_id)
+}
+
+#[tauri::command]
+pub async fn get_session_drafts(session_id: String, db: State<'_, Database>) -> Result<Vec<Draft>, String> {
+    linked(&db, &session_id)
+}
+
+#[tauri::command]
+pub async fn link_draft(session_id: String, draft_id: String, db: State<'_, Database>) -> Result<(), String> {
+    link(&db, &session_id, &draft_id)
+}
+
+#[tauri::command]
+pub async fn revert_draft(
+    draft_id: String,
+    n: i64,
+    session_id: Option<String>,
+    db: State<'_, Database>,
+) -> Result<Version, String> {
+    revert(&db, &draft_id, n, session_id.as_deref())
+}
+
+#[tauri::command]
+pub async fn delete_draft(id: String, db: State<'_, Database>) -> Result<(), String> {
+    delete(&db, &id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn db() -> Database {
+        let db = Database::new(":memory:").unwrap();
+        {
+            let conn = db.conn.lock().unwrap();
+            for s in ["s", "s2", "other"] {
+                conn.execute(
+                    "INSERT INTO sessions (id, title, created_at, updated_at) VALUES (?1, 'Chat ' || ?1, 'now', 'now')",
+                    [s],
+                )
+                .unwrap();
+            }
+        }
+        db
+    }
+
+    fn v<'a>(content: &'a str, change: &'a str) -> NewVersion<'a> {
+        NewVersion { content, change, made_by: "model", session_id: Some("s"), message_id: None, sources: None }
+    }
+
+    #[test]
+    fn a_new_draft_is_version_one_linked_to_its_chat() {
+        let db = db();
+        let (d, ver) = create(&db, "s", "document", "Plan", None, v("# Plan", "First draft")).unwrap();
+        assert_eq!(ver.n, 1);
+        assert_eq!(d.latest, 1);
+        assert_eq!(d.latest_change, "First draft");
+        assert_eq!(d.origin_session_id.as_deref(), Some("s"));
+        assert_eq!(d.origin_title.as_deref(), Some("Chat s"));
+        assert!(is_linked(&db, "s", &d.id).unwrap());
+        assert!(!is_linked(&db, "s2", &d.id).unwrap());
+    }
+
+    #[test]
+    fn versions_count_up_without_gaps() {
+        let db = db();
+        let (d, _) = create(&db, "s", "document", "Plan", None, v("1", "a")).unwrap();
+        for c in ["2", "3", "4"] {
+            add_version(&db, &d.id, v(c, "next")).unwrap();
+        }
+        let ns: Vec<i64> = versions(&db, &d.id).unwrap().iter().map(|x| x.n).collect();
+        assert_eq!(ns, vec![4, 3, 2, 1]);
+        assert_eq!(latest(&db, &d.id).unwrap().content, "4");
+        assert_eq!(get(&db, &d.id).unwrap().latest, 4);
+    }
+
+    #[test]
+    fn an_unknown_kind_is_refused() {
+        let err = create(&db(), "s", "table", "T", None, v("x", "a")).unwrap_err();
+        assert!(err.contains("document, code"), "{}", err);
+    }
+
+    #[test]
+    fn going_back_makes_a_new_version() {
+        let db = db();
+        let (d, _) = create(&db, "s", "document", "Plan", None, v("a", "one")).unwrap();
+        add_version(&db, &d.id, v("b", "two")).unwrap();
+        let back = revert(&db, &d.id, 1, Some("s")).unwrap();
+        assert_eq!(back.n, 3);
+        assert_eq!(back.content, "a");
+        assert_eq!(back.made_by, "you");
+        assert_eq!(back.change, "Went back to version 1");
+        assert_eq!(versions(&db, &d.id).unwrap().len(), 3);
+        assert!(revert(&db, &d.id, 9, None).is_err());
+    }
+
+    #[test]
+    fn deleting_the_chat_keeps_the_draft() {
+        let db = db();
+        let (d, _) = create(&db, "s", "document", "Plan", None, v("a", "one")).unwrap();
+        db.conn.lock().unwrap().execute("DELETE FROM sessions WHERE id = 's'", []).unwrap();
+        let kept = get(&db, &d.id).unwrap();
+        assert_eq!(kept.origin_session_id, None);
+        assert_eq!(kept.origin_title, None);
+        assert_eq!(versions(&db, &d.id).unwrap().len(), 1);
+        assert_eq!(versions(&db, &d.id).unwrap()[0].session_id, None);
+        assert!(linked(&db, "s").unwrap().is_empty());
+        assert_eq!(list(&db, None, None, None).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn deleting_a_draft_removes_its_versions_and_links() {
+        let db = db();
+        let (d, _) = create(&db, "s", "document", "Plan", None, v("a", "one")).unwrap();
+        delete(&db, &d.id).unwrap();
+        assert!(get(&db, &d.id).is_err());
+        let conn = db.conn.lock().unwrap();
+        let n: i64 = conn.query_row("SELECT count(*) FROM draft_versions WHERE draft_id = ?1", [&d.id], |r| r.get(0)).unwrap();
+        let l: i64 = conn.query_row("SELECT count(*) FROM draft_links WHERE draft_id = ?1", [&d.id], |r| r.get(0)).unwrap();
+        assert_eq!((n, l), (0, 0));
+    }
+
+    #[test]
+    fn list_filters_by_kind_and_title() {
+        let db = db();
+        create(&db, "s", "document", "Pump restart", None, v("a", "one")).unwrap();
+        create(&db, "s", "code", "Balls", Some("html"), v("<p>", "one")).unwrap();
+        let titles = |l: Vec<Draft>| l.into_iter().map(|d| d.title).collect::<Vec<_>>();
+        assert_eq!(titles(list(&db, None, Some("code"), None).unwrap()), vec!["Balls"]);
+        assert_eq!(titles(list(&db, None, None, Some("pump")).unwrap()), vec!["Pump restart"]);
+        assert_eq!(list(&db, None, None, None).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn link_is_idempotent() {
+        let db = db();
+        let (d, _) = create(&db, "s", "document", "Plan", None, v("a", "one")).unwrap();
+        link(&db, "s2", &d.id).unwrap();
+        link(&db, "s2", &d.id).unwrap();
+        assert_eq!(linked(&db, "s2").unwrap().len(), 1);
+    }
+}
