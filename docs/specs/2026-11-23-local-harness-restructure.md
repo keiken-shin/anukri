@@ -870,14 +870,14 @@ State is one of: planned, in progress, done, deferred, blocked.
 - R1.29 The first question after the app starts can go out with no document passages and no document tools, and the model then says it cannot see the documents. Seen once on 2026-12-10, on a fresh start with a project's linked folder: the same question a minute later had the passages. Most likely the embedding model was still loading in Ollama and the failed search was dropped silently. **fixed 2026-12-17, cause still not reproduced.** Tried on this PC: a cold embedding model loads in about 2 seconds and the search works, so the failure needs Ollama still starting or busy. Now a failed search is tried twice more (after 2 and 4 seconds). If it still fails, the model is told in its prompt that the documents could not be searched this time and that it must say so, not claim it cannot see them; the context report shows the reason as before. When there are no passages because new files are still being read, the model is told that instead. Evidence: a Rust test checks the note reaches the prompt; in the app, files marked "reading" still had their old passages, so a re-read never hides a file, only a brand-new one waits. The failure path itself has not been seen in the app.
 
 ### Phase 3
-- T3.1 `read_file`, `edit_file`, `run_command` tools. planned.
-- T3.2 `core/permission.rs` and the allow-list. planned.
-- T3.3 Worktree per run, approve and discard. planned.
-- T3.4 Schema checker. planned.
-- T3.5 Diff-applies checker. planned.
-- T3.6 Tests and typecheck checker with detection. planned.
-- T3.7 Retry on failed check. planned.
-- T3.8 Fix `read_object_*` path traversal. planned.
+- T3.1 `read_file`, `edit_file`, `run_command` tools. **done 2026-12-19.** See "Phase 3. Tools, checks, and isolation" in section 7 for what was built and how it was checked.
+- T3.2 `core/permission.rs` and the allow-list. **done 2026-12-19.** See "Phase 3. Tools, checks, and isolation" in section 7 for what was built and how it was checked.
+- T3.3 Worktree per run, approve and discard. **done 2026-12-19.** See "Phase 3. Tools, checks, and isolation" in section 7 for what was built and how it was checked.
+- T3.4 Schema checker. **done 2026-12-19.** See "Phase 3. Tools, checks, and isolation" in section 7 for what was built and how it was checked.
+- T3.5 Diff-applies checker. **done 2026-12-19.** See "Phase 3. Tools, checks, and isolation" in section 7 for what was built and how it was checked.
+- T3.6 Tests and typecheck checker with detection. **done 2026-12-19.** See "Phase 3. Tools, checks, and isolation" in section 7 for what was built and how it was checked.
+- T3.7 Retry on failed check. **done 2026-12-19.** See "Phase 3. Tools, checks, and isolation" in section 7 for what was built and how it was checked.
+- T3.8 Fix `read_object_*` path traversal. **done 2026-12-19.** See "Phase 3. Tools, checks, and isolation" in section 7 for what was built and how it was checked.
 
 ### Phase 4
 - T4.1 tree-sitter for Rust and TypeScript. DONE 2026-12-19. Three grammars, not two: TypeScript's own tags query needs JavaScript's to find a plain class or function.
