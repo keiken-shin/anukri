@@ -7,6 +7,7 @@ import { ProjectsPage } from '@/pages/ProjectsPage';
 // Markdown and maths code and the graph editor are not in the start-up file.
 const ChatPage = lazy(() => import('@/pages/ChatPage').then((m) => ({ default: m.ChatPage })));
 const MemoriesPage = lazy(() => import('@/pages/MemoriesPage').then((m) => ({ default: m.MemoriesPage })));
+const DraftsPage = lazy(() => import('@/pages/DraftsPage').then((m) => ({ default: m.DraftsPage })));
 const KnowledgeGraphPage = lazy(() => import('@/pages/KnowledgeGraphPage').then((m) => ({ default: m.KnowledgeGraphPage })));
 const ProjectWorkspacePage = lazy(() => import('@/pages/ProjectWorkspacePage').then((m) => ({ default: m.ProjectWorkspacePage })));
 import { useSessionStore } from '@/stores/sessionStore';
@@ -58,6 +59,7 @@ function App() {
           <Route path="/chat/:sessionId" element={<ChatPage />} />
           <Route path="/memories" element={<MemoriesPage />} />
           <Route path="/knowledge-graph" element={<KnowledgeGraphPage />} />
+          <Route path="/drafts" element={<DraftsPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

@@ -40,7 +40,7 @@ pub const OUTPUT_RESERVE: f64 = 0.25;
 /// phase; then what the user told this project to do; then the conversation,
 /// which is what they are actually looking at; then reference material, which
 /// is the largest and the least missed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
     /// The tool definitions. Not part of the system text, but Ollama puts them
@@ -136,7 +136,7 @@ pub struct Inputs {
     pub tasks: Option<String>,
     /// The drafts linked to this chat and the open one's latest version.
     /// Rendered inside the assembler, to the room that is left, like the map.
-    pub drafts: Option<(Vec<crate::core::drafts::Draft>, Option<crate::core::drafts::Version>)>,
+    pub drafts: Option<crate::core::drafts::ChatDrafts>,
     pub project_instructions: Option<String>,
     /// How the project checks itself, when the run can change files.
     pub project_checks: Option<String>,
@@ -160,6 +160,12 @@ pub struct Inputs {
 
 pub struct Assembled {
     pub system: Option<String>,
+    /// The sections `system` was joined from, in order, so the ones that
+    /// change during a run can be read again (`system_with`).
+    parts: Vec<Section>,
+    /// The room a drafts section may take on a later step: what it took
+    /// here, plus what was left free.
+    drafts_room: usize,
     pub messages: Vec<ChatMessage>,
     pub report: ContextReport,
     /// How many of the document passages made it into the prompt: the first
@@ -168,6 +174,36 @@ pub struct Assembled {
     /// How many project files made it in. All of them or none: a file goes in
     /// whole or not at all. Their source numbers follow the passages'.
     pub files_kept: usize,
+}
+
+impl Assembled {
+    /// The system text for a later step of the run, with the task list and
+    /// the drafts read again: the model changes both mid-run, and a plan or
+    /// a draft shown as it was before the change is worse than none. All
+    /// else stays as measured at the start.
+    ///
+    /// ponytail: a task list that grows mid-run is not re-budgeted; it is
+    /// twenty short lines at most. The drafts section is rendered to the room
+    /// it had, and says so when its text no longer fits.
+    pub fn system_with(&self, tasks: Option<&str>, drafts: Option<&crate::core::drafts::ChatDrafts>) -> Option<String> {
+        let mut parts: Vec<Section> =
+            self.parts.iter().filter(|s| !matches!(s.kind, Kind::Tasks | Kind::Drafts)).cloned().collect();
+        let mut put = |kind: Kind, text: String| {
+            let at = parts.iter().position(|p| p.kind > kind).unwrap_or(parts.len());
+            parts.insert(at, Section { kind, text });
+        };
+        if let Some(t) = tasks.map(str::trim).filter(|t| !t.is_empty()) {
+            put(Kind::Tasks, t.to_string());
+        }
+        if let Some(text) = drafts.and_then(|(linked, open)| crate::core::drafts::render(linked, open.as_ref(), self.drafts_room)) {
+            put(Kind::Drafts, text);
+        }
+        if parts.is_empty() {
+            None
+        } else {
+            Some(parts.iter().map(|s| s.text.as_str()).collect::<Vec<_>>().join("\n\n"))
+        }
+    }
 }
 
 fn tokens_for(text: &str, chars_per_token: f64) -> usize {
@@ -425,8 +461,16 @@ pub fn assemble(db: &Database, input: Inputs) -> Assembled {
         failure_note = Some(note);
     }
 
-    let parts: Vec<&str> = kept.iter().map(|s| s.text.as_str()).chain(failure_note.as_deref()).collect();
-    let system = if parts.is_empty() { None } else { Some(parts.join("\n\n")) };
+    let mut parts = kept;
+    if let Some(note) = failure_note {
+        parts.push(Section { kind: Kind::Documents, text: note });
+    }
+    let system = if parts.is_empty() {
+        None
+    } else {
+        Some(parts.iter().map(|s| s.text.as_str()).collect::<Vec<_>>().join("\n\n"))
+    };
+    let drafts_chars: usize = parts.iter().filter(|s| s.kind == Kind::Drafts).map(|s| s.text.chars().count()).sum();
 
     // Trim the conversation from the oldest end until it fits.
     let room_for_chat = budget.saturating_sub(used);
@@ -459,6 +503,8 @@ pub fn assemble(db: &Database, input: Inputs) -> Assembled {
 
     Assembled {
         system,
+        parts,
+        drafts_room: drafts_chars + (budget.saturating_sub(used) as f64 * cpt) as usize,
         messages,
         documents_kept,
         files_kept,
@@ -674,6 +720,39 @@ mod tests {
         i.messages = vec![msg("user", "What does it say now?")];
         i.drafts = Some((linked, Some(mine)));
         assert_eq!(assemble(&d, i).messages.last().unwrap().content, "What does it say now?");
+    }
+
+    #[test]
+    fn the_task_list_and_the_drafts_are_read_again_each_step() {
+        // Measured with the real model: the prompt was built once per run, so
+        // after edit_draft the next step still showed the old text under
+        // "This is its text now". The model took its edit for lost and made it
+        // again: two copies of the new step.
+        let d = db();
+        {
+            let conn = d.conn.lock().unwrap();
+            conn.execute("INSERT INTO sessions (id, title, created_at, updated_at) VALUES ('s', 't', 'now', 'now')", []).unwrap();
+        }
+        let nv = |c: &'static str| crate::core::drafts::NewVersion { content: c, change: "c", made_by: "model", session_id: Some("s"), message_id: None, sources: None };
+        let mut i = base(32768);
+        i.tasks = Some("[ ] Write it".into());
+        i.project_instructions = Some("House style.".into());
+        let out = assemble(&d, i);
+
+        // A draft written in step one, where the run started with none.
+        let (draft, _) = crate::core::drafts::create(&d, "s", "document", "Plan", None, nv("Three steps.")).unwrap();
+        let v2 = crate::core::drafts::add_version(&d, &draft.id, nv("Four steps.")).unwrap();
+        let linked = crate::core::drafts::linked(&d, "s").unwrap();
+        let now = out.system_with(Some("[x] Write it"), Some(&(linked, Some(v2)))).unwrap();
+
+        assert!(now.contains("Four steps."), "{}", now);
+        assert!(!now.contains("Three steps."), "{}", now);
+        assert!(now.contains("[x] Write it") && !now.contains("[ ] Write it"), "{}", now);
+        let (t, dr, h) = (now.find("[x] Write it").unwrap(), now.find("# Drafts").unwrap(), now.find("House style.").unwrap());
+        assert!(t < dr && dr < h, "plan, then drafts, then instructions: {}", now);
+
+        // Nothing new: the text is what the assembler made.
+        assert_eq!(out.system_with(Some("[ ] Write it"), None), out.system);
     }
 
     #[test]

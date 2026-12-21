@@ -6,6 +6,7 @@ import {
   Search,
   Brain,
   Network,
+  FileStack,
   Settings,
   MoreHorizontal,
   Pencil,
@@ -46,7 +47,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Kbd } from "@/components/ui/kbd";
-import { Button } from "@/components/ui/button";
 
 const MOD = navigator.platform.toLowerCase().includes("mac") ? "⌘" : "Ctrl";
 
@@ -235,6 +235,7 @@ export function AppSidebar() {
     { label: "Projects", icon: FolderKanban, to: "/projects", exact: true },
     { label: "Memories", icon: Brain, to: "/memories" },
     { label: "Knowledge Graph", icon: Network, to: "/knowledge-graph" },
+    { label: "Drafts", icon: FileStack, to: "/drafts" },
   ];
 
   const sessionItem = (s: Session) => (

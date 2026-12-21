@@ -535,7 +535,7 @@ async fn drive(
         &input.session_id,
         crate::commands::objects::get_objects_dir(&app).ok().as_deref(),
     );
-    let assembled = context::assemble(
+    let mut assembled = context::assemble(
         db,
         context::Inputs {
             num_ctx,
@@ -594,7 +594,7 @@ async fn drive(
             messages: history,
         },
     );
-    history = assembled.messages;
+    history = std::mem::take(&mut assembled.messages);
     ctx.sources.truncate(assembled.documents_kept);
     // A project file in the prompt is a source like a passage, numbered after
     // them (T9.24). Only the ones that went in: a number for a file the model
@@ -612,7 +612,6 @@ async fn drive(
             text: f.body.clone(),
         });
     }
-    let system = assembled.system.clone();
     let _ = context::save_report(db, &run_id, &assembled.report);
     publish(
         &app,
@@ -656,6 +655,20 @@ async fn drive(
             },
         );
         let step_id = ledger::start_step(db, &run_id, idx, "model", None).unwrap_or_default();
+
+        // The plan and the drafts as they are now: the step before may have
+        // changed either, and the model must see its own change.
+        let system = if steps == 1 {
+            assembled.system.clone()
+        } else {
+            assembled.system_with(
+                crate::core::tasks::list(db, &input.session_id)
+                    .ok()
+                    .and_then(|t| crate::core::tasks::render(&t))
+                    .as_deref(),
+                open_drafts(db, &input).as_ref(),
+            )
+        };
 
         let reply = stream_model_call(
             &app,
@@ -986,11 +999,9 @@ async fn drive(
     }
 }
 
-type OpenDrafts = (Vec<crate::core::drafts::Draft>, Option<crate::core::drafts::Version>);
-
 /// The chat's drafts and the one to show whole: the draft open beside the
 /// chat if it is linked to this chat, else the one written to most recently.
-fn open_drafts(db: &Database, input: &StartRunInput) -> Option<OpenDrafts> {
+fn open_drafts(db: &Database, input: &StartRunInput) -> Option<crate::core::drafts::ChatDrafts> {
     let linked = crate::core::drafts::linked(db, &input.session_id).ok()?;
     let open_id = input
         .active_draft_id

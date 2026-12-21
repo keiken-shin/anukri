@@ -1,6 +1,11 @@
 import { useState, useEffect } from 'react';
-import { Plus, Paperclip, Globe, Brain, FolderTree } from 'lucide-react';
+import { Plus, Paperclip, Globe, Brain, FolderTree, FileStack } from 'lucide-react';
+import { invoke } from '@tauri-apps/api/core';
 import { useToolStore } from '@/stores/toolStore';
+import { useUiStore } from '@/stores/uiStore';
+import type { Draft } from '@/stores/draftStore';
+import { kindOf } from '@/components/drafts/kinds';
+import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -9,6 +14,9 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 
@@ -39,12 +47,23 @@ const keepOpen = (e: Event) => e.preventDefault();
 export function ActionMenu({ sessionId, onAttach, selectedTools, onToggleTool, direction = 'up' }: ActionMenuProps) {
   const [open, setOpen] = useState(false);
   const { tools, hasWorkspace, fetchTools } = useToolStore();
+  const [drafts, setDrafts] = useState<Draft[]>([]);
 
   // Rust decides which tools exist and which this chat can use, so the menu
   // asks rather than hard-coding a list that could drift from the backend.
   useEffect(() => {
-    if (open) void fetchTools(sessionId || null);
+    if (!open) return;
+    void fetchTools(sessionId || null);
+    invoke<Draft[]>('list_drafts', { projectId: null, kind: null, query: null }).then(setDrafts, () => setDrafts([]));
   }, [open, sessionId, fetchTools]);
+
+  // A draft from the library, brought into this chat: it opens beside the
+  // chat, and the model is shown it from the next message on.
+  const addDraft = async (id: string) => {
+    setOpen(false);
+    if (sessionId) await invoke('link_draft', { sessionId, draftId: id }).catch(() => {});
+    useUiStore.getState().openDraft({ id });
+  };
 
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
@@ -65,6 +84,29 @@ export function ActionMenu({ sessionId, onAttach, selectedTools, onToggleTool, d
           <Paperclip />
           Add files or photos
         </DropdownMenuItem>
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger disabled={drafts.length === 0}>
+            <FileStack />
+            Add a draft
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent className="w-72 p-0">
+            <Command>
+              <CommandInput placeholder="Find a draft..." />
+              <CommandList className="max-h-72">
+                <CommandEmpty>No draft has that title.</CommandEmpty>
+                {drafts.map((d) => {
+                  const Icon = kindOf(d.kind).icon;
+                  return (
+                    <CommandItem key={d.id} value={`${d.title} ${d.id}`} onSelect={() => addDraft(d.id)}>
+                      <Icon />
+                      <span className="truncate">{d.title}</span>
+                    </CommandItem>
+                  );
+                })}
+              </CommandList>
+            </Command>
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
         <DropdownMenuSeparator />
         <DropdownMenuLabel className="text-xs text-muted-foreground">Tools</DropdownMenuLabel>
         {/* Web search needs no project folder, so it always has a row. */}

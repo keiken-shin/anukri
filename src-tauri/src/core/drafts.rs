@@ -287,6 +287,9 @@ pub fn delete(db: &Database, draft_id: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// A chat's drafts and the latest version of the one open beside it.
+pub type ChatDrafts = (Vec<Draft>, Option<Version>);
+
 /// What the model is shown: the drafts linked to this chat, and the whole
 /// text of the open one, so it can change it with exact text.
 ///
