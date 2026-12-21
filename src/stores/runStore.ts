@@ -1,4 +1,7 @@
 import { create } from 'zustand';
+import { DRAFT_TOOLS, draftIdIn } from '@/components/drafts/writes';
+import { useDraftStore } from '@/stores/draftStore';
+import { useUiStore } from '@/stores/uiStore';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { useMessageStore } from './messageStore';
@@ -245,6 +248,15 @@ export const useRunStore = create<RunStore>((set, get) => ({
       }
 
       case 'tool_result': {
+        // A draft was written: open it beside the chat, and tell whatever
+        // shows it to read it again.
+        if (event.ok && DRAFT_TOOLS.includes(event.tool_name)) {
+          const id = draftIdIn(event.preview);
+          if (id) {
+            useDraftStore.getState().bump(id);
+            useUiStore.getState().openDraft({ id });
+          }
+        }
         set((s) => {
           const run = s.runs[event.run_id];
           if (!run) return s;

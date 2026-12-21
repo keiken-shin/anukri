@@ -35,11 +35,11 @@ function Changes({ before, after, by, mono }: { before: string; after: string; b
     <div className={cn('whitespace-pre-wrap break-words', mono ? 'font-mono text-xs leading-relaxed' : 'font-document text-[15px] leading-relaxed')}>
       {changes(before, after, by).map((p, i) =>
         p.added ? (
-          <ins key={i} className="bg-success/20 text-inherit no-underline shadow-[0_2px_0_var(--color-success)]">
+          <ins key={i} className="rounded-sm bg-success/35 px-0.5 text-inherit no-underline shadow-[0_2px_0_var(--color-success)]">
             {p.text}
           </ins>
         ) : p.removed ? (
-          <del key={i} className="bg-destructive/15 text-destructive">
+          <del key={i} className="mr-0.5 rounded-sm bg-destructive/15 px-0.5 text-destructive">
             {p.text}
           </del>
         ) : (
@@ -95,7 +95,7 @@ export function DraftBody({
         </pre>
       ) : (
         // Paper, as a passage is: the draft is a piece of writing, not chat.
-        <article className="mx-auto max-w-[44rem] rounded-md border border-black/5 bg-paper px-6 py-5 text-paper-foreground">
+        <article className="on-paper mx-auto max-w-[44rem] rounded-md border border-black/5 bg-paper px-6 py-5 text-paper-foreground">
           {showChanges && previous !== null ? (
             <Changes before={previous} after={content} by={spec.compare} mono={false} />
           ) : (

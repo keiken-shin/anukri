@@ -5,9 +5,11 @@ import { TitleBar } from './TitleBar';
 import { SearchDialog } from '@/components/common/SearchDialog';
 import { ProofPanel } from '@/components/chat/ProofPanel';
 import { cn } from '@/utils';
-import { DraftPanel } from '@/components/drafts/DraftPanel';
 
 // The graph editor is large, and the panel only shows on chat pages.
+// The draft panel brings the Markdown reader and the compare code; it loads
+// the first time a draft is opened, not with the app.
+const DraftPanel = lazy(() => import('@/components/drafts/DraftPanel').then((m) => ({ default: m.DraftPanel })));
 const KnowledgeGraphPanel = lazy(() =>
   import('@/components/graph/KnowledgeGraphPanel').then((m) => ({ default: m.KnowledgeGraphPanel }))
 );
@@ -37,7 +39,8 @@ export function AppShell() {
   const showDraft = showPanel || location.pathname.startsWith('/drafts');
   // A draft set to fill the page takes the page's place, until it is closed
   // or set back beside it.
-  const draftFills = useUiStore((s) => s.draftWide && s.draft !== null) && showDraft;
+  const draftOpen = useUiStore((s) => s.draft !== null);
+  const draftFills = useUiStore((s) => s.draftWide) && draftOpen && showDraft;
 
   return (
     <TooltipProvider delayDuration={300}>
@@ -87,7 +90,11 @@ export function AppShell() {
             {showPanel && <ProofPanel />}
 
             {/* A draft: on a chat, and in the library. Same slot again. */}
-            {showDraft && <DraftPanel />}
+            {showDraft && draftOpen && (
+              <Suspense fallback={null}>
+                <DraftPanel />
+              </Suspense>
+            )}
           </div>
 
           <SearchDialog />

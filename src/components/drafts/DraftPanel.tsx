@@ -15,7 +15,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { parseSources, withSourceList } from '@/components/chat/Citations';
-import { SaveAsWordButton, saveTextAs } from '@/components/chat/SaveAnswerMenu';
+import { SaveAsWordButton, saveDocumentAs, saveTextAs } from '@/components/chat/SaveAnswerMenu';
 import { timeOf } from '@/components/chat/MessageBubbles';
 import { useDraftStore, type Draft, type DraftVersion } from '@/stores/draftStore';
 import { useUiStore } from '@/stores/uiStore';
@@ -115,11 +115,36 @@ export function DraftPanel() {
     return () => window.removeEventListener('keydown', onKey);
   }, [open, closeDraft]);
 
-  if (!open || !draft || draft.id !== open.id || versions.length === 0) return null;
+  const ready = !!open && !!draft && draft.id === open.id && versions.length > 0;
+  const shownVersion = ready ? versions.find((v) => v.n === open!.n) ?? versions[0] : null;
+
+  // Save what is on screen, as the Save button would. Ctrl+S here, so the
+  // chat's own Ctrl+S (the latest answer) steps aside while a draft is open.
+  const save = () => {
+    if (!draft || !shownVersion) return;
+    if (kindOf(draft.kind).save === 'document') {
+      saveDocumentAs(withSourceList(shownVersion.content, parseSources(shownVersion.sources)), draft.title, 'docx');
+    } else {
+      saveTextAs(shownVersion.content, draft.title, codeExtension(draft.language));
+    }
+  };
+  useEffect(() => {
+    if (!draft || !shownVersion) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 's') return;
+      e.preventDefault();
+      save();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+    // `save` reads only these two.
+  }, [draft, shownVersion]);
+
+  if (!ready || !draft || !shownVersion) return null;
 
   const spec = kindOf(draft.kind);
   const Icon = spec.icon;
-  const shown = versions.find((v) => v.n === open.n) ?? versions[0];
+  const shown = shownVersion;
   const isLatest = shown.n === versions[0].n;
   const previous = versions.find((v) => v.n === shown.n - 1)?.content ?? null;
   const isHtml = (draft.language ?? '').toLowerCase() === 'html';
@@ -151,7 +176,7 @@ export function DraftPanel() {
         {spec.save === 'document' ? (
           <SaveAsWordButton markdown={withSourceList(shown.content, parseSources(shown.sources))} title={draft.title} />
         ) : (
-          <Button size="sm" onClick={() => saveTextAs(shown.content, draft.title, codeExtension(draft.language))}>
+          <Button size="sm" onClick={save} title="Save (Ctrl S)">
             <Download />
             Save as .{codeExtension(draft.language)}
           </Button>

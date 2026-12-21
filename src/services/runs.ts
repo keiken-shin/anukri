@@ -25,8 +25,8 @@ export interface StartRunOptions {
   toolNames: string[];
   endpoint: string;
   numCtx?: number;
-  /** A prompt for a UI feature the backend knows nothing about, e.g. Canvas. */
-  extraSystem?: string | null;
+  /** The draft open beside the chat; the model is shown it whole. */
+  activeDraftId?: string | null;
 }
 
 export async function startRun(opts: StartRunOptions): Promise<string> {
@@ -36,23 +36,13 @@ export async function startRun(opts: StartRunOptions): Promise<string> {
       model_id: opts.modelId,
       messages: opts.messages,
       parent_message_id: opts.parentMessageId ?? null,
-      // `canvas` is a prompt instruction, not a tool the backend can run, so it
-      // never goes in this list.
+      // `canvas` was a switch for the old artifact prompt; a chat saved with
+      // it on still carries the name, and it is not a tool.
       tool_names: opts.toolNames.filter((t) => t !== 'canvas'),
       endpoint: opts.endpoint,
-      extra_system: opts.extraSystem ?? null,
+      active_draft_id: opts.activeDraftId ?? null,
       num_ctx: opts.numCtx ?? null,
       step_cap: null,
     },
   });
 }
-
-/** The system prompt that turns on the Canvas output panel. */
-export const CANVAS_SYSTEM_PROMPT =
-  'You have access to an interactive Canvas panel. When asked to create an application, ' +
-  'component, or document, you MUST provide the ENTIRE, completely self-contained code in a ' +
-  'SINGLE markdown fenced code block (e.g. ```html or ```react). DO NOT break the code into ' +
-  'multiple step-by-step snippets or provide partial updates. Output the final, working code ' +
-  'all at once so it can be rendered as a single interactive Canvas. IMPORTANT: To help the ' +
-  'system track files, you MUST start the code block with a filename comment on the very first ' +
-  'line (e.g. <!-- filename="app.html" --> or // filename="utils.js").';

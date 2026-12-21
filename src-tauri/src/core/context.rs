@@ -430,7 +430,18 @@ pub fn assemble(db: &Database, input: Inputs) -> Assembled {
 
     // Trim the conversation from the oldest end until it fits.
     let room_for_chat = budget.saturating_sub(used);
-    let (messages, dropped) = trim_messages(input.messages, room_for_chat, cpt);
+    let mut chat = input.messages;
+    if let Some((linked, Some(open))) = drafts.as_ref() {
+        let title = linked.iter().find(|d| d.id == open.draft_id).map(|d| d.title.as_str()).unwrap_or("");
+        // The person's latest message, not the last one: after a tool call
+        // the last message is the tool's result, and the note must stay put
+        // on every step of the run.
+        let theirs = chat.iter_mut().rev().find(|m| m.role == "user");
+        if let (Some(note), Some(m)) = (crate::core::drafts::person_note(title, open), theirs) {
+            m.content.push_str(&note);
+        }
+    }
+    let (messages, dropped) = trim_messages(chat, room_for_chat, cpt);
     let chat_tokens: usize = messages.iter().map(|m| tokens_for(&m.content, cpt)).sum();
     used += chat_tokens;
 
@@ -626,6 +637,43 @@ mod tests {
         let order: Vec<Kind> = out.report.sections.iter().filter(|s| s.included && s.kind != Kind::Conversation).map(|s| s.kind).collect();
         assert_eq!(order, vec![Kind::Tasks, Kind::Drafts, Kind::ProjectInstructions]);
         assert!(out.system.unwrap().contains("Flush for 10 minutes."));
+    }
+
+    #[test]
+    fn a_change_the_person_made_is_named_in_the_last_message() {
+        // Measured with the real model: the draft's text in the system prompt
+        // said 10-15 minutes, the chat said "changed to 20", and the model
+        // answered 20 twice. The note goes where it is read: last.
+        let d = db();
+        {
+            let conn = d.conn.lock().unwrap();
+            conn.execute("INSERT INTO sessions (id, title, created_at, updated_at) VALUES ('s', 't', 'now', 'now')", []).unwrap();
+        }
+        let nv = |c: &'static str| crate::core::drafts::NewVersion { content: c, change: "Soak 20", made_by: "model", session_id: Some("s"), message_id: None, sources: None };
+        let (draft, _) = crate::core::drafts::create(&d, "s", "document", "Plan", None, nv("10-15 minutes")).unwrap();
+        crate::core::drafts::add_version(&d, &draft.id, nv("20 minutes")).unwrap();
+        let back = crate::core::drafts::revert(&d, &draft.id, 1, Some("s")).unwrap();
+        let linked = crate::core::drafts::linked(&d, "s").unwrap();
+
+        let mut i = base(32768);
+        i.messages = vec![
+            msg("user", "Change it to 20."),
+            msg("assistant", "Changed to 20."),
+            msg("user", "What does it say now?"),
+            msg("tool", "{}"),
+        ];
+        i.drafts = Some((linked.clone(), Some(back)));
+        let out = assemble(&d, i);
+        let last = &out.messages[out.messages.len() - 2].content;
+        assert!(last.starts_with("What does it say now?"), "{}", last);
+        assert!(last.contains("the person changed the draft Plan: Went back to version 1"), "{}", last);
+
+        // Once the model writes the next version, there is nothing to tell.
+        let mine = crate::core::drafts::add_version(&d, &draft.id, nv("25 minutes")).unwrap();
+        let mut i = base(32768);
+        i.messages = vec![msg("user", "What does it say now?")];
+        i.drafts = Some((linked, Some(mine)));
+        assert_eq!(assemble(&d, i).messages.last().unwrap().content, "What does it say now?");
     }
 
     #[test]

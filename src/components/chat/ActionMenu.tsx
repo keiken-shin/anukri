@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, Paperclip, Globe, PanelRight, Brain, FolderTree } from 'lucide-react';
+import { Plus, Paperclip, Globe, Brain, FolderTree } from 'lucide-react';
 import { useToolStore } from '@/stores/toolStore';
 import { Button } from '@/components/ui/button';
 import {
@@ -96,15 +96,6 @@ export function ActionMenu({ sessionId, onAttach, selectedTools, onToggleTool, d
             Link a folder in the project to let the model read your files.
           </p>
         )}
-        <DropdownMenuSeparator />
-        <DropdownMenuCheckboxItem
-          checked={selectedTools.includes('canvas')}
-          onCheckedChange={() => onToggleTool('canvas')}
-          onSelect={keepOpen}
-        >
-          <PanelRight />
-          Artifacts and canvas
-        </DropdownMenuCheckboxItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

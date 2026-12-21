@@ -618,3 +618,12 @@
   --color-purple-800: oklch(82.7% 0.119 306.383);
   --color-purple-900: oklch(82.7% 0.119 306.383);
 }
+
+/* Writing laid on paper, like a draft. The Markdown reader paints headings and
+   code with the page's own colors, which are light in dark mode and vanish on
+   the light sheet. Inside, those colors become the paper's. */
+@utility on-paper {
+  --foreground: var(--paper-foreground);
+  --muted: color-mix(in oklch, var(--paper-foreground) 8%, var(--paper));
+  --muted-foreground: color-mix(in oklch, var(--paper-foreground) 70%, var(--paper));
+}

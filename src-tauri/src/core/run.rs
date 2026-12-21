@@ -78,11 +78,6 @@ pub struct StartRunInput {
     #[serde(default)]
     pub tool_names: Vec<String>,
     pub endpoint: String,
-    /// A prompt the UI adds for a feature the backend knows nothing about,
-    /// such as the Canvas panel. It goes through the assembler like anything
-    /// else, so it is counted against the budget rather than smuggled in.
-    #[serde(default)]
-    pub extra_system: Option<String>,
     /// The draft open beside the chat, which the model is shown whole.
     #[serde(default)]
     pub active_draft_id: Option<String>,
@@ -547,14 +542,7 @@ async fn drive(
             model_id: input.model_id.clone(),
             scope: ctx.scope.clone(),
             tools: tools_text.clone(),
-            persona: match (
-                ledger::persona_for_session(db, &input.session_id),
-                input.extra_system.clone().filter(|s| !s.trim().is_empty()),
-            ) {
-                (Some(p), Some(e)) => Some(format!("{}\n\n{}", p, e)),
-                (Some(p), None) => Some(p),
-                (None, extra) => extra,
-            },
+            persona: ledger::persona_for_session(db, &input.session_id),
             // Read fresh on every step, so a task the person ticked off or
             // reworded while the run was thinking is what the model sees next.
             tasks: crate::core::tasks::list(db, &input.session_id)

@@ -15,16 +15,13 @@ import {
   Brain,
   GitBranch,
   Wrench,
-  Code2,
 } from 'lucide-react';
-import { useCanvasStore } from '@/stores/canvasStore';
 import { cn, parseThinking } from '@/utils';
 import type { Message } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from '@/components/ui/item';
 import { CitationChip, remarkCitations, type Source } from './Citations';
 import { AttachmentThumbnail } from './AttachmentThumbnail';
 
@@ -84,57 +81,6 @@ function ThinkingBlock({ text, live, defaultOpen }: { text: string; live?: boole
   );
 }
 
-const ArtifactBlock = ({
-  artifact,
-  isStreamingThis,
-}: {
-  artifact: import('@/stores/canvasStore').Artifact;
-  isStreamingThis: boolean;
-}) => {
-  const { activeArtifact, versions, registerArtifact, openArtifact } = useCanvasStore();
-
-  useEffect(() => {
-    registerArtifact(artifact);
-  }, [artifact.content]);
-
-  useEffect(() => {
-    if (isStreamingThis) {
-      openArtifact(artifact);
-    }
-  }, [isStreamingThis, artifact.id]);
-
-  const versionNum =
-    versions
-      .filter((v) => (v.identifier || v.type) === (artifact.identifier || artifact.type))
-      .findIndex((v) => v.id === artifact.id) + 1;
-  const isActive = activeArtifact?.id === artifact.id;
-
-  return (
-    <Item
-      asChild
-      variant="outline"
-      className={cn('my-4 cursor-pointer bg-card shadow-xs hover:bg-accent', isActive && 'border-primary ring-1 ring-primary/20')}
-    >
-      <button
-        type="button"
-        onClick={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          openArtifact(artifact);
-        }}
-      >
-        <ItemContent>
-          <ItemTitle>{artifact.title}</ItemTitle>
-          <ItemDescription>Code · Version {versionNum > 0 ? versionNum : 1}</ItemDescription>
-        </ItemContent>
-        <ItemMedia variant="icon" className="size-10 bg-(--code-bg) text-(--code-fg)">
-          <Code2 />
-        </ItemMedia>
-      </button>
-    </Item>
-  );
-};
-
 /** A fenced code block with a copy button that confirms. */
 function CodeBlock({ code }: { code: string }) {
   const [copied, setCopied] = useState(false);
@@ -175,7 +121,6 @@ export const MarkdownRenderer = ({
   /** The passages the answer was given; its [n] marks become source chips. */
   sources?: Source[] | null;
 }) => {
-  let artifactIndex = 0;
   return (
     <ReactMarkdown
       remarkPlugins={sources ? [remarkGfm, remarkMath, remarkCitations] : [remarkGfm, remarkMath]}
@@ -185,48 +130,10 @@ export const MarkdownRenderer = ({
           // A fenced block with no language has no class; its text always
           // ends in a newline, which inline code never contains.
           const isBlock = className?.includes('language-') || String(children).endsWith('\n');
-          const language = className?.replace('language-', '') || '';
           const contentStr = String(children);
 
-          const numLines = contentStr.split('\n').length;
-          const isExplicitArtifact = ['canvas', 'artifact'].includes(language.toLowerCase());
-          const isAppArtifact = ['html', 'react', 'mermaid'].includes(language.toLowerCase()) && numLines > 15;
-          const isArtifact = isBlock && (isExplicitArtifact || isAppArtifact);
-
-          if (isArtifact) {
-            artifactIndex++;
-            let filename = '';
-            const lines = contentStr.split('\n');
-            const firstLine = lines[0]?.trim() || '';
-            const filenameMatch =
-              firstLine.match(/filename=["']?([^"'\s>]+)["']?/i) || firstLine.match(/([a-zA-Z0-9_\-.]+\.[a-zA-Z0-9]+)/i);
-
-            if (
-              firstLine.includes('filename') ||
-              firstLine.startsWith('<!--') ||
-              firstLine.startsWith('//') ||
-              firstLine.startsWith('/*')
-            ) {
-              if (filenameMatch && filenameMatch[1]) {
-                filename = filenameMatch[1];
-              }
-            }
-
-            const identifier = filename || language || 'code';
-            const title = filename || `${language.toUpperCase() || 'Code'} Artifact`;
-            const baseId = messageIndex >= 0 ? `idx-${messageIndex}` : messageId;
-
-            const artifact = {
-              id: `${baseId}-${language}-${artifactIndex}`,
-              title,
-              type: language || 'code',
-              content: contentStr,
-              identifier,
-            };
-
-            return <ArtifactBlock artifact={artifact} isStreamingThis={isStreaming} />;
-          }
-
+          // Every fence is a code block. Longer pieces the person keeps are
+          // drafts, written by the model's draft tools, not guessed from here.
           return isBlock ? (
             <CodeBlock code={contentStr} />
           ) : (

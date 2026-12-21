@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useCallback, useState, useMemo } from 'react'
 import { Link, useParams, useNavigate, useLocation } from 'react-router-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { useConfirmStore } from '@/stores/confirmStore';
+import { useUiStore } from '@/stores/uiStore';
 import { Pencil, Trash2, FolderKanban, ArrowDown, ChevronDown } from 'lucide-react';
 
 import { ContextIndicator } from '@/components/chat/ContextIndicator';
@@ -11,7 +12,7 @@ import { AssistantMessageGroup } from '@/components/chat/AssistantMessageGroup';
 import { SectionLabel } from '@/components/common/PageHeader';
 import { useSessionStore } from '@/stores/sessionStore';
 import { useMessageStore } from '@/stores/messageStore';
-import { startRun, CANVAS_SYSTEM_PROMPT } from '@/services/runs';
+import { startRun } from '@/services/runs';
 import { useRunStore } from '@/stores/runStore';
 import { PermissionPrompt } from '@/components/chat/PermissionPrompt';
 import { ChangesReview } from '@/components/chat/ChangesReview';
@@ -25,11 +26,9 @@ import { useProjectStore } from '@/stores/projectStore';
 import { refreshSiblingSummaries, nameSession } from '@/services/sessionContext';
 import { useModels } from '@/hooks/useModels';
 import type { Message, ChatMessage } from '@/types';
-import { cn, parseThinking } from '@/utils';
+import { parseThinking } from '@/utils';
 
 import { providerRegistry } from '@/providers/registry';
-import { useCanvasStore } from '@/stores/canvasStore';
-import { CanvasPanel } from '@/components/canvas/CanvasPanel';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -92,7 +91,6 @@ export function ChatPage() {
   const { settings } = useSettingsStore();
   const { projects } = useProjectStore();
   const { models, modelsLoading } = useModels();
-  const isCanvasOpen = useCanvasStore(state => state.isOpen);
 
   const [streamingParentId, setStreamingParentId] = useState<string | null>(null);
 
@@ -205,9 +203,6 @@ export function ChatPage() {
     }
   }, [sessionId, fetchMessages, messagesBySession]);
 
-  useEffect(() => {
-    useCanvasStore.getState().clearSession();
-  }, [sessionId]);
 
   // Build tree and active path
   const sessionVariants = sessionId ? (activeVariantIds[sessionId] || {}) : {};
@@ -412,7 +407,7 @@ export function ChatPage() {
         toolNames: selectedTools,
         endpoint: ollamaEndpoint,
         numCtx: settings.ollama_num_ctx || undefined,
-        extraSystem: selectedTools.includes('canvas') ? CANVAS_SYSTEM_PROMPT : null,
+        activeDraftId: await bringOpenDraft(sid),
       });
     } catch (e) {
       setIsStreaming(false);
@@ -519,7 +514,7 @@ export function ChatPage() {
           toolNames: selectedTools,
           endpoint: ollamaEndpoint,
           numCtx: settings.ollama_num_ctx || undefined,
-          extraSystem: selectedTools.includes('canvas') ? CANVAS_SYSTEM_PROMPT : null,
+          activeDraftId: await bringOpenDraft(sessionId),
         });
       } catch (e: unknown) {
         setIsStreaming(false);
@@ -639,11 +634,15 @@ export function ChatPage() {
     return content ? withSourceList(content, parseSources(sources)) : null;
   }, [activePath]);
   const answerBusy = isStreaming && streamingSessionId === sessionId;
+  // A draft beside the chat has its own Save button and owns Ctrl+S. One
+  // Save on screen: two would save different things under the same name.
+  const draftOpen = useUiStore((s) => s.draft !== null);
 
   // Ctrl+S saves the latest answer as Word, as the button says.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 's') return;
+      if (useUiStore.getState().draft) return;
       e.preventDefault();
       if (latestAnswer && !answerBusy) saveDocumentAs(latestAnswer, suggestTitle(latestAnswer, currentSession?.title), 'docx');
     };
@@ -652,15 +651,28 @@ export function ChatPage() {
   }, [latestAnswer, answerBusy, currentSession?.title]);
 
   const hasMessages = messages.length > 0;
+
+  /**
+   * The draft open beside the chat, linked to this chat first. Opening a
+   * draft and then asking is bringing it in: the model is shown it and may
+   * write its next version, as with "Add a draft".
+   */
+  const bringOpenDraft = async (sid: string): Promise<string | null> => {
+    const id = useUiStore.getState().draft?.id ?? null;
+    if (!id) return null;
+    try {
+      await invoke('link_draft', { sessionId: sid, draftId: id });
+      return id;
+    } catch {
+      return null;
+    }
+  };
   const modelName = activeModelId?.split(':')[0] || 'model';
 
   return (
     <div className="flex w-full h-full bg-card relative overflow-hidden">
       {/* Main Chat Column */}
-      <div className={cn(
-        "flex flex-col h-full bg-card/50 relative transition-all duration-300 ease-in-out",
-        isCanvasOpen ? "w-1/2 min-w-[400px] border-r" : "w-full flex-1"
-      )}>
+      <div className="relative flex h-full w-full min-w-0 flex-1 flex-col bg-card/50">
       {/* Header */}
       <div className="flex h-14 items-center justify-between gap-4 border-b px-6">
         <div className="flex min-w-0 items-center gap-1">
@@ -732,7 +744,7 @@ export function ChatPage() {
         </div>
         <div className="flex shrink-0 items-center gap-3">
           <ContextIndicator sessionId={sessionId} />
-          {hasMessages && <SaveAsWordButton markdown={latestAnswer} title={currentSession?.title} disabled={answerBusy} />}
+          {hasMessages && !draftOpen && <SaveAsWordButton markdown={latestAnswer} title={currentSession?.title} disabled={answerBusy} />}
         </div>
       </div>
 
@@ -906,12 +918,6 @@ export function ChatPage() {
       </div>
       </div>
 
-      {/* Artifact Canvas Column */}
-      {isCanvasOpen && (
-        <div className="relative z-20 h-full w-1/2 min-w-[400px] shrink-0">
-          <CanvasPanel />
-        </div>
-      )}
     </div>
   );
 }

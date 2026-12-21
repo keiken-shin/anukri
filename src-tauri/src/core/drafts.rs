@@ -303,11 +303,21 @@ pub fn render(linked: &[Draft], open: Option<&Version>, room_chars: usize) -> Op
     );
     for d in linked {
         let lang = d.language.as_deref().map(|l| format!("{}, ", l)).unwrap_or_default();
-        out.push_str(&format!("- {}: {} ({}, {}version {})\n", d.id, d.title, d.kind, lang, d.latest));
+        out.push_str(&format!(
+            "- {}: {} ({}, {}version {}, last change: {})\n",
+            d.id, d.title, d.kind, lang, d.latest, d.latest_change
+        ));
     }
     if let Some(v) = open {
         let title = linked.iter().find(|d| d.id == v.draft_id).map(|d| d.title.as_str()).unwrap_or("the draft");
-        let section = format!("\n## Open draft: {}, version {}\n{}", title, v.n, v.content);
+        // Said outright: the chat above may describe an older version, and
+        // without this the model believes the chat over the text.
+        let who = if v.made_by == "you" { "The person" } else { "You" };
+        let section = format!(
+            "\n## Open draft: {}, version {}\nThis is its text now. {} made the last change ({}), \
+             so it can differ from what the chat above says.\n\n{}",
+            title, v.n, who, v.change, v.content
+        );
         if out.chars().count() + section.chars().count() <= room_chars {
             out.push_str(&section);
         } else {
@@ -318,6 +328,20 @@ pub fn render(linked: &[Draft], open: Option<&Version>, room_chars: usize) -> Op
         }
     }
     Some(out)
+}
+
+/// A line for the end of the person's latest message when they made the
+/// open draft's last change. The text in the system prompt alone was not
+/// enough: the model believed the chat above it, which described an older
+/// version. Shown only in the prompt, never saved.
+pub fn person_note(title: &str, open: &Version) -> Option<String> {
+    (open.made_by == "you").then(|| {
+        format!(
+            "\n\n(From the app, not the person: since you last wrote it, the person changed the draft {}: {}. \
+             It is now version {}. Its text under \"Open draft\" is the current one; trust it over the chat above.)",
+            title, open.change, open.n
+        )
+    })
 }
 
 // ── commands ─────────────────────────────────────────────────────────────────
@@ -481,9 +505,25 @@ mod tests {
         let open = latest(&db, &a.id).unwrap();
         let text = render(&linked(&db, "s").unwrap(), Some(&open), 10_000).unwrap();
         assert!(text.starts_with("# Drafts in this chat"), "{}", text);
-        assert!(text.contains(&format!("- {}: Plan (document, version 1)", a.id)), "{}", text);
-        assert!(text.contains(&format!("- {}: Balls (code, html, version 1)", b.id)), "{}", text);
-        assert!(text.contains("## Open draft: Plan, version 1\n# Plan\nStep one"), "{}", text);
+        assert!(text.contains(&format!("- {}: Plan (document, version 1, last change: one)", a.id)), "{}", text);
+        assert!(text.contains(&format!("- {}: Balls (code, html, version 1, last change: one)", b.id)), "{}", text);
+        assert!(text.contains("## Open draft: Plan, version 1"), "{}", text);
+        assert!(text.contains("\n# Plan\nStep one"), "{}", text);
+    }
+
+    #[test]
+    fn render_says_the_text_shown_is_the_current_one() {
+        // Measured: after the person went back to version 1, the model read
+        // "changed to 20 minutes" in the chat and answered 20, though the text
+        // it was shown said 10-15. Nothing told it the text was newer.
+        let db = db();
+        let (a, _) = create(&db, "s", "document", "Plan", None, v("10-15 minutes", "one")).unwrap();
+        add_version(&db, &a.id, v("20 minutes", "two")).unwrap();
+        revert(&db, &a.id, 1, Some("s")).unwrap();
+        let open = latest(&db, &a.id).unwrap();
+        let text = render(&linked(&db, "s").unwrap(), Some(&open), 10_000).unwrap();
+        assert!(text.contains("version 3, last change: Went back to version 1)"), "{}", text);
+        assert!(text.contains("This is its text now. The person made the last change"), "{}", text);
     }
 
     #[test]

@@ -9,6 +9,8 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { ActionButton, MarkdownRenderer, VariantSwitch, timeOf } from './MessageBubbles';
 import { SaveAnswerMenu } from './SaveAnswerMenu';
 import { FileCard, madeFiles } from './FileCard';
+import { DraftCard } from '@/components/drafts/DraftCard';
+import { draftWrites } from '@/components/drafts/writes';
 import { parseSources, withSourceList } from './Citations';
 import { RunDetails, type RunRow } from './RunDetails';
 
@@ -232,7 +234,9 @@ export function AssistantMessageGroup({
   };
 
   const firstMsg = messages[0];
+  // Old answers made files with `create_file`; new ones write drafts.
   const files = madeFiles(events);
+  const writes = draftWrites(events);
   // Each saved step carries every source so far, so the last one has them all.
   const sources = parseSources([...messages].reverse().find((m) => m.sources)?.sources);
 
@@ -295,6 +299,10 @@ export function AssistantMessageGroup({
           </div>
         )
       )}
+
+      {writes.map((w) => (
+        <DraftCard key={`${w.draftId}-${w.version}`} write={w} />
+      ))}
 
       {files.length > 0 && (
         <div className="mt-3 flex flex-col gap-2">
