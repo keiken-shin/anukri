@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { MarkdownRenderer } from '@/components/chat/MessageBubbles';
 import { cn } from '@/utils';
@@ -31,8 +31,13 @@ export function Preview({ html }: { html: string }) {
 
 /** What changed since the version before: added text marked, removed text struck. */
 function Changes({ before, after, by, mono }: { before: string; after: string; by: 'words' | 'lines'; mono: boolean }) {
+  // Bring the first change into view: in a long draft it is often far below.
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    box.current?.querySelector('ins, del')?.scrollIntoView({ block: 'center' });
+  }, [before, after]);
   return (
-    <div className={cn('whitespace-pre-wrap break-words', mono ? 'font-mono text-xs leading-relaxed' : 'font-document text-[15px] leading-relaxed')}>
+    <div ref={box} className={cn('whitespace-pre-wrap break-words', mono ? 'font-mono text-xs leading-relaxed' : 'font-document text-[15px] leading-relaxed')}>
       {changes(before, after, by).map((p, i) =>
         p.added ? (
           <ins key={i} className="rounded-sm bg-success/35 px-0.5 text-inherit no-underline shadow-[0_2px_0_var(--color-success)]">
