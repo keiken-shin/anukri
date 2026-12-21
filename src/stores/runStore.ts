@@ -248,13 +248,15 @@ export const useRunStore = create<RunStore>((set, get) => ({
       }
 
       case 'tool_result': {
-        // A draft was written: open it beside the chat, and tell whatever
-        // shows it to read it again.
+        // A draft was written: tell whatever shows it to read it again, and
+        // open it beside the chat if that chat is the one on screen. A run
+        // left going in another chat must not put its draft over this one.
         if (event.ok && DRAFT_TOOLS.includes(event.tool_name)) {
           const id = draftIdIn(event.preview);
           if (id) {
             useDraftStore.getState().bump(id);
-            useUiStore.getState().openDraft({ id });
+            const chat = get().runs[event.run_id]?.sessionId;
+            if (chat && window.location.pathname === `/chat/${chat}`) useUiStore.getState().openDraft({ id });
           }
         }
         set((s) => {

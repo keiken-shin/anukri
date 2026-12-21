@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { ChevronDown, Code2, Download, Maximize2, Minimize2, Play, RotateCcw, X } from 'lucide-react';
@@ -94,6 +94,24 @@ export function DraftPanel() {
       live = false;
     };
   }, [id, revision, closeDraft]);
+
+  // Going from one chat to another closes a draft that is not part of the
+  // new chat; left open, the next message there would bring it in unasked.
+  // Not when a chat is first created (no id before), nor on the library.
+  const chatId = chatIdOf(pathname);
+  const lastChat = useRef(chatId);
+  useEffect(() => {
+    const before = lastChat.current;
+    lastChat.current = chatId;
+    if (!id || !chatId || !before || before === chatId) return;
+    let live = true;
+    invoke<Draft[]>('get_session_drafts', { sessionId: chatId })
+      .then((ds) => live && !ds.some((d) => d.id === id) && closeDraft())
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [chatId, id, closeDraft]);
 
   // A new draft starts on its own text, not the last one's switches.
   useEffect(() => {
