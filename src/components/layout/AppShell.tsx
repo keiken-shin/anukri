@@ -53,8 +53,11 @@ export function AppShell() {
           <AppSidebar />
 
           {/* The sidebar brings its own 8px of desk on every side, so the page
-              only adds the three sides the sidebar does not cover. */}
-          <div className="flex min-h-0 flex-1 gap-2 p-2 pl-0">
+              only adds the three sides the sidebar does not cover. `min-w-0`:
+              a flex item is never narrower than its content by default, so
+              one long line of code in a page widened the whole app past the
+              window, and the part off screen could not be reached. */}
+          <div className="flex min-h-0 min-w-0 flex-1 gap-2 p-2 pl-0">
             <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm">
               <div className="flex-1 overflow-y-auto">
                 {/* Pages load on first visit (App.tsx). Loading is from disk and

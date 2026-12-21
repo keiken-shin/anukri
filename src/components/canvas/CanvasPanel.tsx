@@ -3,7 +3,6 @@ import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { X, Download, Code2, Play, ChevronDown } from 'lucide-react';
 import { useCanvasStore } from '@/stores/canvasStore';
 import { Button } from '@/components/ui/button';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import {
   DropdownMenu,
@@ -149,11 +148,13 @@ export function CanvasPanel() {
         {effectiveViewMode === 'preview' && isHtml ? (
           <Preview html={activeArtifact.content} />
         ) : (
-          <ScrollArea className="size-full">
-            <pre className="m-4 rounded-lg border bg-muted/40 p-4 font-mono text-xs leading-relaxed">
+          // A plain scrolling box, not ScrollArea: that scrolls only up and
+          // down, so the end of a long line of code was cut off for good.
+          <div className="size-full overflow-auto">
+            <pre className="m-4 w-max min-w-[calc(100%-2rem)] rounded-lg border bg-muted/40 p-4 font-mono text-xs leading-relaxed">
               <code>{activeArtifact.content}</code>
             </pre>
-          </ScrollArea>
+          </div>
         )}
       </div>
     </div>

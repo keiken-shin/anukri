@@ -1390,6 +1390,21 @@ puts these in its section 9, "design only as a second pass".
 - T9.11 The build warns that the identifier `com.anukri.app` ends in `.app`, which clashes with app bundles on macOS. **not done, on purpose for now.** Changing it moves every user's data folder again (the rename just moved it to `com.anukri.app`). It only matters if a macOS build is ever made; decide then.
 - T9.12 The e2e scripts only found the dev app (`localhost:1420`). **fixed 2026-12-17**: they now find the dev app or the installed one (`tauri.localhost`) and take addresses from the page.
 - T9.13 The Save menu under an answer opened downward onto the chat box, which floats over the bottom of the chat, so its PDF row sat under the box's text. **fixed 2026-12-18**: it opens upward, and flips down by itself when there is no room above. Found by the export test's position check.
+- T9.26 **Opening an artifact pushed half the app off screen, with no way
+  back.** Found by the user 2026-12-21. **fixed 2026-12-21.** Reproduced in
+  the app: in a 1707px window the chat page grew to 2790px, chat and
+  artifact 1395px each, and the right half was cut off by `overflow-hidden`.
+  Cause: the column that holds every page in `AppShell.tsx` had no
+  `min-w-0`, and a flex item is never narrower than its content by default.
+  The artifact's code had a line about 2200px long, so the whole app took
+  that width. With `min-w-0` the page is 1458px, 729px each, and closing the
+  artifact gives the chat its width back. The same fault would hit any page
+  with one long unbroken line. Second fault, found while checking: the code
+  view used `ScrollArea`, which scrolls only up and down, so the end of a
+  long line could never be seen. It is a plain scrolling box now, with both
+  scrollbars. **Not changed:** the artifact panel still has the old look (a
+  strip inside the page, not a sheet beside it like the proof panel). That
+  belongs to T7.10, which redesigns long pieces as their own documents.
 
 ### Dropped on purpose
 - Multi-vendor adapters for Claude Code, Codex, and ACP. dropped. No longer the product.
