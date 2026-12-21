@@ -1155,7 +1155,36 @@ the new plain voice the first time.
   every document silently - but the `embedding_model` setting is read and
   never written by any screen, so it cannot happen through the app today. Not
   built on, because the state cannot occur.
-- T7.8 Make Save as Word easy to find. Need 6. proposed.
+- T7.8 Make Save as Word easy to find. **done 2026-12-21.** Need 6 of the
+  brief: saving as Word is the team's main output and was hard to notice.
+  The only way in was a download icon with no label under each answer, and
+  that row is hidden until the pointer is over the answer.
+  - The chat header now has a labelled **Save as Word** button, always on
+    screen, for the latest answer. One click goes straight to the Save
+    window. The arrow beside it holds Markdown and PDF. This is the split
+    button from the prototype.
+  - **Ctrl S** does the same. The shortcut is shown only in the header's
+    menu, because under an older answer Ctrl S would save a different one.
+  - Each format says what it is for, under its name ("Real headings, lists
+    and tables you can edit"). When the answer cites sources, the menu says
+    how many will be listed at the end of the file.
+  - The saved message has **Open in Word** (or Open file) and **Show in
+    folder**, and stays 10 seconds; at the default 4 it was gone before it
+    could be read. A new Rust command, `open_saved_file`, opens only `.docx`,
+    `.md` and `.pdf`, so the page can never ask it to start a program.
+  - The suggested file name is the answer's heading, else the chat title. An
+    answer that is all code was named after its fence, such as `html.docx`.
+  - One Save window at a time: a second Ctrl S while one is open does nothing.
+  - **Found on the way and fixed:** every Word file we wrote opened as
+    "t4.docx - Compatibility Mode - Word", because the file had no settings
+    part, so Word took it for an old file. It now carries
+    `compatibilityMode` 15. Test: `word_opens_it_as_a_current_document_not_in_compatibility_mode`.
+  Checked in the running app, end to end: the real button and Ctrl S opened
+  the real Save window, the file was written and is a valid Word file, Open in
+  Word started Word with the file, and its title bar no longer says
+  Compatibility Mode. Looked at in dark and light. Not checked: a chat whose
+  answer has sources, because no chat in the database has one. The source
+  count was checked against the real `withSourceList` output instead.
 - T7.9 The context budget in plain words ("kept free for the answer"). Need 5.
   proposed.
 - T7.10 `DraftWithVersions`: a long piece as its own document, with versions.

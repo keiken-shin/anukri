@@ -186,6 +186,7 @@ pub fn run() {
             core::docx::save_answer,
             core::docx::print_to_pdf,
             core::docx::download_path,
+            core::docx::open_saved_file,
             core::run::get_context_report,
             core::run::get_run,
             core::run::get_session_runs,

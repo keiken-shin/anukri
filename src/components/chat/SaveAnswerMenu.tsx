@@ -8,13 +8,16 @@ import rehypeKatex from 'rehype-katex';
 import { invoke } from '@tauri-apps/api/core';
 import { save } from '@tauri-apps/plugin-dialog';
 import { revealItemInDir } from '@tauri-apps/plugin-opener';
-import { Check, Download, FileText, FileType, FileDown } from 'lucide-react';
+import { Check, ChevronDown, Download, FileText, FileType, FileDown } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { ButtonGroup } from '@/components/ui/button-group';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -24,14 +27,22 @@ export type DocFormat = 'pdf' | 'docx' | 'md';
 export const FORMAT_LABEL: Record<DocFormat, string> = { pdf: 'PDF', docx: 'Word document', md: 'Markdown' };
 
 /**
- * A file name from the answer: its first heading, else its first words.
+ * A file name from the answer: its first heading, else `fallback` (the
+ * chat's title), else its first words. An answer that is all code otherwise
+ * gets named after its fence, such as "html".
  * Characters Windows refuses in a file name are dropped.
  */
-export function suggestTitle(markdown: string): string {
-  const heading = markdown.match(/^#{1,6}\s+(.+)$/m)?.[1];
+export function suggestTitle(markdown: string, fallback?: string): string {
+  const heading = headingOf(markdown);
+  if (!heading && fallback?.trim()) return cleanFileName(fallback) || 'Answer';
   const firstLine = markdown.split('\n').find((l) => l.trim())?.replace(/[#*_`>|-]/g, ' ') ?? '';
   const raw = (heading ?? firstLine.split(/\s+/).filter(Boolean).slice(0, 8).join(' ')).replace(/[*_`]/g, '');
   return cleanFileName(raw) || 'Answer';
+}
+
+/** The answer's first heading, if it has one. */
+function headingOf(markdown: string): string | undefined {
+  return markdown.match(/^#{1,6}\s+(.+)$/m)?.[1];
 }
 
 export function cleanFileName(raw: string): string {
@@ -73,20 +84,51 @@ export async function writeDocument(markdown: string, title: string, format: Doc
   else await invoke('save_answer', { markdown, title, format, path });
 }
 
+/** "Saved", with the two things a person does next: open it, or find it. */
+function saved(title: string, path: string) {
+  toast.success(title, {
+    // The name only: a full path beside two buttons wraps into a column one
+    // word wide, and "Show in folder" answers where it went.
+    description: path.split(/[\\/]/).pop(),
+    // Long enough to reach for a button: the default 4 s is gone before most people have read the path.
+    duration: 10_000,
+    action: { label: path.endsWith('.docx') ? 'Open in Word' : 'Open file', onClick: () => openSaved(path) },
+    cancel: { label: 'Show in folder', onClick: () => revealItemInDir(path) },
+  });
+}
+
+async function openSaved(path: string) {
+  try {
+    await invoke('open_saved_file', { path });
+  } catch (e) {
+    toast.error('Could not open the file', { description: e instanceof Error ? e.message : String(e) });
+  }
+}
+
 function fail(e: unknown) {
   toast.error('Could not save the file', { description: e instanceof Error ? e.message : String(e) });
 }
 
+/** True while a Save window is open, so Ctrl S pressed again does not open a second. */
+let asking = false;
+
 /** Ask where to save, then write. Returns the path, or null when cancelled. */
 export async function saveDocumentAs(markdown: string, title: string, format: DocFormat): Promise<string | null> {
-  const path = await save({
-    defaultPath: `${cleanFileName(title) || 'Document'}.${format}`,
-    filters: [{ name: FORMAT_LABEL[format], extensions: [format] }],
-  });
+  if (asking) return null;
+  asking = true;
+  let path: string | null;
+  try {
+    path = await save({
+      defaultPath: `${cleanFileName(title) || 'Document'}.${format}`,
+      filters: [{ name: FORMAT_LABEL[format], extensions: [format] }],
+    });
+  } finally {
+    asking = false;
+  }
   if (!path) return null;
   try {
     await writeDocument(markdown, title, format, path);
-    toast.success('File saved', { description: path, action: { label: 'Show in folder', onClick: () => revealItemInDir(path) } });
+    saved('Saved', path);
     return path;
   } catch (e) {
     fail(e);
@@ -99,7 +141,7 @@ export async function downloadDocument(markdown: string, title: string, format: 
   try {
     const path = await invoke<string>('download_path', { fileName: `${cleanFileName(title) || 'Document'}.${format}` });
     await writeDocument(markdown, title, format, path);
-    toast.success('Saved to Downloads', { description: path, action: { label: 'Show in folder', onClick: () => revealItemInDir(path) } });
+    saved('Saved to Downloads', path);
     return path;
   } catch (e) {
     fail(e);
@@ -107,23 +149,92 @@ export async function downloadDocument(markdown: string, title: string, format: 
   }
 }
 
+/** Word first: it is what the team sends on. Each says what it is for, on
+ *  the page, because a format name alone does not say which to pick. */
 const OPTIONS: { format: DocFormat; hint: string; icon: typeof FileText }[] = [
-  { format: 'docx', hint: '.docx', icon: FileText },
-  { format: 'md', hint: '.md', icon: FileType },
-  { format: 'pdf', hint: '.pdf', icon: FileDown },
+  { format: 'docx', hint: 'Real headings, lists and tables you can edit', icon: FileText },
+  { format: 'md', hint: 'Plain text for a wiki or a repository', icon: FileType },
+  { format: 'pdf', hint: 'Fixed pages for sending or printing', icon: FileDown },
 ];
 
-/** "Save as" for one answer: Word, Markdown or PDF. */
-export function SaveAnswerMenu({ markdown }: { markdown: string }) {
-  const [saved, setSaved] = useState(false);
+/** How many sources the saved file will list, read from the list
+ *  `withSourceList` wrote, which holds only the ones the text cites. */
+function sourceCount(markdown: string): number {
+  const list = markdown.split(/^## Sources$/m)[1];
+  return list ? (list.match(/^- \[\d+\]/gm) ?? []).length : 0;
+}
 
+/** The three formats, with what each is for, and what the file will hold. */
+/** `shortcut`: only where Ctrl S saves this same answer, the latest one. */
+function FormatItems({ markdown, onChoose, shortcut }: { markdown: string; onChoose: (f: DocFormat) => void; shortcut?: boolean }) {
+  const n = sourceCount(markdown);
+  return (
+    <>
+      {OPTIONS.map((o) => (
+        <DropdownMenuItem key={o.format} onSelect={() => onChoose(o.format)} className="items-start py-2">
+          <o.icon className="mt-0.5" />
+          <span className="flex min-w-0 flex-col">
+            <span className="font-medium">{FORMAT_LABEL[o.format]}</span>
+            <span className="text-xs text-muted-foreground">{o.hint}</span>
+          </span>
+          {shortcut && o.format === 'docx' && <DropdownMenuShortcut className="self-start whitespace-nowrap pt-0.5">Ctrl S</DropdownMenuShortcut>}
+        </DropdownMenuItem>
+      ))}
+      {n > 0 && (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+            A Sources list with {n} {n === 1 ? 'entry' : 'entries'} is added at the end.
+          </DropdownMenuLabel>
+        </>
+      )}
+    </>
+  );
+}
+
+/** Save one answer, asking where. Shows a tick for two seconds once saved. */
+function useSave(markdown: string, fallbackTitle?: string) {
+  const [saved, setSaved] = useState(false);
   const choose = async (format: DocFormat) => {
-    if (await saveDocumentAs(markdown, suggestTitle(markdown), format)) {
+    if (await saveDocumentAs(markdown, suggestTitle(markdown, fallbackTitle), format)) {
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
     }
   };
+  return { saved, choose };
+}
 
+/**
+ * The chat's own "Save as Word": always on screen in the chat header, for
+ * the latest answer, because saving is the team's main output and an icon
+ * that appears only on hover is not found. The arrow holds the other formats.
+ */
+export function SaveAsWordButton({ markdown, title, disabled }: { markdown: string | null; title?: string; disabled?: boolean }) {
+  const { saved, choose } = useSave(markdown ?? '', title);
+  const off = disabled || !markdown;
+  return (
+    <ButtonGroup aria-label="Save the latest answer" className="gap-px">
+      <Button size="sm" disabled={off} onClick={() => choose('docx')} title="Save the latest answer as a Word document (Ctrl S)">
+        {saved ? <Check /> : <FileText />}
+        Save as Word
+      </Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button size="icon-sm" disabled={off} aria-label="Other formats">
+            <ChevronDown />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-[22rem]">
+          <FormatItems markdown={markdown ?? ''} onChoose={choose} shortcut />
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </ButtonGroup>
+  );
+}
+
+/** "Save as" under one answer, for an answer that is not the latest. */
+export function SaveAnswerMenu({ markdown }: { markdown: string }) {
+  const { saved, choose } = useSave(markdown);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -139,14 +250,8 @@ export function SaveAnswerMenu({ markdown }: { markdown: string }) {
       </DropdownMenuTrigger>
       {/* Upward: the button sits just above the chat box, which floats over
           the bottom of the chat, so a menu opening down landed on it. */}
-      <DropdownMenuContent side="top" align="start" className="w-52">
-        {OPTIONS.map((o) => (
-          <DropdownMenuItem key={o.format} onSelect={() => choose(o.format)}>
-            <o.icon />
-            {FORMAT_LABEL[o.format]}
-            <DropdownMenuShortcut>{o.hint}</DropdownMenuShortcut>
-          </DropdownMenuItem>
-        ))}
+      <DropdownMenuContent side="top" align="start" className="w-[22rem]">
+        <FormatItems markdown={markdown} onChoose={choose} />
       </DropdownMenuContent>
     </DropdownMenu>
   );

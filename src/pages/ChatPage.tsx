@@ -17,13 +17,15 @@ import { PermissionPrompt } from '@/components/chat/PermissionPrompt';
 import { ChangesReview } from '@/components/chat/ChangesReview';
 import { RunDetails, type RunRow } from '@/components/chat/RunDetails';
 import { TaskList } from '@/components/chat/TaskList';
+import { SaveAsWordButton, saveDocumentAs, suggestTitle } from '@/components/chat/SaveAnswerMenu';
+import { parseSources, withSourceList } from '@/components/chat/Citations';
 import { useProviderStore } from '@/stores/providerStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useProjectStore } from '@/stores/projectStore';
 import { refreshSiblingSummaries, nameSession } from '@/services/sessionContext';
 import { useModels } from '@/hooks/useModels';
 import type { Message, ChatMessage } from '@/types';
-import { cn } from '@/utils';
+import { cn, parseThinking } from '@/utils';
 
 import { providerRegistry } from '@/providers/registry';
 import { useCanvasStore } from '@/stores/canvasStore';
@@ -622,6 +624,33 @@ export function ChatPage() {
     }
   };
 
+  // The latest answer, as it would be saved: the last assistant text after
+  // the last question, with the sources it cites listed at the end. Read the
+  // same way AssistantMessageGroup reads one answer.
+  const latestAnswer = useMemo(() => {
+    let content = '';
+    let sources: string | null | undefined;
+    for (let i = activePath.length - 1; i >= 0; i--) {
+      const m = activePath[i];
+      if (m.role === 'user') break;
+      if (!sources && m.sources) sources = m.sources;
+      if (!content && m.role === 'assistant') content = parseThinking(m.content).content;
+    }
+    return content ? withSourceList(content, parseSources(sources)) : null;
+  }, [activePath]);
+  const answerBusy = isStreaming && streamingSessionId === sessionId;
+
+  // Ctrl+S saves the latest answer as Word, as the button says.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 's') return;
+      e.preventDefault();
+      if (latestAnswer && !answerBusy) saveDocumentAs(latestAnswer, suggestTitle(latestAnswer, currentSession?.title), 'docx');
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [latestAnswer, answerBusy, currentSession?.title]);
+
   const hasMessages = messages.length > 0;
   const modelName = activeModelId?.split(':')[0] || 'model';
 
@@ -701,7 +730,10 @@ export function ChatPage() {
             </Badge>
           )}
         </div>
-        <ContextIndicator sessionId={sessionId} />
+        <div className="flex shrink-0 items-center gap-3">
+          <ContextIndicator sessionId={sessionId} />
+          {hasMessages && <SaveAsWordButton markdown={latestAnswer} title={currentSession?.title} disabled={answerBusy} />}
+        </div>
       </div>
 
       {/* Messages / Welcome */}

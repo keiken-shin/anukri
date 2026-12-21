@@ -439,7 +439,7 @@ fn parts(markdown: &str, title: &str) -> Vec<(&'static str, String)> {
 
     let mut doc_rels = String::from(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>"#,
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>"#,
     );
     for (i, url) in w.links.iter().enumerate() {
         let _ = write!(
@@ -465,6 +465,7 @@ fn parts(markdown: &str, title: &str) -> Vec<(&'static str, String)> {
         ("word/document.xml", document),
         ("word/_rels/document.xml.rels", doc_rels),
         ("word/styles.xml", STYLES.to_string()),
+        ("word/settings.xml", SETTINGS.to_string()),
     ]
 }
 
@@ -494,6 +495,31 @@ pub async fn save_answer(markdown: String, title: String, format: String, path: 
     std::fs::write(&path, bytes).map_err(|e| format!("Could not save the file: {}", e))
 }
 
+/// The kinds of file this app saves, and so the only kinds it will open.
+const OPENABLE: [&str; 3] = ["docx", "md", "pdf"];
+
+fn openable(path: &std::path::Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| OPENABLE.iter().any(|k| e.eq_ignore_ascii_case(k)))
+}
+
+/// Open a file the app just saved in the program Windows uses for it: Word
+/// for a .docx. Only the three kinds the app writes, so this can never be
+/// asked to start a program.
+#[tauri::command]
+pub fn open_saved_file(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let p = std::path::Path::new(&path);
+    if !openable(p) {
+        return Err("Only a saved Word, Markdown or PDF file can be opened.".into());
+    }
+    if !p.is_file() {
+        return Err(format!("The file is no longer there: {}", path));
+    }
+    app.opener().open_path(&path, None::<&str>).map_err(|e| e.to_string())
+}
+
 /// A free path in the Downloads folder for `file_name`: "Report.pdf", else
 /// "Report (2).pdf", and so on, so a download never overwrites a file.
 #[tauri::command]
@@ -518,6 +544,18 @@ fn free_path(dir: &std::path::Path, file_name: &str) -> std::path::PathBuf {
 
 #[cfg(test)]
 mod download_tests {
+    #[test]
+    fn opens_only_what_the_app_saves() {
+        use std::path::Path;
+        assert!(super::openable(Path::new(r"C:\Docs\Report.docx")));
+        assert!(super::openable(Path::new("Report.PDF")));
+        assert!(super::openable(Path::new("notes.md")));
+        assert!(!super::openable(Path::new("setup.exe")));
+        assert!(!super::openable(Path::new("run.bat")));
+        assert!(!super::openable(Path::new("Report.docx.exe")));
+        assert!(!super::openable(Path::new("README")));
+    }
+
     #[test]
     fn never_reuses_a_taken_name() {
         let dir = std::env::temp_dir().join(format!("anukri-dl-{}", uuid::Uuid::new_v4()));
@@ -588,7 +626,12 @@ pub async fn print_to_pdf(webview: tauri::Webview, path: String) -> Result<(), S
 }
 
 const CONTENT_TYPES: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>"#;
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>"#;
+
+/// Compatibility mode 15 is Word 2013 and later. Without it Word treats the
+/// file as an old one and shows "Compatibility Mode" in its title bar.
+const SETTINGS: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>"#;
 
 const ROOT_RELS: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>"#;
@@ -668,6 +711,17 @@ mod tests {
         assert!(xml.contains(r#"<w:pStyle w:val="Quote"/>"#));
         let rels = parts(SAMPLE, "t").into_iter().find(|(n, _)| n.ends_with("document.xml.rels")).unwrap().1;
         assert!(rels.contains(r#"Id="rId10""#) && rels.contains("https://example.com/m.pdf"));
+    }
+
+    #[test]
+    fn word_opens_it_as_a_current_document_not_in_compatibility_mode() {
+        // Without a compatibility setting Word assumes an old file and puts
+        // "Compatibility Mode" in its title bar.
+        let p = parts("x", "t");
+        let get = |name: &str| p.iter().find(|(n, _)| *n == name).map(|(_, x)| x.clone()).unwrap_or_default();
+        assert!(get("word/settings.xml").contains(r#"w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15""#));
+        assert!(get("word/_rels/document.xml.rels").contains(r#"Target="settings.xml""#));
+        assert!(get("[Content_Types].xml").contains(r#"PartName="/word/settings.xml""#));
     }
 
     #[test]
