@@ -83,6 +83,9 @@ pub struct StartRunInput {
     /// else, so it is counted against the budget rather than smuggled in.
     #[serde(default)]
     pub extra_system: Option<String>,
+    /// The draft open beside the chat, which the model is shown whole.
+    #[serde(default)]
+    pub active_draft_id: Option<String>,
     #[serde(default)]
     pub num_ctx: Option<usize>,
     #[serde(default)]
@@ -557,6 +560,9 @@ async fn drive(
             tasks: crate::core::tasks::list(db, &input.session_id)
                 .ok()
                 .and_then(|t| crate::core::tasks::render(&t)),
+            // Read fresh every step too: a draft written in the step before
+            // is the one the model must see now.
+            drafts: open_drafts(db, &input),
             project_instructions: ledger::instructions_for_session(db, &input.session_id),
             // Only when the run can change files. Telling a read-only run how
             // to run the tests is prompt it cannot use, paid for in tokens.
@@ -990,6 +996,22 @@ async fn drive(
             });
         }
     }
+}
+
+type OpenDrafts = (Vec<crate::core::drafts::Draft>, Option<crate::core::drafts::Version>);
+
+/// The chat's drafts and the one to show whole: the draft open beside the
+/// chat if it is linked to this chat, else the one written to most recently.
+fn open_drafts(db: &Database, input: &StartRunInput) -> Option<OpenDrafts> {
+    let linked = crate::core::drafts::linked(db, &input.session_id).ok()?;
+    let open_id = input
+        .active_draft_id
+        .as_deref()
+        .filter(|id| linked.iter().any(|d| d.id == *id))
+        .or_else(|| linked.first().map(|d| d.id.as_str()))?
+        .to_string();
+    let open = crate::core::drafts::latest(db, &open_id).ok();
+    Some((linked, open))
 }
 
 #[allow(clippy::too_many_arguments)]

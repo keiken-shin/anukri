@@ -273,6 +273,39 @@ pub fn delete(db: &Database, draft_id: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// What the model is shown: the drafts linked to this chat, and the whole
+/// text of the open one, so it can change it with exact text.
+///
+/// `room_chars` is the room the assembler has left. When the open draft's
+/// text does not fit, the list still goes in and says so plainly: a model
+/// that cannot see the text must not guess at it with `edit_draft`.
+pub fn render(linked: &[Draft], open: Option<&Version>, room_chars: usize) -> Option<String> {
+    if linked.is_empty() {
+        return None;
+    }
+    let mut out = String::from(
+        "# Drafts in this chat\nChange one with edit_draft (exact text) or write_draft with its id. \
+         Make a new one with write_draft and no id.\n",
+    );
+    for d in linked {
+        let lang = d.language.as_deref().map(|l| format!("{}, ", l)).unwrap_or_default();
+        out.push_str(&format!("- {}: {} ({}, {}version {})\n", d.id, d.title, d.kind, lang, d.latest));
+    }
+    if let Some(v) = open {
+        let title = linked.iter().find(|d| d.id == v.draft_id).map(|d| d.title.as_str()).unwrap_or("the draft");
+        let section = format!("\n## Open draft: {}, version {}\n{}", title, v.n, v.content);
+        if out.chars().count() + section.chars().count() <= room_chars {
+            out.push_str(&section);
+        } else {
+            out.push_str(&format!(
+                "\nThe text of {} is too long to include here. Use write_draft to replace it whole.\n",
+                title
+            ));
+        }
+    }
+    Some(out)
+}
+
 // ── commands ─────────────────────────────────────────────────────────────────
 
 #[tauri::command]
@@ -424,6 +457,35 @@ mod tests {
         assert_eq!(titles(list(&db, None, Some("code"), None).unwrap()), vec!["Balls"]);
         assert_eq!(titles(list(&db, None, None, Some("pump")).unwrap()), vec!["Pump restart"]);
         assert_eq!(list(&db, None, None, None).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn render_lists_drafts_and_shows_the_open_one() {
+        let db = db();
+        let (a, _) = create(&db, "s", "document", "Plan", None, v("# Plan\nStep one", "one")).unwrap();
+        let (b, _) = create(&db, "s", "code", "Balls", Some("html"), v("<p>", "one")).unwrap();
+        let open = latest(&db, &a.id).unwrap();
+        let text = render(&linked(&db, "s").unwrap(), Some(&open), 10_000).unwrap();
+        assert!(text.starts_with("# Drafts in this chat"), "{}", text);
+        assert!(text.contains(&format!("- {}: Plan (document, version 1)", a.id)), "{}", text);
+        assert!(text.contains(&format!("- {}: Balls (code, html, version 1)", b.id)), "{}", text);
+        assert!(text.contains("## Open draft: Plan, version 1\n# Plan\nStep one"), "{}", text);
+    }
+
+    #[test]
+    fn render_leaves_out_text_that_does_not_fit() {
+        let db = db();
+        let (a, _) = create(&db, "s", "document", "Plan", None, v(&"x".repeat(5_000), "one")).unwrap();
+        let open = latest(&db, &a.id).unwrap();
+        let text = render(&linked(&db, "s").unwrap(), Some(&open), 1_000).unwrap();
+        assert!(text.contains(&a.id), "the list is still there: {}", text);
+        assert!(text.contains("The text of Plan is too long to include here."), "{}", text);
+        assert!(!text.contains("xxxxx"), "{}", text);
+    }
+
+    #[test]
+    fn render_is_none_without_drafts() {
+        assert!(render(&[], None, 10_000).is_none());
     }
 
     #[test]

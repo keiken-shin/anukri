@@ -53,6 +53,10 @@ pub enum Kind {
     /// every step. Near the front on purpose: a plan the model cannot see is
     /// the same as no plan, so it is never the section that gets cut.
     Tasks,
+    /// The drafts linked to this chat, and the whole text of the open one.
+    /// Right after the plan: a draft the model is asked to change but cannot
+    /// see is a draft it will rewrite from memory.
+    Drafts,
     ProjectInstructions,
     /// How this project checks itself, read from its own `package.json` and
     /// `Cargo.toml`. Only present when the run can change files.
@@ -74,6 +78,7 @@ impl Kind {
             Kind::Persona => "persona",
             Kind::Memory => "memory",
             Kind::Tasks => "task list",
+            Kind::Drafts => "drafts",
             Kind::ProjectInstructions => "project instructions",
             Kind::ProjectChecks => "working on this project",
             Kind::CodeMap => "code map",
@@ -129,6 +134,9 @@ pub struct Inputs {
     /// The plan for this chat, already rendered. Short by construction: at
     /// most twenty lines of at most two hundred characters.
     pub tasks: Option<String>,
+    /// The drafts linked to this chat and the open one's latest version.
+    /// Rendered inside the assembler, to the room that is left, like the map.
+    pub drafts: Option<(Vec<crate::core::drafts::Draft>, Option<crate::core::drafts::Version>)>,
     pub project_instructions: Option<String>,
     /// How the project checks itself, when the run can change files.
     pub project_checks: Option<String>,
@@ -205,6 +213,12 @@ pub fn assemble(db: &Database, input: Inputs) -> Assembled {
 
     if let Some(t) = input.tasks.as_ref().filter(|t| !t.trim().is_empty()) {
         candidates.push(Section { kind: Kind::Tasks, text: t.trim().to_string() });
+    }
+
+    let drafts = input.drafts.filter(|(linked, _)| !linked.is_empty());
+    if drafts.is_some() {
+        // The text is filled in below, once the room is known.
+        candidates.push(Section { kind: Kind::Drafts, text: String::new() });
     }
 
     if let Some(i) = input.project_instructions.as_ref().filter(|p| !p.trim().is_empty()) {
@@ -319,6 +333,13 @@ pub fn assemble(db: &Database, input: Inputs) -> Assembled {
             if let Some(m) = code_map.as_ref() {
                 let chars = (room as f64 * cpt) as usize;
                 s.text = crate::core::map::render(m, chars).unwrap_or_default();
+                cost = tokens_for(&s.text, cpt);
+            }
+        }
+        if s.kind == Kind::Drafts {
+            if let Some((linked, open)) = drafts.as_ref() {
+                let chars = (room as f64 * cpt) as usize;
+                s.text = crate::core::drafts::render(linked, open.as_ref(), chars).unwrap_or_default();
                 cost = tokens_for(&s.text, cpt);
             }
         }
@@ -545,6 +566,7 @@ mod tests {
             tools: String::new(),
             persona: None,
             tasks: None,
+            drafts: None,
             project_instructions: None,
             project_checks: None,
             code_map: None,
@@ -585,6 +607,25 @@ mod tests {
     fn an_empty_memory_costs_nothing() {
         let out = assemble(&db(), base(32768));
         assert!(!out.report.sections.iter().any(|s| s.kind == Kind::Memory));
+    }
+
+    #[test]
+    fn the_open_draft_comes_right_after_the_task_list() {
+        let d = db();
+        {
+            let conn = d.conn.lock().unwrap();
+            conn.execute("INSERT INTO sessions (id, title, created_at, updated_at) VALUES ('s', 't', 'now', 'now')", []).unwrap();
+        }
+        let nv = crate::core::drafts::NewVersion { content: "# Plan\nFlush for 10 minutes.", change: "one", made_by: "model", session_id: Some("s"), message_id: None, sources: None };
+        let (draft, open) = crate::core::drafts::create(&d, "s", "document", "Plan", None, nv).unwrap();
+        let mut i = base(32768);
+        i.tasks = Some("[ ] Write it".into());
+        i.project_instructions = Some("House style.".into());
+        i.drafts = Some((vec![draft], Some(open)));
+        let out = assemble(&d, i);
+        let order: Vec<Kind> = out.report.sections.iter().filter(|s| s.included && s.kind != Kind::Conversation).map(|s| s.kind).collect();
+        assert_eq!(order, vec![Kind::Tasks, Kind::Drafts, Kind::ProjectInstructions]);
+        assert!(out.system.unwrap().contains("Flush for 10 minutes."));
     }
 
     #[test]
