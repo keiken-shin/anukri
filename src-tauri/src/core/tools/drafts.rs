@@ -1,0 +1,306 @@
+//! `write_draft` and `edit_draft`: the model makes and changes drafts.
+//!
+//! They replace `create_file` and the old guess that a long code block was an
+//! artifact (T7.10). Every call that succeeds writes exactly one new version;
+//! a call that fails writes nothing. The model may only touch drafts linked
+//! to its own chat, so it cannot change one the person did not bring in.
+
+use super::{arg_str, ToolContext};
+use crate::core::drafts::{self, NewVersion, KINDS};
+use crate::db::Database;
+use serde_json::{json, Value};
+
+pub const WRITE: &str = "write_draft";
+pub const EDIT: &str = "edit_draft";
+pub const NAMES: &[&str] = &[WRITE, EDIT];
+
+/// The longest a draft may be. A draft goes whole into the prompt while it is
+/// open, and the window is 32768 tokens at about 3.2 characters each.
+pub const MAX_DRAFT_CHARS: usize = 60_000;
+
+const NOTE: &str = "The person sees the draft beside the chat. Do not repeat it; say in one or two sentences what you did.";
+
+pub fn definitions() -> Vec<Value> {
+    vec![
+        json!({
+            "type": "function",
+            "function": {
+                "name": WRITE,
+                "description": "Write a draft for the person: a document, report, procedure, email, page or script they will keep, save or run. Use it for anything longer than a short answer. Without draft_id it makes a new draft; with draft_id it replaces that draft's whole text as a new version. The person sees the draft beside the chat, so do not repeat it in your reply.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "title": { "type": "string", "description": "A short title, also used as the file name." },
+                        "kind": { "type": "string", "enum": KINDS, "description": "document for writing meant to be read (Markdown, starting with a # heading); code for a program or a web page." },
+                        "language": { "type": "string", "description": "For code only: html, python, javascript, typescript, rust, css, json, ..." },
+                        "content": { "type": "string", "description": "The complete text of the draft." },
+                        "change": { "type": "string", "description": "One short line saying what this version changed, such as 'First draft' or 'Step 3 made shorter'." },
+                        "draft_id": { "type": "string", "description": "To write a new version of a draft in this chat. Leave out to make a new draft." }
+                    },
+                    "required": ["title", "kind", "content", "change"]
+                }
+            }
+        }),
+        json!({
+            "type": "function",
+            "function": {
+                "name": EDIT,
+                "description": "Change part of a draft in this chat, as a new version. Each edit replaces text that must appear exactly once in the draft, copied exactly. Cheaper than write_draft for a small change to a long draft.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "draft_id": { "type": "string" },
+                        "edits": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": { "old": { "type": "string" }, "new": { "type": "string" } },
+                                "required": ["old", "new"]
+                            }
+                        },
+                        "change": { "type": "string", "description": "One short line saying what this version changed." }
+                    },
+                    "required": ["draft_id", "edits", "change"]
+                }
+            }
+        }),
+    ]
+}
+
+pub fn run(name: &str, args: &Value, ctx: &ToolContext, db: &Database) -> Value {
+    let out = match name {
+        WRITE => write(args, ctx, db),
+        EDIT => edit(args, ctx, db),
+        _ => Err(format!("Unknown draft tool: {}.", name)),
+    };
+    out.unwrap_or_else(|e| json!({ "error": e }))
+}
+
+/// The draft named by `draft_id`, if it is linked to this chat.
+fn own_draft(args: &Value, ctx: &ToolContext, db: &Database) -> Result<String, String> {
+    let id = arg_str(args, "draft_id").map(str::trim).unwrap_or("");
+    if id.is_empty() || !drafts::is_linked(db, &ctx.session_id, id)? {
+        return Err(format!(
+            "{} is not one of this chat's drafts. Use an id from the list of drafts in this chat, or leave draft_id out to make a new draft.",
+            if id.is_empty() { "That draft" } else { id }
+        ));
+    }
+    Ok(id.to_string())
+}
+
+fn new_version<'a>(content: &'a str, change: &'a str, sources: Option<&'a str>, ctx: &'a ToolContext) -> NewVersion<'a> {
+    NewVersion {
+        content,
+        change,
+        made_by: "model",
+        session_id: Some(&ctx.session_id),
+        message_id: ctx.message_id.as_deref(),
+        sources,
+    }
+}
+
+fn check_size(content: &str) -> Result<(), String> {
+    if content.trim().is_empty() {
+        return Err("content is empty. Write the whole draft.".into());
+    }
+    if content.chars().count() > MAX_DRAFT_CHARS {
+        return Err(format!("The draft is longer than {} characters. Make it shorter, or split it into two drafts.", MAX_DRAFT_CHARS));
+    }
+    Ok(())
+}
+
+fn change_line(args: &Value, fallback: &str) -> String {
+    arg_str(args, "change").map(str::trim).filter(|c| !c.is_empty()).unwrap_or(fallback).chars().take(200).collect()
+}
+
+fn ok(draft_id: &str, n: i64) -> Value {
+    json!({ "draft_id": draft_id, "version": n, "note": NOTE })
+}
+
+fn write(args: &Value, ctx: &ToolContext, db: &Database) -> Result<Value, String> {
+    let content = arg_str(args, "content").unwrap_or("");
+    check_size(content)?;
+    if args.get("draft_id").and_then(Value::as_str).is_some_and(|s| !s.trim().is_empty()) {
+        let id = own_draft(args, ctx, db)?;
+        let (change, sources) = (change_line(args, "New version"), ctx.sources.to_json());
+        let v = drafts::add_version(db, &id, new_version(content, &change, sources.as_deref(), ctx))?;
+        return Ok(ok(&id, v.n));
+    }
+    let title = arg_str(args, "title").map(str::trim).unwrap_or("");
+    if title.is_empty() {
+        return Err("Give the draft a title.".into());
+    }
+    let kind = arg_str(args, "kind").map(|k| k.trim().to_ascii_lowercase()).unwrap_or_default();
+    if !KINDS.contains(&kind.as_str()) {
+        return Err(format!("kind must be one of: {}.", KINDS.join(", ")));
+    }
+    let language = arg_str(args, "language").map(|l| l.trim().to_ascii_lowercase()).filter(|l| !l.is_empty());
+    if kind == "code" && language.is_none() {
+        return Err("A code draft needs its language, such as html or python.".into());
+    }
+    let (change, sources) = (change_line(args, "First version"), ctx.sources.to_json());
+    let (d, v) = drafts::create(
+        db,
+        &ctx.session_id,
+        &kind,
+        title,
+        if kind == "code" { language.as_deref() } else { None },
+        new_version(content, &change, sources.as_deref(), ctx),
+    )?;
+    Ok(ok(&d.id, v.n))
+}
+
+fn edit(args: &Value, ctx: &ToolContext, db: &Database) -> Result<Value, String> {
+    let id = own_draft(args, ctx, db)?;
+    let edits = args.get("edits").and_then(Value::as_array).filter(|e| !e.is_empty()).ok_or("edits must be a list of { old, new }.")?;
+    let mut body = drafts::latest(db, &id)?.content;
+    // Every edit is checked against the text as the earlier edits left it,
+    // and nothing is written unless all of them apply.
+    for (i, e) in edits.iter().enumerate() {
+        let (Some(old), Some(new)) = (arg_str(e, "old"), arg_str(e, "new")) else {
+            return Err(format!("edit {} needs both old and new text.", i + 1));
+        };
+        if old.is_empty() {
+            return Err(format!("edit {} has empty old text. Copy the exact text to replace.", i + 1));
+        }
+        match body.matches(old).count() {
+            0 => return Err(format!("edit {}: that text was not found in the draft. Copy it exactly from the draft.", i + 1)),
+            1 => body = body.replacen(old, new, 1),
+            n => return Err(format!("edit {}: that text appears {} times in the draft. Include more of the text around it so it matches once only.", i + 1, n)),
+        }
+    }
+    check_size(&body)?;
+    let (change, sources) = (change_line(args, "Edited"), ctx.sources.to_json());
+    let v = drafts::add_version(db, &id, new_version(&body, &change, sources.as_deref(), ctx))?;
+    Ok(ok(&id, v.n))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::drafts;
+
+    fn db() -> Database {
+        let db = Database::new(":memory:").unwrap();
+        {
+            let conn = db.conn.lock().unwrap();
+            for s in ["s", "other"] {
+                conn.execute("INSERT INTO sessions (id, title, created_at, updated_at) VALUES (?1, 't', 'now', 'now')", [s])
+                    .unwrap();
+            }
+        }
+        db
+    }
+
+    fn ctx() -> ToolContext {
+        ToolContext { session_id: "s".into(), ..Default::default() }
+    }
+
+    fn id_of(out: &Value) -> String {
+        out["draft_id"].as_str().unwrap_or_else(|| panic!("no draft_id in {}", out)).to_string()
+    }
+
+    fn write(db: &Database, ctx: &ToolContext, content: &str) -> Value {
+        run(WRITE, &json!({"title": "Plan", "kind": "document", "content": content, "change": "First draft"}), ctx, db)
+    }
+
+    #[test]
+    fn write_draft_makes_a_draft() {
+        let db = db();
+        let out = write(&db, &ctx(), "# Plan\nText");
+        assert_eq!(out["version"], 1);
+        assert!(out["note"].as_str().unwrap().contains("Do not repeat"));
+        assert_eq!(drafts::latest(&db, &id_of(&out)).unwrap().content, "# Plan\nText");
+    }
+
+    #[test]
+    fn write_draft_with_an_id_adds_a_version() {
+        let db = db();
+        let id = id_of(&write(&db, &ctx(), "one"));
+        let out = run(WRITE, &json!({"draft_id": id, "title": "Plan", "kind": "document", "content": "two", "change": "Shorter"}), &ctx(), &db);
+        assert_eq!(out["version"], 2, "{}", out);
+        let v = drafts::latest(&db, &id).unwrap();
+        assert_eq!((v.content.as_str(), v.change.as_str(), v.made_by.as_str()), ("two", "Shorter", "model"));
+    }
+
+    #[test]
+    fn a_draft_from_another_chat_is_refused() {
+        let db = db();
+        let other = ToolContext { session_id: "other".into(), ..Default::default() };
+        let id = id_of(&write(&db, &other, "theirs"));
+        let w = run(WRITE, &json!({"draft_id": id, "title": "x", "kind": "document", "content": "mine", "change": "c"}), &ctx(), &db);
+        let e = run(EDIT, &json!({"draft_id": id, "edits": [{"old": "theirs", "new": "mine"}], "change": "c"}), &ctx(), &db);
+        let made_up = run(EDIT, &json!({"draft_id": "nope", "edits": [{"old": "a", "new": "b"}], "change": "c"}), &ctx(), &db);
+        for out in [&w, &e, &made_up] {
+            assert!(out["error"].as_str().unwrap().contains("not one of this chat's drafts"), "{}", out);
+        }
+        assert_eq!(drafts::versions(&db, &id).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn edit_draft_replaces_exact_text() {
+        let db = db();
+        let id = id_of(&write(&db, &ctx(), "one two three"));
+        let out = run(EDIT, &json!({"draft_id": id, "edits": [{"old": "two", "new": "2"}, {"old": "three", "new": "3"}], "change": "Digits"}), &ctx(), &db);
+        assert_eq!(out["version"], 2, "{}", out);
+        assert_eq!(drafts::latest(&db, &id).unwrap().content, "one 2 3");
+    }
+
+    #[test]
+    fn edit_draft_writes_nothing_when_text_is_missing_or_repeated() {
+        let db = db();
+        let id = id_of(&write(&db, &ctx(), "a a b"));
+        let twice = run(EDIT, &json!({"draft_id": id, "edits": [{"old": "b", "new": "c"}, {"old": "a", "new": "x"}], "change": "c"}), &ctx(), &db);
+        let e = twice["error"].as_str().unwrap();
+        assert!(e.contains("edit 2") && e.contains("2 times"), "{}", e);
+        let missing = run(EDIT, &json!({"draft_id": id, "edits": [{"old": "zzz", "new": "y"}], "change": "c"}), &ctx(), &db);
+        let e = missing["error"].as_str().unwrap();
+        assert!(e.contains("edit 1") && e.contains("not found"), "{}", e);
+        assert_eq!(drafts::versions(&db, &id).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn code_needs_a_language() {
+        let out = run(WRITE, &json!({"title": "Page", "kind": "code", "content": "<p>", "change": "c"}), &ctx(), &db());
+        assert!(out["error"].as_str().unwrap().contains("language"), "{}", out);
+        let ok = run(WRITE, &json!({"title": "Page", "kind": "code", "language": "HTML", "content": "<p>", "change": "c"}), &ctx(), &db());
+        assert_eq!(ok["version"], 1, "{}", ok);
+    }
+
+    #[test]
+    fn empty_content_or_title_is_refused() {
+        let db = db();
+        for args in [
+            json!({"title": "", "kind": "document", "content": "x", "change": "c"}),
+            json!({"title": "T", "kind": "document", "content": "  ", "change": "c"}),
+            json!({"title": "T", "kind": "poem", "content": "x", "change": "c"}),
+        ] {
+            assert!(run(WRITE, &args, &ctx(), &db)["error"].is_string(), "{}", args);
+        }
+        assert!(drafts::list(&db, None, None, None).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_missing_change_line_gets_a_plain_one() {
+        let db = db();
+        let out = run(WRITE, &json!({"title": "T", "kind": "document", "content": "x"}), &ctx(), &db);
+        assert_eq!(drafts::latest(&db, &id_of(&out)).unwrap().change, "First version");
+    }
+
+    #[test]
+    fn sources_and_message_are_recorded() {
+        let db = db();
+        let ctx = ToolContext { session_id: "s".into(), message_id: Some("m1".into()), ..Default::default() };
+        ctx.sources.add(crate::core::docs::Hit {
+            n: 0,
+            object_id: "o".into(),
+            file: "manual.pdf".into(),
+            page: 4,
+            heading: None,
+            text: "Flush for 10 minutes.".into(),
+        });
+        let v = drafts::latest(&db, &id_of(&write(&db, &ctx, "Flush [1]"))).unwrap();
+        assert_eq!(v.message_id.as_deref(), Some("m1"));
+        assert!(v.sources.unwrap().contains("manual.pdf"));
+    }
+}

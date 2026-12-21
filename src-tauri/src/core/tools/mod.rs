@@ -20,7 +20,7 @@
 //!    not the advertised 262144, so an uncapped `read_file` on a large file
 //!    would eat the whole budget.
 
-pub mod create;
+pub mod drafts;
 pub mod documents;
 pub mod edit;
 pub mod files;
@@ -64,6 +64,9 @@ pub struct ToolContext {
     pub documents: Vec<String>,
     /// The numbered passages this run has shown the model.
     pub sources: crate::core::docs::Sources,
+    /// The answer whose tool calls are running, so a draft version can say
+    /// which answer wrote it.
+    pub message_id: Option<String>,
 }
 
 impl ToolContext {
@@ -196,7 +199,10 @@ pub fn is_skipped(name: &str) -> bool {
 /// tool the model cannot use should not be in its prompt: it only invites a
 /// call that is guaranteed to fail.
 pub fn definitions(ctx: &ToolContext) -> Vec<Value> {
-    let mut defs = vec![web::definition(), create::definition()];
+    let mut defs = vec![web::definition()];
+    // Always offered, like the task list: a draft is how anything longer
+    // than a short answer reaches the person.
+    defs.extend(drafts::definitions());
     defs.extend(memory::definitions());
     // Always offered. A plan is what keeps a weak model on course, and a run
     // with no project folder needs one just as much as a run with one.
@@ -218,7 +224,8 @@ pub fn definitions(ctx: &ToolContext) -> Vec<Value> {
 
 /// Every tool name this build knows, whether or not it is currently offered.
 pub fn all_names() -> Vec<&'static str> {
-    let mut names = vec![web::NAME, create::NAME];
+    let mut names = vec![web::NAME];
+    names.extend(drafts::NAMES);
     names.extend(documents::NAMES);
     names.extend(memory::NAMES);
     names.extend(tasks::NAMES);
@@ -234,7 +241,7 @@ pub fn all_names() -> Vec<&'static str> {
 pub async fn execute(name: &str, args: &Value, ctx: &ToolContext, db: &Database) -> Value {
     match name {
         web::NAME => web::run(args).await,
-        create::NAME => create::run(args),
+        n if drafts::NAMES.contains(&n) => drafts::run(n, args, ctx, db),
         n if documents::NAMES.contains(&n) => documents::run(n, args, ctx, db).await,
         n if memory::NAMES.contains(&n) => memory::run(n, args, ctx, db).await,
         n if tasks::NAMES.contains(&n) => tasks::run(args, ctx, db),

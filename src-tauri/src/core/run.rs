@@ -478,7 +478,7 @@ async fn drive(
     run_id: String,
     step_cap: usize,
     num_ctx: usize,
-    ctx: ToolContext,
+    mut ctx: ToolContext,
     tool_defs: Vec<Value>,
     cancel: Arc<AtomicBool>,
 ) -> RunOutcome {
@@ -724,6 +724,9 @@ async fn drive(
                 parent.as_deref(),
                 &ctx.sources,
             ) {
+                // The tools below run for this answer; a draft version
+                // records it as the answer that wrote it.
+                ctx.message_id = Some(id.clone());
                 parent = Some(id);
             }
         }
@@ -1101,9 +1104,12 @@ pub async fn start_run(app: AppHandle, input: StartRunInput) -> Result<String, S
     // Searching the chat's own documents is why they were added, so it needs
     // no switch: with documents present, the document tools are on.
     let mut input = input;
-    // Making a file the user asked for needs no switch either.
-    if !input.tool_names.iter().any(|n| n == tools::create::NAME) {
-        input.tool_names.push(tools::create::NAME.to_string());
+    // Writing a draft needs no switch either: it is how anything longer than
+    // a short answer reaches the person.
+    for name in tools::drafts::NAMES {
+        if !input.tool_names.iter().any(|n| n == name) {
+            input.tool_names.push(name.to_string());
+        }
     }
     // Planning needs no switch either. The list changes nothing outside the
     // chat, and a plan is what keeps a weak model on course. Without this the
@@ -1312,12 +1318,12 @@ pub async fn list_tools(session_id: Option<String>, db: State<'_, Database>) -> 
         ctx = ctx.in_worktree(&project);
     }
 
-    // create_file and set_tasks are always on, so they get no switch here.
+    // The draft tools and set_tasks are always on, so they get no switch here.
     let switchable: Vec<Value> = tools::definitions(&ctx)
         .into_iter()
         .filter(|d| {
-            d["function"]["name"] != tools::create::NAME
-                && d["function"]["name"] != tools::tasks::NAME
+            let name = d["function"]["name"].as_str().unwrap_or("");
+            !tools::drafts::NAMES.contains(&name) && name != tools::tasks::NAME
         })
         .collect();
     Ok(json!({
