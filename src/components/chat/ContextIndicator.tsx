@@ -1,24 +1,57 @@
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { TriangleAlert } from 'lucide-react';
 import { useRunStore, type ContextReport } from '@/stores/runStore';
 import { cn } from '@/utils';
 import { Button } from '@/components/ui/button';
-import { Progress } from '@/components/ui/progress';
-import { Separator } from '@/components/ui/separator';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { room, TOKENS_PER_PAGE, type Part, type PartId } from './room';
+
+/** One color per part, the same in the bar and the list. */
+const COLOR: Record<PartId, string> = {
+  tools: 'bg-muted-foreground/60',
+  rules: 'bg-foreground',
+  memory: 'bg-success',
+  drafts: 'bg-primary/45',
+  talk: 'bg-primary',
+  documents: 'bg-marker',
+  // Hatched: room held back, not room used.
+  reply:
+    '[background:repeating-linear-gradient(135deg,color-mix(in_oklch,var(--color-muted-foreground)_60%,transparent)_0_2px,transparent_2px_5px)]',
+};
+
+/** The window as one bar, a piece per part, sized by what it holds. */
+function RoomBar({ parts, of, thin }: { parts: Part[]; of: number; thin?: boolean }) {
+  const used = parts.reduce((n, p) => n + p.tokens, 0);
+  return (
+    <span
+      role="img"
+      aria-label={`${Math.round((used / of) * 100)}% full`}
+      className={cn(
+        'flex overflow-hidden rounded-[3px] bg-muted ring-1 ring-border ring-inset',
+        thin ? 'h-3 w-11 shrink-0 gap-px p-0.5' : 'h-[22px] w-full gap-0.5 p-[3px]',
+      )}
+    >
+      {parts.map((p) => (
+        <i
+          key={p.id}
+          className={cn('block min-w-0.5 shrink-0 rounded-[1px]', COLOR[p.id])}
+          style={{ width: `${(p.tokens / of) * 100}%` }}
+        />
+      ))}
+    </span>
+  );
+}
 
 /**
- * What actually went into the prompt for this chat's latest run.
- *
- * The pill shows the assembler's own numbers, and opening it lists every
- * source, what it cost, and why anything was left out. The live report comes
- * from the run in flight. After a reload it is read back from the database,
- * so the panel never goes blank just because the event is gone.
+ * T7.9, need 5 of the brief. How much the model can still take in, in pages,
+ * and what it was given this time. The numbers are the assembler's own report
+ * of the chat's latest run: live while it runs, read back after a reload.
  */
 export function ContextIndicator({ sessionId }: { sessionId?: string | null }) {
   const live = useRunStore((s) => {
     const id = sessionId ? s.runIdBySession[sessionId] : undefined;
-    return id ? s.runs[id]?.context ?? null : null;
+    return id ? (s.runs[id]?.context ?? null) : null;
   });
   const [stored, setStored] = useState<ContextReport | null>(null);
 
@@ -36,71 +69,81 @@ export function ContextIndicator({ sessionId }: { sessionId?: string | null }) {
 
   const report = live ?? stored;
   if (!report) return null;
-
-  const pct = report.budget_tokens
-    ? Math.min(100, Math.round((report.used_tokens / report.budget_tokens) * 100))
-    : 0;
-  const cut = report.sections.filter((s) => !s.included).length + (report.messages_dropped > 0 ? 1 : 0);
-  const tone = pct >= 90 ? 'text-destructive' : pct >= 70 ? 'text-warning' : 'text-success';
-
-  // A ring that fills as the window fills: an icon, drawn in the tone color.
-  const r = 7;
-  const c = 2 * Math.PI * r;
+  const r = room(report);
 
   return (
     <Popover>
       <PopoverTrigger asChild>
         <Button
-          variant="outline"
+          type="button"
+          variant="ghost"
           size="sm"
-          className="h-7 gap-1.5 rounded-full px-2.5 text-xs font-normal text-muted-foreground"
-          aria-label={`Context: ${report.used_tokens.toLocaleString()} of ${report.budget_tokens.toLocaleString()} tokens used`}
+          className={cn('h-7 gap-2 px-2 text-xs font-normal text-muted-foreground', r.nearlyFull && 'text-warning')}
+          title="See what the model was given"
         >
-          <svg className={cn('size-3.5 -rotate-90', tone)} viewBox="0 0 18 18" aria-hidden="true">
-            <circle cx="9" cy="9" r={r} fill="none" strokeWidth="2.5" className="stroke-muted" />
-            <circle
-              cx="9"
-              cy="9"
-              r={r}
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              strokeDasharray={c}
-              strokeDashoffset={c - (pct / 100) * c}
-              className="transition-[stroke-dashoffset] duration-500 ease-out"
-            />
-          </svg>
-          <span className="font-medium text-foreground tabular-nums">{pct}%</span>
-          {cut > 0 && <span className="text-warning">{cut} left out</span>}
+          <RoomBar parts={r.parts} of={r.windowTokens} thin />
+          <span className="tabular-nums">
+            {r.pagesLeft} {r.pagesLeft === 1 ? 'page' : 'pages'} left
+          </span>
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-80 text-xs">
-        <div className="space-y-2">
-          <p className="text-sm font-medium">What went into the prompt</p>
-          <Progress value={pct} aria-label="Context used" />
-        </div>
-        <ul className="space-y-1.5">
-          {report.sections.map((s) => (
-            <li key={s.kind} className="flex items-baseline gap-2">
-              <span className={cn('size-1.5 shrink-0 rounded-full', s.included ? 'bg-success' : 'bg-warning')} />
-              <span className={s.included ? '' : 'text-muted-foreground line-through'}>{s.label}</span>
-              <span className="ml-auto shrink-0 text-muted-foreground tabular-nums">{s.tokens.toLocaleString()}</span>
-            </li>
-          ))}
-        </ul>
-        {report.sections
-          .filter((s) => s.dropped_reason)
-          .map((s) => (
-            <p key={`${s.kind}-why`} className="pl-3.5 text-muted-foreground">
-              <span className="font-medium text-foreground">{s.label}:</span> {s.dropped_reason}
+      <PopoverContent align="end" side="top" className="w-96 space-y-3 text-sm">
+        <p className="flex items-center gap-3">
+          <b className="text-[44px] leading-[44px] font-semibold tracking-tight tabular-nums">{r.pagesLeft}</b>
+          <span>
+            <span className="block font-medium">pages of room left</span>
+            <span className="block text-xs text-muted-foreground">
+              The model can hold {r.windowPages} pages at once. {r.percentInUse}% is in use.
+            </span>
+          </span>
+        </p>
+        <RoomBar parts={r.parts} of={r.windowTokens} />
+
+        {r.nearlyFull && (
+          <div className="flex gap-2 rounded-md border border-warning/40 bg-warning/10 p-2.5 text-xs">
+            <TriangleAlert className="mt-px size-3.5 shrink-0 text-warning" />
+            <p>
+              <span className="font-medium">Nearly full.</span> The next long answer may push out the start of this
+              conversation.
             </p>
-          ))}
-        <Separator />
-        <p className="leading-relaxed text-muted-foreground">
-          {report.used_tokens.toLocaleString()} of {report.budget_tokens.toLocaleString()} tokens used,{' '}
-          {report.free_tokens.toLocaleString()} free. Counted at {report.chars_per_token.toFixed(2)} characters per
-          token. A quarter of the window is kept back for the answer.
+          </div>
+        )}
+
+        <div>
+          <h3 className="mb-1 font-medium">What the model was given</h3>
+          <ul>
+            {r.parts.map((p) => (
+              <li key={p.id} className="grid grid-cols-[12px_1fr_auto] gap-x-3 border-t py-1.5">
+                <i className={cn('mt-1 size-3 rounded-[2px]', COLOR[p.id])} />
+                <span className="min-w-0">
+                  <span className="block">{p.name}</span>
+                  {p.detail && <small className="block text-xs text-muted-foreground">{p.detail}</small>}
+                </span>
+                <span className="text-xs text-muted-foreground tabular-nums">{p.pagesText}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        {r.leftOut.length > 0 && (
+          <div>
+            <h3 className="mb-1 font-medium">What was left out, and why</h3>
+            <ul>
+              {r.leftOut.map((l) => (
+                <li key={l.name} className="border-t py-1.5">
+                  <span className="block">{l.name}</span>
+                  <small className="block text-xs text-muted-foreground">{l.why}</small>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          One page here is about {TOKENS_PER_PAGE} tokens, the unit the model counts in.{' '}
+          {Math.round((report.used_tokens + (r.windowTokens - report.budget_tokens)) / TOKENS_PER_PAGE)} pages is{' '}
+          {(report.used_tokens + (r.windowTokens - report.budget_tokens)).toLocaleString()} of{' '}
+          {r.windowTokens.toLocaleString()} tokens.
         </p>
       </PopoverContent>
     </Popover>

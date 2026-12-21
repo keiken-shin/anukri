@@ -5,7 +5,6 @@ import { useConfirmStore } from '@/stores/confirmStore';
 import { useUiStore } from '@/stores/uiStore';
 import { Pencil, Trash2, FolderKanban, ArrowDown, ChevronDown } from 'lucide-react';
 
-import { ContextIndicator } from '@/components/chat/ContextIndicator';
 import { ChatInput } from '@/components/chat/ChatInput';
 import { UserMessage } from '@/components/chat/MessageBubbles';
 import { AssistantMessageGroup } from '@/components/chat/AssistantMessageGroup';
@@ -743,7 +742,6 @@ export function ChatPage() {
           )}
         </div>
         <div className="flex shrink-0 items-center gap-3">
-          <ContextIndicator sessionId={sessionId} />
           {hasMessages && !draftOpen && <SaveAsWordButton markdown={latestAnswer} title={currentSession?.title} disabled={answerBusy} />}
         </div>
       </div>

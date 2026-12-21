@@ -1185,8 +1185,14 @@ the new plain voice the first time.
   Compatibility Mode. Looked at in dark and light. Not checked: a chat whose
   answer has sources, because no chat in the database has one. The source
   count was checked against the real `withSourceList` output instead.
-- T7.9 The context budget in plain words ("kept free for the answer"). Need 5.
-  proposed.
+- T7.9 The context budget in plain words ("kept free for the answer"). Need 5. **done 2026-12-21.**
+  Need 5 of the brief: a new user did not understand the model memory figure (a ring and "4%" in the chat header).
+  - It now counts in **pages**, about 500 tokens each, as the prototype's room meter does. The chip sits beside the send button, as in the prototype: a thin bar split by part, and "47 pages left".
+  - Clicking it opens the room panel: the pages left in large type, "The model can hold 66 pages at once. 28% is in use.", the bar, **What the model was given** (tools, instructions and persona, memory and plan, drafts, this conversation, documents and files, and "Kept free for the answer", hatched), **What was left out, and why**, and a **Nearly full** note at 85%.
+  - The numbers are the assembler's own report, turned into pages by `src/components/chat/room.ts`. Check: `node scripts/checks/room.check.ts`.
+  Checked in the running app with the real model: a one-question chat showed 47 pages left, 66 in all, 28% in use, and the panel's numbers add up. Looked at in dark and light.
+  **Not checked in the app:** the "Nearly full" note and the "left out" list, because no chat had a report that full. Their logic is covered by the check.
+  **Not built:** the prototype's "Shorten older messages" button on the Nearly full note. Nothing in the app shortens a conversation on request yet.
 - T7.10 `DraftWithVersions`: a long piece as its own document, with versions. **done 2026-12-21.**
   Design: `docs/superpowers/specs/2026-12-21-drafts-design.md`. Plan: `docs/superpowers/plans/2026-12-21-drafts.md`. Branch `feat/drafts`.
   - A **draft** is a longer thing the model writes for the person: a document or a code file. One system serves both kinds; what differs per kind is one table (`src/components/drafts/kinds.ts`, `KINDS` in `core/drafts.rs`).

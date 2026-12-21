@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { ContextIndicator } from './ContextIndicator';
 import { Paperclip, ArrowUp, Square, FileText, Image as ImageIcon, X, AlertCircle } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
@@ -59,10 +60,10 @@ export function ChatInput({
 
   const selectedTools = activeToolsBySession[sessionId] || [];
 
-  const activeModelInfo = models.find(m => m.id === selectedModelId);
+  const activeModelInfo = models.find((m) => m.id === selectedModelId);
   // Default to true if capabilities are unknown, to be safe/permissive
   const supportsVision = activeModelInfo?.capabilities?.includes('vision') ?? true;
-  const hasImageAttachments = attachments.some(a => a.type === 'image');
+  const hasImageAttachments = attachments.some((a) => a.type === 'image');
   const preventSubmit = hasImageAttachments && !supportsVision;
 
   // Only the new message is judged here. The history, files and memory are
@@ -70,24 +71,22 @@ export function ChatInput({
   // sections to fit. The one thing it cannot do is shrink the message being
   // sent, so that is what this warns about. The budget is the window minus the
   // quarter Rust keeps back for the answer.
-  const maxContextTokens = Math.floor(
-    (settings.ollama_num_ctx || activeModelInfo?.contextLength || 32768) * 0.75
-  );
+  const maxContextTokens = Math.floor((settings.ollama_num_ctx || activeModelInfo?.contextLength || 32768) * 0.75);
   const estimatedTokens = Math.ceil(value.length / CHARS_PER_TOKEN) + attachments.length * 1000;
   const contextRatio = estimatedTokens / maxContextTokens;
   const isContextWarning = contextRatio > 0.8;
   const isContextCritical = contextRatio > 1.0;
-  
+
   const stillReading = Object.keys(reading).length > 0;
   const reallyPreventSubmit = preventSubmit || isContextCritical || stillReading;
 
   const handleSubmit = () => {
     const trimmed = value.trim();
     if ((!trimmed && attachments.length === 0) || isStreaming || reallyPreventSubmit) return;
-    
+
     const attStr = attachments.length > 0 ? JSON.stringify(attachments) : undefined;
     onSend(trimmed, attStr);
-    
+
     setValue('');
     setAttachments([]);
     setAttachError(null);
@@ -184,7 +183,7 @@ export function ChatInput({
     e.preventDefault();
     e.stopPropagation();
     setIsDragging(false);
-    
+
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
       const files = Array.from(e.dataTransfer.files);
       await processDomFiles(files);
@@ -256,7 +255,7 @@ export function ChatInput({
       <InputGroup
         className={cn(
           'h-auto rounded-xl bg-card shadow-xs transition-shadow has-[textarea:focus-visible]:shadow-md',
-          isContextCritical && 'border-destructive'
+          isContextCritical && 'border-destructive',
         )}
       >
         {attachments.length > 0 && (
@@ -278,7 +277,9 @@ export function ChatInput({
                           <AlertCircle className="size-4 text-destructive" />
                         </span>
                       </TooltipTrigger>
-                      <TooltipContent>This model cannot read images. Remove it or choose a vision model.</TooltipContent>
+                      <TooltipContent>
+                        This model cannot read images. Remove it or choose a vision model.
+                      </TooltipContent>
                     </Tooltip>
                   )}
                   <Button
@@ -335,16 +336,21 @@ export function ChatInput({
               direction={dropdownDirection}
             />
           </div>
-          <InputGroupButton
-            variant="default"
-            size="icon-xs"
-            onClick={isStreaming ? onStop : handleSubmit}
-            disabled={!isStreaming && !canSend}
-            className="rounded-full"
-            aria-label={isStreaming ? 'Stop the answer' : 'Send message'}
-          >
-            {isStreaming ? <Square className="fill-current" /> : <ArrowUp />}
-          </InputGroupButton>
+          <div className="flex items-center gap-1">
+            {/* How much room the model has left, beside the button that
+                spends it (T7.9). */}
+            <ContextIndicator sessionId={sessionId} />
+            <InputGroupButton
+              variant="default"
+              size="icon-xs"
+              onClick={isStreaming ? onStop : handleSubmit}
+              disabled={!isStreaming && !canSend}
+              className="rounded-full"
+              aria-label={isStreaming ? 'Stop the answer' : 'Send message'}
+            >
+              {isStreaming ? <Square className="fill-current" /> : <ArrowUp />}
+            </InputGroupButton>
+          </div>
         </InputGroupAddon>
       </InputGroup>
     </div>
