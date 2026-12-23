@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { AlertCircle, Check, ExternalLink } from '@/components/icons';
+import { AlertCircle, Check, ChevronRight, ExternalLink } from '@/components/icons';
 import { greet, greetingOf } from '@/components/chat/startPage';
 import { GetModel } from '@/components/models/GetModel';
 import { AccentPicker, ThemePicker } from '@/components/settings/AppearancePanel';
@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { loadModels } from '@/hooks/useModels';
+import { useServers } from '@/hooks/useServers';
 import { useModelStore } from '@/stores/modelStore';
 import { useProviderStore } from '@/stores/providerStore';
 import { useSettingsStore } from '@/stores/settingsStore';
@@ -67,7 +68,8 @@ export function LookPage() {
 
 /** The models that are here, or how to get the first one. */
 export function ModelPage() {
-  const { models, modelsError, modelsLoading, setActiveModel } = useProviderStore();
+  const { models, modelsError, modelsLoading, server, setActiveModel } = useProviderStore();
+  const others = useServers(undefined, 4000);
   const { settings, updateSetting } = useSettingsStore();
   const { advice, advise } = useModelStore();
   const graphics = advice?.graphics ?? 0;
@@ -128,6 +130,26 @@ export function ModelPage() {
       </>
     );
 
+  // Another program for models runs here already. Nothing has to be installed.
+  if (modelsError && others.length > 0)
+    return (
+      <>
+        <Title>What should run your models?</Title>
+        <Lead>Anukri found {others.length === 1 ? 'this' : 'these'} on your computer.</Lead>
+        <div className="flex flex-col gap-2">
+          {others.map((s) => (
+            <button key={s.at} type="button" className="row" onClick={() => void updateSetting('ollama_host', s.at).then(loadModels)}>
+              <div>
+                {s.name === 'Model server' ? 'A model server' : s.name}
+                <small>It runs at {s.at.replace('http://', '')}.</small>
+              </div>
+              <ChevronRight className="size-4 text-muted-foreground" />
+            </button>
+          ))}
+        </div>
+      </>
+    );
+
   const here = !modelsError;
   return (
     <>
@@ -136,7 +158,7 @@ export function ModelPage() {
       <div className="flex flex-col gap-2">
         {here ? (
           <div className="row">
-            <div>1. Ollama is here</div>
+            <div>1. {server === 'Model server' ? 'Your model server' : server} is here</div>
             <Check className="size-4 text-success" />
           </div>
         ) : (

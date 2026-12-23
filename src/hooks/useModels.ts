@@ -16,7 +16,7 @@ export async function loadModels() {
     const health = await provider.healthCheck();
     if (!health.connected) throw new Error(health.error || 'No answer from the server.');
     const fetched = await provider.listModels();
-    useProviderStore.setState({ models: fetched, modelsError: null });
+    useProviderStore.setState({ models: fetched, server: health.server || 'Ollama', modelsError: null });
     const { activeModelId: active, setActiveModel } = useProviderStore.getState();
     const wanted = active || useSettingsStore.getState().settings.default_model;
     const pick = fetched.find((m) => m.id === wanted) ?? fetched[0];

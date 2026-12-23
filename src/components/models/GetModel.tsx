@@ -3,6 +3,7 @@ import { AlertCircle, Download } from '@/components/icons';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
+import { useProviderStore } from '@/stores/providerStore';
 import { useModelStore, type Offer } from '@/stores/modelStore';
 import { cn, inSize } from '@/utils';
 
@@ -13,8 +14,24 @@ import { cn, inSize } from '@/utils';
  */
 export function GetModel({ have, step, disabled, className }: { have: boolean; step?: string; disabled?: boolean; className?: string }) {
   const { advice, coming, error, advise, get, stop } = useModelStore();
-  useEffect(() => void advise(), [advise]);
+  const server = useProviderStore((s) => s.server);
+  const where = server === 'Model server' ? 'your model server' : server;
+  useEffect(() => void advise(), [advise, server]);
   if (!advice) return null;
+  // Only Ollama can be asked to get a model. The others have their own way.
+  if (server !== 'Ollama') {
+    if (have && advice.search_here) return null;
+    return (
+      <div className={cn('rounded-lg border bg-card p-3 text-left', className)}>
+        <p className="text-sm">{have ? 'Let Anukri search your documents' : `Load a model in ${where}`}</p>
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {have
+            ? `It needs one more small model, qwen3-embedding 0.6B. Add it in ${where}, or keep Ollama running with it on this computer.`
+            : 'Then come back. Anukri uses the models it finds there.'}
+        </p>
+      </div>
+    );
+  }
   const offers: Offer[] = [...(have ? [] : [advice.chat]), ...(advice.search_here ? [] : [advice.search])];
   if (!offers.length && !coming) return null;
 

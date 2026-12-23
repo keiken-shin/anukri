@@ -6,6 +6,8 @@ interface ProviderStore {
   providers: Provider[];
   /** The chat models the server has. */
   models: ModelInfo[];
+  /** Which program runs them: 'Ollama', 'LM Studio', 'llama.cpp' or 'Model server'. */
+  server: string;
   /** Why the server could not be reached, or null. */
   modelsError: string | null;
   activeModelId: string | null;
@@ -20,6 +22,7 @@ interface ProviderStore {
 export const useProviderStore = create<ProviderStore>((set) => ({
   providers: [],
   models: [],
+  server: 'Ollama',
   modelsError: null,
   activeModelId: null,
   loading: false,

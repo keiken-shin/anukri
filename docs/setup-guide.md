@@ -48,15 +48,32 @@ Inside one office network that is usually acceptable; across sites, put it behin
    (For managed installs there is also `Anukri_0.1.0_x64_en-US.msi`.)
 2. Start Anukri. The first start asks a few things; click **Skip setup** if this PC uses a shared server.
    Then open **Settings**, then **Models**.
-3. Set **Ollama address** to `http://<server-name>:11434` and click **Check**.
-   It should say *Connected*, and the installed models appear in the list.
+3. Set **Model server** to `http://<server-name>:11434` and click **Check**.
+   It should say *Connected to Ollama*, and the installed models appear in the list.
 4. Click **Make default** next to `qwen3.8:27b`.
 
 That is all. Start a workspace, add documents, and ask.
 
+## Other model servers
+
+Anukri also works with LM Studio, llama.cpp (`llama-server`), and other servers that speak the OpenAI format, such as vLLM and Jan.
+Give it the address in **Settings**, then **Models**. It finds out by itself which kind it is.
+
+- **Room.** These servers decide how much a model can read at once, and Anukri uses what they give.
+  Give the model 32K tokens if the card can hold it, and never less than 16K.
+  In LM Studio this is *Context Length*. For llama.cpp it is `-c 32768 -np 1`.
+- **Search in documents.** This needs one more small model, Qwen3 Embedding 0.6B.
+  LM Studio can have it next to the chat model.
+  llama.cpp runs one model, so keep Ollama on the PC with `qwen3-embedding:0.6b`, and Anukri uses that for the search only.
+  Documents that were read already stay searchable, because it is the same model.
+- **Pictures and scans.** For llama.cpp, add the picture part of the model with `--mmproj`.
+- **Getting models.** Only Ollama can get a model from inside Anukri. In the others you add models yourself.
+- **Keys.** Anukri cannot send a key yet, so a server that asks for one does not work.
+
 ## What leaves the PC
 
-- Questions, and the document passages that match them, go to the Ollama server set in Settings.
+- Questions, and the document passages that match them, go to the model server set in Settings.
+  If that server cannot search documents, the passages and the words you search for go to Ollama on this PC, when it runs there.
 - A new model, only when someone clicks "Get it": the Ollama server in Settings downloads it from `ollama.com`.
 - The voice pack, only when someone clicks "Get the voice pack": the app downloads files from `huggingface.co` and `github.com`.
   Nothing is sent, and after that recordings, and what you say into the microphone, are read on this PC only.

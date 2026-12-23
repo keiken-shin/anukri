@@ -86,7 +86,7 @@ fn graphics_memory() -> u64 {
 #[tauri::command]
 pub async fn model_advice(endpoint: String) -> Advice {
     let graphics = if is_here(&endpoint) { graphics_memory() } else { 0 };
-    Advice { chat: that_fits(graphics), search: SEARCH, search_here: crate::core::ollama::has_model(&endpoint, SEARCH.name).await, graphics }
+    Advice { chat: that_fits(graphics), search: SEARCH, search_here: crate::core::ollama::search_home(&endpoint, SEARCH.name).await.is_some(), graphics }
 }
 
 /// What Ollama says while a model comes in: one JSON object on each line, and

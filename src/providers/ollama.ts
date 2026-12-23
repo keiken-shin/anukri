@@ -42,8 +42,8 @@ export class OllamaProvider implements LLMProvider {
 
   async healthCheck(): Promise<HealthCheckResult> {
     try {
-      const data = await this.call<{ version: string }>('api/version');
-      return { connected: true, version: data.version };
+      const data = await this.call<{ version: string; server: string }>('api/version');
+      return { connected: true, version: data.version, server: data.server };
     } catch (e) {
       return { connected: false, error: String(e) };
     }
@@ -54,9 +54,10 @@ export class OllamaProvider implements LLMProvider {
 
     const models: ModelInfo[] = data.models.map((m) => ({
       id: m.name,
-      name: m.name,
-      displayName: m.name.split(':')[0],
-      provider: 'Ollama',
+      // llama.cpp can call a model by the whole path of its file.
+      name: m.name.replace(/^.*[\\/](?=[^\\/]+\.gguf$)/i, ''),
+      displayName: m.name.replace(/^.*[\\/]/, '').replace(/\.gguf$/i, '').split(':')[0],
+      provider: this.name,
       providerId: this.id,
       size: m.size ? inSize(m.size) : m.details.parameter_size || undefined,
       bytes: m.size,
@@ -64,14 +65,14 @@ export class OllamaProvider implements LLMProvider {
       vendor: m.details.family || undefined,
       pulledAt: m.modified_at,
       isLocal: true,
-      capabilities: [],
     }));
 
     await Promise.all(
       models.map(async (m) => {
         try {
           const show = await this.call<any>('api/show', { model: m.id });
-          m.capabilities = show.capabilities || [];
+          // Not known is not the same as nothing.
+          m.capabilities = show.capabilities ?? undefined;
           const ctxKey = Object.keys(show.model_info || {}).find((k) => k.endsWith('.context_length'));
           if (ctxKey) m.contextLength = show.model_info[ctxKey];
         } catch {

@@ -27,8 +27,10 @@ git show <commit>:docs/specs/2026-11-23-local-harness-restructure.md
 
 ## Next
 
-- T9.79 One interface for model servers, in Rust, with two kinds: Ollama, and any server that speaks the OpenAI format (llama.cpp, LM Studio). **open.**
-  The small models are good enough for it ([model tests](model-tests.md)).
+- T9.86 Try Anukri with the real LM Studio, and with vLLM and Jan. **open, before the release.**
+  llama.cpp is tested for real. LM Studio is tested only with a stand-in that answers as its documents say.
+- T9.87 Send a key to a model server that asks for one. **open, not decided.**
+  Without it, such a server does not work, and Anukri says so. The key must be kept safe and never go into a log.
 - T9.81 Pictures of notes as a source in a workspace. **open.**
   A photo works in a chat, and a PDF of photos works everywhere. A JPG or PNG cannot be added to a workspace yet.
   A phone photo is large, so it must be made smaller and turned upright first.

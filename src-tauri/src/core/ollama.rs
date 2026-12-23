@@ -1,9 +1,11 @@
-//! Single, non-streaming calls to Ollama.
+//! Single, non-streaming calls to the model server, in Ollama's words. For a
+//! server that speaks the OpenAI format, `server.rs` puts them in its words.
 //!
 //! The agent loop streams, and lives in `run.rs`. Everything else the core
 //! needs from the model is one request and one answer: compacting a memory
 //! block, and embedding text for document search.
 
+use crate::core::server::{self, url, Kind};
 use serde_json::{json, Value};
 use std::time::Duration;
 
@@ -22,10 +24,6 @@ fn client(timeout_secs: u64) -> Result<reqwest::Client, String> {
         .map_err(|e| format!("Could not build the HTTP client: {}", e))
 }
 
-fn url(endpoint: &str, path: &str) -> String {
-    format!("{}/{}", endpoint.trim_end_matches('/'), path)
-}
-
 /// The Ollama paths the screen may call: the connection check, the model
 /// list and details, and the small one-shot chats (titles, summaries, graph).
 const SCREEN_PATHS: [&str; 4] = ["api/version", "api/tags", "api/show", "api/chat"];
@@ -39,6 +37,18 @@ pub async fn ollama_call(endpoint: String, path: String, body: Option<Value>) ->
     if !SCREEN_PATHS.contains(&path.as_str()) {
         return Err(format!("Not an allowed Ollama path: {}", path));
     }
+    // The connection check asks again what kind of server it is: another
+    // program can run at the same address now.
+    if path == "api/version" {
+        server::look(&endpoint, Duration::from_secs(5)).await?;
+    }
+    let kind = server::kind(&endpoint).await;
+    if kind != Kind::Ollama {
+        return match body {
+            Some(b) if path == "api/chat" => ask(&endpoint, b).await,
+            b => server::as_ollama(&endpoint, &path, b.as_ref()).await,
+        };
+    }
     let req = match body {
         Some(b) => client(300)?.post(url(&endpoint, &path)).json(&b),
         None => client(5)?.get(url(&endpoint, &path)),
@@ -48,17 +58,38 @@ pub async fn ollama_call(endpoint: String, path: String, body: Option<Value>) ->
     if !status.is_success() {
         return Err(format!("HTTP {}", status.as_u16()));
     }
-    res.json().await.map_err(|e| format!("Bad reply from Ollama: {}", e))
+    let mut v: Value = res.json().await.map_err(|e| format!("Bad reply from Ollama: {}", e))?;
+    if path == "api/version" {
+        v["server"] = json!(kind.name());
+    }
+    Ok(v)
 }
 
-/// Whether the server has this model. A server that does not answer counts as
-/// yes: then the real call fails with the real reason.
-pub async fn has_model(endpoint: &str, model: &str) -> bool {
-    let Ok(client) = client(5) else { return true };
-    let Ok(res) = client.get(url(endpoint, "api/tags")).send().await else { return true };
-    let Ok(v) = res.json::<Value>().await else { return true };
-    let Some(models) = v["models"].as_array() else { return true };
-    models.iter().filter_map(|m| m["name"].as_str()).any(|n| n == model || n.strip_suffix(":latest") == Some(model))
+/// What the server calls this model, if it has it. A server that does not
+/// answer counts as yes: then the real call fails with the real reason.
+pub async fn find_model(endpoint: &str, model: &str) -> Option<String> {
+    let yes = Some(model.to_string());
+    if server::kind(endpoint).await != Kind::Ollama {
+        return server::models(endpoint).await.map_or(yes, |list| server::same(&list, model));
+    }
+    let Ok(client) = client(5) else { return yes };
+    let Ok(res) = client.get(url(endpoint, "api/tags")).send().await else { return yes };
+    let Ok(v) = res.json::<Value>().await else { return yes };
+    let Some(models) = v["models"].as_array() else { return yes };
+    models.iter().filter_map(|m| m["name"].as_str()).any(|n| n == model || n.strip_suffix(":latest") == Some(model)).then(|| model.to_string())
+}
+
+/// Where documents are searched: the address, and what the model is called
+/// there. A server like llama.cpp runs one model, the one that chats. Then
+/// Ollama on this computer can do the searching next to it.
+pub async fn search_home(endpoint: &str, model: &str) -> Option<(String, String)> {
+    if let Some(name) = find_model(endpoint, model).await {
+        return Some((endpoint.to_string(), name));
+    }
+    if server::kind(endpoint).await == Kind::Ollama || server::look(DEFAULT_ENDPOINT, Duration::from_secs(2)).await != Ok(Kind::Ollama) {
+        return None;
+    }
+    find_model(DEFAULT_ENDPOINT, model).await.map(|name| (DEFAULT_ENDPOINT.to_string(), name))
 }
 
 /// Ask once, without reasoning, and return the visible answer.
@@ -111,6 +142,10 @@ pub async fn chat_json(
 
 /// Whether a model can look at pictures.
 pub async fn can_see(endpoint: &str, model: &str) -> bool {
+    if server::kind(endpoint).await != Kind::Ollama {
+        let list = server::models(endpoint).await.unwrap_or_default();
+        return list.iter().any(|m| m.id == model && m.can.as_ref().is_some_and(|c| c.contains(&"vision")));
+    }
     let Ok(client) = client(5) else { return false };
     let Ok(res) = client.post(url(endpoint, "api/show")).json(&json!({ "model": model })).send().await else { return false };
     let v: Value = res.json().await.unwrap_or_default();
@@ -140,9 +175,10 @@ pub async fn read_page(endpoint: &str, model: &str, num_ctx: usize, picture: &st
 pub const OCR_MODEL: &str = "glm-ocr";
 
 /// `read_page` with `OCR_MODEL`, which knows only this one prompt (R1.15).
-pub async fn read_picture(endpoint: &str, picture: &str) -> Result<String, String> {
+/// `model` is what the server calls it.
+pub async fn read_picture(endpoint: &str, model: &str, picture: &str) -> Result<String, String> {
     let body = json!({
-        "model": OCR_MODEL,
+        "model": model,
         "stream": false,
         // When it is done it starts again, and goes round until it runs out of
         // room. A full page is about 1500 tokens, so this is room for one.
@@ -162,23 +198,33 @@ fn said_once(text: &str) -> String {
     lines[..again.unwrap_or(lines.len())].join("\n").trim().to_string()
 }
 
+/// One question and its whole answer, both in the form of `api/chat`.
+async fn ask(endpoint: &str, body: Value) -> Result<Value, String> {
+    let theirs = server::kind(endpoint).await != Kind::Ollama;
+    let (path, mut body) = if theirs { ("v1/chat/completions", server::question(&body)) } else { ("api/chat", body) };
+    loop {
+        let res = client(300)?
+            .post(url(endpoint, path))
+            .json(&body)
+            .send()
+            .await
+            .map_err(|e| format!("Could not reach the model at {}: {}", endpoint, e))?;
+        let status = res.status();
+        let v: Value = res.json().await.map_err(|e| format!("Bad reply from the model: {}", e))?;
+        if status.is_success() {
+            return Ok(if theirs { server::answer(&v) } else { v });
+        }
+        // Some servers refuse a switch for thinking that they do not know.
+        if theirs && status.is_client_error() && server::without_a_switch(&mut body) {
+            continue;
+        }
+        return Err(format!("The model refused ({}): {}", status, server::reason(&v).unwrap_or("no detail")));
+    }
+}
+
 /// `cut_is_fine`: keep what there is when the model ran out of room.
 async fn one_reply(endpoint: &str, body: Value, cut_is_fine: bool) -> Result<String, String> {
-    let res = client(300)?
-        .post(url(endpoint, "api/chat"))
-        .json(&body)
-        .send()
-        .await
-        .map_err(|e| format!("Could not reach the model at {}: {}", endpoint, e))?;
-    let status = res.status();
-    let v: Value = res.json().await.map_err(|e| format!("Bad reply from the model: {}", e))?;
-    if !status.is_success() {
-        return Err(format!(
-            "The model refused ({}): {}",
-            status,
-            v.get("error").and_then(|e| e.as_str()).unwrap_or("no detail")
-        ));
-    }
+    let v = ask(endpoint, body).await?;
     if !cut_is_fine && v.get("done_reason").and_then(|d| d.as_str()) == Some("length") {
         return Err("The model ran out of room before it finished.".into());
     }
@@ -193,33 +239,39 @@ pub async fn embed(endpoint: &str, model: &str, inputs: &[String]) -> Result<Vec
     if inputs.is_empty() {
         return Ok(vec![]);
     }
-    let res = client(600)?
-        .post(url(endpoint, "api/embed"))
+    let Some((at, name)) = search_home(endpoint, model).await else {
+        return Err(if server::kind(endpoint).await == Kind::Ollama {
+            format!("The embedding model \"{0}\" is not on the server. Run `ollama pull {0}` there.", model)
+        } else {
+            format!("Your model server has no model that can search documents. Add {} to it, or run Ollama with that model on this computer too.", model)
+        });
+    };
+    let theirs = server::kind(&at).await != Kind::Ollama;
+    let (path, body) = if theirs {
+        ("v1/embeddings", json!({ "model": name, "input": inputs }))
+    } else {
         // A passage is a page at most. Left to the server, this small model took
         // room for 32K tokens, 4.6 GB, beside the chat model on the same card.
-        .json(&json!({ "model": model, "input": inputs, "options": { "num_ctx": EMBED_CTX } }))
+        ("api/embed", json!({ "model": name, "input": inputs, "options": { "num_ctx": EMBED_CTX } }))
+    };
+    let res = client(600)?
+        .post(url(&at, path))
+        .json(&body)
         .send()
         .await
-        .map_err(|e| format!("Could not reach the embedding model at {}: {}", endpoint, e))?;
+        .map_err(|e| format!("Could not reach the embedding model at {}: {}", at, e))?;
     let status = res.status();
     let v: Value = res.json().await.map_err(|e| format!("Bad reply from the embedding model: {}", e))?;
     if !status.is_success() {
-        let detail = v.get("error").and_then(|e| e.as_str()).unwrap_or("no detail");
-        return Err(if detail.contains("not found") {
-            format!(
-                "The embedding model \"{}\" is not on the server. Run `ollama pull {}` there.",
-                model, model
-            )
-        } else {
-            format!("The embedding model refused ({}): {}", status, detail)
-        });
+        return Err(format!("The embedding model refused ({}): {}", status, server::reason(&v).unwrap_or("no detail")));
     }
-    let out: Vec<Vec<f32>> = v["embeddings"]
+    let out: Vec<Vec<f32>> = v[if theirs { "data" } else { "embeddings" }]
         .as_array()
         .map(|rows| {
             rows.iter()
                 .map(|r| {
-                    r.as_array()
+                    (if theirs { &r["embedding"] } else { r })
+                        .as_array()
                         .map(|xs| xs.iter().filter_map(|x| x.as_f64()).map(|x| x as f32).collect())
                         .unwrap_or_default()
                 })

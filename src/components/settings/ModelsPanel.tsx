@@ -10,6 +10,8 @@ import { Slider } from '@/components/ui/slider';
 import { Spinner } from '@/components/ui/spinner';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useModels } from '@/hooks/useModels';
+import { useServers } from '@/hooks/useServers';
+import { useProviderStore } from '@/stores/providerStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { cn } from '@/utils';
 import { Setting, Settings } from './Setting';
@@ -28,6 +30,8 @@ export function ModelsPanel() {
   const { settings, updateSetting } = useSettingsStore();
   const { models, modelsLoading, modelsError, setActiveModel, reload } = useModels();
   const status = modelsLoading ? 'checking' : modelsError ? 'disconnected' : 'connected';
+  const server = useProviderStore((s) => s.server);
+  const others = useServers(status);
   const [host, setHost] = useState(settings.ollama_host);
 
   useEffect(() => setHost(settings.ollama_host), [settings.ollama_host]);
@@ -39,12 +43,16 @@ export function ModelsPanel() {
   };
 
   const saveHost = () => {
-    const h = host.trim();
+    const typed = host.trim();
+    const h = !typed || /^https?:\/\//i.test(typed) ? typed : `http://${typed}`;
     if (h && h !== settings.ollama_host) updateSetting('ollama_host', h);
   };
 
   const ctx = settings.ollama_num_ctx || DEFAULT_CONTEXT;
   const ctxIndex = nearestStop(ctx);
+  // Only Ollama takes the window from us. The others have their own setting.
+  const ours = server === 'Ollama';
+  const given = models.find((m) => m.id === defaultId)?.contextLength;
 
   // Keep a saved extraction model in the list even when the server lacks it.
   const extraction: { id: string; name: string }[] = [...models];
@@ -65,7 +73,7 @@ export function ModelsPanel() {
           status === 'connected' && (
             <span className="flex items-center gap-1 text-xs font-medium text-success">
               <Check className="size-3.5" />
-              Connected
+              Connected to {server === 'Model server' ? 'your server' : server}
             </span>
           )
         }
@@ -87,12 +95,22 @@ export function ModelsPanel() {
         </div>
         {status === 'disconnected' && (
           <Alert variant="destructive" className="mt-3">
-            <AlertTitle>Anukri cannot reach Ollama</AlertTitle>
+            <AlertTitle>Anukri cannot reach your models</AlertTitle>
             <AlertDescription>
-              <p>Make sure Ollama is running at this address, then select Check.</p>
+              <p>Make sure the program that runs them is on at this address, then select Check.</p>
               {modelsError && <p className="font-mono text-xs break-all">{modelsError}</p>}
             </AlertDescription>
           </Alert>
+        )}
+        {others.length > 0 && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+            Also on this computer:
+            {others.map((s) => (
+              <Button key={s.at} variant="outline" size="sm" title={s.at} onClick={() => updateSetting('ollama_host', s.at)}>
+                Use {s.name === 'Model server' ? s.at.replace('http://', '') : s.name}
+              </Button>
+            ))}
+          </div>
         )}
       </Setting>
 
@@ -134,7 +152,7 @@ export function ModelsPanel() {
                         {/* What this app gives it, then what it could take. One
                             number alone read as the room it really has (T9.46). */}
                         {m.contextLength
-                          ? m.contextLength > ctx
+                          ? ours && m.contextLength > ctx
                             ? `${kTokens(ctx)} of ${kTokens(m.contextLength)}`
                             : kTokens(m.contextLength)
                           : '-'}
@@ -164,8 +182,18 @@ export function ModelsPanel() {
       <Setting
         id="context"
         below
-        extra={<span className="font-mono text-sm font-medium tabular-nums">{kTokens(CONTEXT_STOPS[ctxIndex])} tokens</span>}
+        extra={
+          (ours || given) && (
+            <span className="font-mono text-sm font-medium tabular-nums">{kTokens(ours ? CONTEXT_STOPS[ctxIndex] : Math.min(given!, ctx))} tokens</span>
+          )
+        }
       >
+        {!ours && (
+          <p className="mb-4 max-w-lg text-sm leading-relaxed text-muted-foreground">
+            Your server decides how much room a model has. Anukri uses that room, up to the number you choose here.
+            {given && given < 16384 ? ' It has little room now. Give the model 16K or more there, or long chats and documents do not fit.' : ''}
+          </p>
+        )}
         <Slider
           id="setting-context"
           min={0}

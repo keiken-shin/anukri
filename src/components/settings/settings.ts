@@ -48,7 +48,7 @@ export const SETTINGS = list({
   persona: { section: 'personas', title: 'Default persona', about: 'Answers in new chats outside a workspace. A workspace can choose its own.', words: 'assistant role character' },
   personas: { section: 'personas', title: 'Your personas', words: 'new add edit delete picture instructions system prompt role character' },
 
-  server: { section: 'models', title: 'Ollama address', about: 'Your own computer, or a shared server with a GPU.', words: 'server host url connection connect port network local' },
+  server: { section: 'models', title: 'Model server', about: 'The program that runs your models: Ollama, LM Studio, llama.cpp, or another one that speaks the OpenAI format. On this computer, or a shared one.', words: 'ollama lm studio lmstudio llama.cpp jan vllm openai api address server host url connection connect port network local' },
   installed: { section: 'models', title: 'Installed models', about: 'New chats start with the default model. You can change it in any chat.', words: 'default llm qwen gemma llama size choose' },
   context: {
     section: 'models',

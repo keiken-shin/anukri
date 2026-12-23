@@ -94,7 +94,7 @@ export function ChatInput({
   // sections to fit. The one thing it cannot do is shrink the message being
   // sent, so that is what this warns about. The budget is the window minus the
   // quarter Rust keeps back for the answer.
-  const maxContextTokens = Math.floor((settings.ollama_num_ctx || activeModelInfo?.contextLength || 32768) * 0.75);
+  const maxContextTokens = Math.floor(Math.min(settings.ollama_num_ctx || 32768, activeModelInfo?.contextLength || Infinity) * 0.75);
   const estimatedTokens = Math.ceil(value.length / CHARS_PER_TOKEN) + attachments.length * 1000;
   const contextRatio = estimatedTokens / maxContextTokens;
   const isContextWarning = contextRatio > 0.8;
@@ -379,8 +379,8 @@ export function ChatInput({
           <AlertCircle />
           <AlertDescription className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <span>
-              Anukri cannot reach Ollama, the program that runs the models. Start it, then select Try again. What you
-              typed stays here.
+              Anukri cannot reach the program that runs your models, such as Ollama or LM Studio. Start it, then select
+              Try again. What you typed stays here.
             </span>
             <span className="flex gap-2">
               <Button size="sm" variant="outline" onClick={onReloadModels} disabled={modelsLoading}>

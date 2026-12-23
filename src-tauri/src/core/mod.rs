@@ -38,6 +38,7 @@ pub mod open;
 pub mod permission;
 pub mod recap;
 pub mod run;
+pub mod server;
 pub mod sound;
 pub mod tasks;
 pub mod tools;

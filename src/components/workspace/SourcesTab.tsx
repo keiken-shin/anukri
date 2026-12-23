@@ -86,7 +86,7 @@ export function SourcesTab({ project, files }: SourcesTabProps) {
     // old lookup by id always failed. Pick the provider the way the chat does.
     const defaultProvider = providers.find((p) => p.is_default) || providers[0];
     if (!defaultProvider) {
-      toast.error('No model server set up', { description: 'Add your Ollama address in Settings, under Models.' });
+      toast.error('No model server set up', { description: 'Add its address in Settings, under Models.' });
       return;
     }
     

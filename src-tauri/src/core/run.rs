@@ -27,6 +27,7 @@
 use crate::core::events::{self, RunEvent};
 use crate::core::{calibration, context};
 use crate::core::ledger;
+use crate::core::server;
 use crate::core::{approval, permission, worktree};
 use crate::core::tools::{self, ToolContext};
 use crate::db::Database;
@@ -215,9 +216,8 @@ struct StreamAccumulator {
 }
 
 impl StreamAccumulator {
-    /// Handle one JSON line. Returns the text to stream to the UI, if any.
-    fn push_line(&mut self, line: &str) -> Option<String> {
-        let v: Value = serde_json::from_str(line).ok()?;
+    /// Handle one piece. Returns the text to stream to the UI, if any.
+    fn push(&mut self, v: &Value) -> Option<String> {
         let message = v.get("message");
 
         let mut emitted = String::new();
@@ -328,8 +328,16 @@ async fn stream_model_call(
         .build()
         .map_err(|e| format!("Could not build the HTTP client: {}", e))?;
 
+    // Another kind of server gets the same question in its own words, and its
+    // answer comes back as the lines Ollama would have sent (server.rs).
+    let mut pieces = (server::kind(endpoint).await != server::Kind::Ollama).then(server::Pieces::default);
+    let path = if pieces.is_some() { "v1/chat/completions" } else { "api/chat" };
+    if pieces.is_some() {
+        body = server::question(&body);
+    }
+
     let request = client
-        .post(format!("{}/api/chat", endpoint.trim_end_matches('/')))
+        .post(server::url(endpoint, path))
         .json(&body)
         .send();
     let Some(sent) = or_cancelled(cancel, request).await else {
@@ -342,14 +350,30 @@ async fn stream_model_call(
         let text = res.text().await.unwrap_or_default();
         let detail = serde_json::from_str::<Value>(&text)
             .ok()
-            .and_then(|v| v.get("error").and_then(|e| e.as_str()).map(String::from))
+            .and_then(|v| server::reason(&v).map(String::from))
             .unwrap_or_else(|| text.chars().take(300).collect());
         return Err(format!("The model returned HTTP {}: {}", status, detail));
     }
 
     let mut acc = StreamAccumulator::default();
-    let mut buffer = String::new();
+    // Bytes, not text: a chunk can end in the middle of a letter.
+    let mut buffer: Vec<u8> = Vec::new();
     let mut res = res;
+    let mut take = |line: &[u8], acc: &mut StreamAccumulator| -> Result<(), String> {
+        let line = String::from_utf8_lossy(line);
+        let piece = match &mut pieces {
+            Some(p) => p.line(line.trim()),
+            None => serde_json::from_str(line.trim()).ok(),
+        };
+        let Some(piece) = piece else { return Ok(()) };
+        if let Some(why) = server::reason(&piece) {
+            return Err(format!("The model stopped: {}", why));
+        }
+        if let Some(text) = acc.push(&piece) {
+            events::emit(app, &RunEvent::Token { run_id: run_id.to_string(), text });
+        }
+        Ok(())
+    };
 
     loop {
         let Some(next) = or_cancelled(cancel, res.chunk()).await else {
@@ -364,37 +388,18 @@ async fn stream_model_call(
             Err(e) => return Err(format!("The model stream broke: {}", e)),
         };
 
-        buffer.push_str(&String::from_utf8_lossy(&chunk));
-
-        while let Some(nl) = buffer.find('\n') {
-            let line = buffer[..nl].trim().to_string();
-            buffer.drain(..=nl);
-            if line.is_empty() {
-                continue;
-            }
-            if let Some(text) = acc.push_line(&line) {
-                events::emit(
-                    app,
-                    &RunEvent::Token {
-                        run_id: run_id.to_string(),
-                        text,
-                    },
-                );
-            }
+        buffer.extend_from_slice(&chunk);
+        while let Some(nl) = buffer.iter().position(|b| *b == b'\n') {
+            let line: Vec<u8> = buffer.drain(..=nl).collect();
+            take(&line, &mut acc)?;
         }
     }
 
     // Whatever is left with no trailing newline is still a line.
-    let tail = buffer.trim().to_string();
-    if !tail.is_empty() {
-        if let Some(text) = acc.push_line(&tail) {
-            events::emit(
-                app,
-                &RunEvent::Token {
-                    run_id: run_id.to_string(),
-                    text,
-                },
-            );
+    take(&buffer, &mut acc)?;
+    if let Some(end) = pieces.map(server::Pieces::end) {
+        if let Some(text) = acc.push(&end) {
+            events::emit(app, &RunEvent::Token { run_id: run_id.to_string(), text });
         }
     }
 
@@ -1233,7 +1238,7 @@ pub fn num_ctx_setting(db: &Database) -> usize {
 pub async fn helper_model(db: &Database, endpoint: &str, chat_model: &str) -> String {
     let chosen = ledger::setting(db, "extraction_model").filter(|m| !m.trim().is_empty());
     match chosen {
-        Some(m) if m == chat_model || crate::core::ollama::has_model(endpoint, &m).await => m,
+        Some(m) if m != chat_model => crate::core::ollama::find_model(endpoint, &m).await.unwrap_or_else(|| chat_model.to_string()),
         _ => chat_model.to_string(),
     }
 }
@@ -1348,6 +1353,9 @@ pub async fn start_run(app: AppHandle, input: StartRunInput) -> Result<String, S
     let learn_ctx = ctx.clone();
     let chat_model = input.model_id.clone();
     tauri::async_runtime::spawn(async move {
+        // A server with a window of its own can have less room than was asked.
+        let room = or_cancelled(&cancel, server::room(&input.endpoint, &input.model_id)).await.flatten();
+        let num_ctx = room.map_or(num_ctx, |r| r.min(num_ctx));
         let outcome = drive(
             spawn_app.clone(),
             input,
@@ -1417,6 +1425,18 @@ pub async fn cancel_run(
     let stopped = registry.cancel(&run_id);
     desk.close_run(&run_id);
     Ok(stopped)
+}
+
+/// Stop what a chat still does, before the chat is deleted. Without this the
+/// model went on for minutes, for an answer that nobody can see.
+pub fn cancel_in_chat(app: &AppHandle, conn: &rusqlite::Connection, session_id: &str) {
+    let running = conn
+        .prepare("SELECT id FROM runs WHERE session_id = ?1 AND status = 'running'")
+        .and_then(|mut s| s.query_map(params![session_id], |r| r.get::<_, String>(0))?.collect::<Result<Vec<_>, _>>());
+    for id in running.unwrap_or_default() {
+        app.state::<RunRegistry>().cancel(&id);
+        app.state::<approval::ApprovalDesk>().close_run(&id);
+    }
 }
 
 /// The window's answer to a permission prompt.
@@ -1701,7 +1721,7 @@ mod tests {
     fn lines(acc: &mut StreamAccumulator, raw: &[&str]) -> String {
         let mut out = String::new();
         for l in raw {
-            if let Some(t) = acc.push_line(l) {
+            if let Some(t) = acc.push(&serde_json::from_str(l).unwrap_or_default()) {
                 out.push_str(&t);
             }
         }

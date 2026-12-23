@@ -15,7 +15,8 @@ Anukri is a desktop app for working with confidential documents on language mode
 You ask questions about long manuals, specifications and reports, and the answer says which file and page it came from.
 Then you write new documents from them and save the result as Word, Markdown or PDF.
 
-It talks to an [Ollama](https://ollama.com) server: on your own computer, or one shared server with a GPU for a whole team.
+It talks to the program that runs your models: [Ollama](https://ollama.com), LM Studio, llama.cpp, or another server that speaks the OpenAI format.
+That can be on your own computer, or one shared server with a GPU for a whole team.
 Your chats and documents stay in a database on your computer.
 
 The first time you open it, a cat paints your way in and asks four short things: your name, the look, the model, and how much Anukri may help.
@@ -86,9 +87,9 @@ They are a dot and a dash, which is the letter A in Morse code.
 ## Privacy
 
 - Chats, documents and settings are stored on your computer only.
-- The model runs on the Ollama server you set in Settings.
+- The model runs on the server you set in Settings.
 - Web search is off until you turn it on in a chat. When it is on, the search words go to DuckDuckGo, and a link that is read is fetched from its own site.
-- New models come from ollama.com, and only when you ask for one. Ollama downloads them, and nothing of yours is sent.
+- With Ollama, new models come from ollama.com, and only when you ask for one. Ollama downloads them, and nothing of yours is sent.
 - There is no telemetry. The fonts are bundled with the app, so they are not fetched from the internet.
 - A security policy stops the screen from loading anything from the internet. A picture link in an answer stays a link.
 - The screen runs on Microsoft WebView2. Its update checks and reports are turned off, but at start it still downloads the Windows Microsoft account's profile and picture from `substrate.office.com`. No Anukri data is sent. See [the setup guide](docs/setup-guide.md#what-leaves-the-pc).
@@ -135,7 +136,9 @@ npm run tauri
 `npm run tauri` starts the app in development mode.
 To build the Windows installers, run `npx tauri build`. To set up a team with one GPU server, see [the setup guide](docs/setup-guide.md).
 
-If Ollama runs on another machine, set its address in Settings, under Models.
+If the models run on another machine, or not with Ollama, open Settings, then Models.
+Anukri finds the servers on your own computer by itself. For another machine, type its address.
+More about this is in [the setup guide](docs/setup-guide.md#other-model-servers).
 
 ### Where your data is
 

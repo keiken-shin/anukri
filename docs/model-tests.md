@@ -26,6 +26,9 @@ Measured 2026-12-23 on a laptop card with 24 GB. The time is the middle one of t
 The search model needs 1.1 GB more.
 The two misses had the right value, but not the page.
 
+**Another server gives the same result.** On 2026-12-24, `qwen3.5:4b` ran on llama.cpp instead of Ollama, from the same file.
+It passed 12 of 12: each question three times. The search numbers of both servers were the same too (0.9997 or more, where 1 is equal).
+
 **The small models are good enough to offer.** They have three weak sides:
 
 - They forget the source numbers more often. On `revision`, `qwen3.5:9b` gave them in 7 of 10 answers and `qwen3.5:4b` in 9 of 10. The big one always gave them.

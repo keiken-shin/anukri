@@ -35,7 +35,7 @@ export function ModelSelector({ models, selectedModelId, onSelect, loading, dire
         <DropdownMenuLabel className="text-xs text-muted-foreground">Model</DropdownMenuLabel>
         {models.length === 0 ? (
           <p className="px-2 py-1.5 text-xs text-muted-foreground">
-            No models found. Start Ollama and pull a model.
+            No models yet. You can get one in Settings, under Models.
           </p>
         ) : (
           <DropdownMenuRadioGroup value={selectedModelId ?? ''} onValueChange={onSelect}>

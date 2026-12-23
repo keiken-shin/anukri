@@ -22,9 +22,9 @@ function ErrorNote({ text, onRetry }: { text: string; onRetry?: () => void }) {
   return (
     <Alert variant="destructive" className="mb-6">
       <AlertCircle />
-      <AlertTitle>{offline ? 'Anukri cannot reach Ollama' : 'The answer could not be made'}</AlertTitle>
+      <AlertTitle>{offline ? 'Anukri cannot reach your models' : 'The answer could not be made'}</AlertTitle>
       <AlertDescription>
-        {offline && <p>Ollama is the program that runs the models. Start it, then ask again.</p>}
+        {offline && <p>Start the program that runs them, such as Ollama or LM Studio, then ask again.</p>}
         <p className={offline ? 'font-mono text-xs break-all' : 'break-words'}>{text}</p>
         <div className="mt-1 flex gap-2">
           {onRetry && (

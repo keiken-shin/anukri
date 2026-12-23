@@ -228,6 +228,8 @@ export interface ChatResponse {
 export interface HealthCheckResult {
   connected: boolean;
   version?: string;
+  /** Which program it is: `Kind::name` in core/server.rs. */
+  server?: string;
   error?: string;
 }
 

@@ -69,6 +69,8 @@ const browser = await chromium.connectOverCDP(`http://127.0.0.1:${process.env.AN
 const page = browser.contexts().flatMap((c) => c.pages()).find((p) => /\/\/(localhost:\d+|tauri\.localhost)\//.test(p.url()));
 if (!page) throw new Error('Could not find the app. Start it with: npm run app:debug');
 const call = (cmd, args = {}) => page.evaluate(([c, a]) => window.__TAURI_INTERNALS__.invoke(c, a), [cmd, args]);
+// The model server that is chosen in the app.
+const endpoint = (await call('get_setting', { key: 'ollama_host' })) || 'http://127.0.0.1:11434';
 
 async function answer(projectId, text) {
   const chat = await call('create_session', { input: { title: 'GATE', model_id: MODEL, project_id: projectId } });
@@ -77,7 +79,7 @@ async function answer(projectId, text) {
     const runId = await call('start_run', {
       input: {
         session_id: chat.id, model_id: MODEL, messages: [{ role: 'user', content: text }], parent_message_id: m.id,
-        tool_names: [], endpoint: 'http://127.0.0.1:11434', num_ctx: 32768, step_cap: null,
+        tool_names: [], endpoint, num_ctx: 32768, step_cap: null,
       },
     });
     const until = Date.now() + 5 * 60_000;

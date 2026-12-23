@@ -13,7 +13,7 @@ It makes three promises:
 2. **Grounded.** A claim in an answer can be traced to a file, a page and a passage.
 3. **Honest.** The person can see how much the model can hold, what it was given, and what was left out.
 
-Anukri does not run models itself (Ollama does), and it does not drive cloud agents.
+Anukri does not run models itself (Ollama or another model server does), and it does not drive cloud agents.
 
 ## Four principles
 
@@ -39,9 +39,12 @@ The screen is React (`src/`). Everything else is Rust in the same program (`src-
 | Changes to a person's files | `permission.rs`, `approval.rs`, `worktree.rs`, `exec.rs`, `checks.rs`, `map.rs` |
 | Drafts, and the preview of model-written pages | `drafts.rs`, `canvas.rs` |
 | Sound, voice and dictation | `sound.rs`, `voice.rs`, `dictate.rs` |
-| The model server | `ollama.rs`, `models.rs` |
+| The model server | `ollama.rs`, `models.rs`, and `server.rs` for those that speak the OpenAI format |
 
 ## Rules that hold
+
+**The model server.** The app speaks Ollama's language everywhere, also in what it saves.
+For any other server, `server.rs` turns the question into the OpenAI format, and the answer back. Nothing else may ask which kind it is, except to say its name.
 
 **The prompt.** The window is 32,768 tokens, and a quarter of it is kept for the answer.
 A section goes in whole, or it stays out and is named. Only the conversation is shortened, one whole message at a time, and the start of it is then given as a summary.

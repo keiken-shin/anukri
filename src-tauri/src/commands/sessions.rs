@@ -212,6 +212,7 @@ pub async fn set_session_summary(id: String, summary: String, db: State<'_, Data
 pub async fn delete_session(id: String, app: tauri::AppHandle, db: State<'_, Database>) -> Result<(), String> {
     let objects = crate::commands::objects::get_objects_dir(&app)?;
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
+    crate::core::run::cancel_in_chat(&app, &conn, &id);
     erase(&conn, &objects, &id)
 }
 

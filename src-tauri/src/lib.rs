@@ -122,6 +122,7 @@ pub fn run() {
             core::models::model_get,
             core::models::model_stop,
             core::ollama::ollama_call,
+            core::server::find_servers,
             // Sessions
             commands::sessions::get_sessions,
             commands::sessions::get_project_sessions,

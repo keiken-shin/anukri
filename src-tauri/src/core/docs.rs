@@ -159,7 +159,7 @@ fn chat_models(db: &Database) -> Vec<String> {
 /// Else with the small model that only reads pictures of text.
 async fn read_scan(db: &Database, name: &str, scans: Vec<(usize, Vec<u8>)>) -> Result<Vec<Page>, String> {
     use base64::Engine;
-    use crate::core::ollama::{can_see, has_model, read_page, read_picture, OCR_MODEL};
+    use crate::core::ollama::{can_see, find_model, read_page, read_picture, OCR_MODEL};
     let ep = &endpoint(db);
     let mut reader = None;
     for model in chat_models(db) {
@@ -170,7 +170,8 @@ async fn read_scan(db: &Database, name: &str, scans: Vec<(usize, Vec<u8>)>) -> R
     }
     // The window of the chat, so the model is not loaded a second time.
     let num_ctx = crate::core::run::num_ctx_setting(db);
-    if reader.is_none() && !has_model(ep, OCR_MODEL).await {
+    let only_reads = if reader.is_none() { find_model(ep, OCR_MODEL).await } else { None };
+    if reader.is_none() && only_reads.is_none() {
         return Err(format!(
             "\"{}\" is a scan: its pages are pictures. The model you chose cannot see pictures. Choose one that can in \
              Settings, under Models, then try again.",
@@ -182,7 +183,7 @@ async fn read_scan(db: &Database, name: &str, scans: Vec<(usize, Vec<u8>)>) -> R
         let picture = base64::engine::general_purpose::STANDARD.encode(jpeg);
         let text = match &reader {
             Some(model) => read_page(ep, model, num_ctx, &picture).await,
-            None => read_picture(ep, &picture).await,
+            None => read_picture(ep, only_reads.as_deref().unwrap_or(OCR_MODEL), &picture).await,
         }
         .map_err(|e| format!("Page {} could not be read: {}", number, e))?;
         pages.push(Page { number, text: tidy(&text) });

@@ -4,6 +4,19 @@ import type { Attachment, ChatMessage, Message } from '@/types';
 /** An answer that is really a failure, as the chat and the run loop save it. */
 export const isError = (content: string) => content.startsWith('Error: ');
 
+/** llama.cpp cannot open a WebP picture, so every model gets it as a JPEG. */
+async function forAnyModel(base64: string): Promise<string> {
+  if (!base64.startsWith('UklG')) return base64;
+  const picture = await createImageBitmap(new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))]));
+  const canvas = Object.assign(document.createElement('canvas'), { width: picture.width, height: picture.height });
+  const pen = canvas.getContext('2d')!;
+  // JPEG has no see-through parts. They would come out black.
+  pen.fillStyle = '#fff';
+  pen.fillRect(0, 0, canvas.width, canvas.height);
+  pen.drawImage(picture, 0, 0);
+  return canvas.toDataURL('image/jpeg', 0.92).split(',')[1];
+}
+
 /**
  * The conversation up to and including `leafId`, as the model gets it: each
  * message with its pictures and the text of its attachments.
@@ -31,7 +44,7 @@ export async function buildHistory(all: Message[], leafId: string): Promise<Chat
       try {
         for (const att of m.attachments ? (JSON.parse(m.attachments) as Attachment[]) : []) {
           if (att.type === 'image') {
-            images.push(await invoke<string>('read_object_base64', { id: att.objectId }));
+            images.push(await forAnyModel(await invoke<string>('read_object_base64', { id: att.objectId })));
             continue;
           }
           // The whole text of a document when it is short; otherwise a note,
