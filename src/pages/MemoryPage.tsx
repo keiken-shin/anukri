@@ -22,7 +22,7 @@ export function MemoryPage() {
     <Page>
       <PageHeader
         title="Memory"
-        description="Short notes that go into your chats, so you do not have to say things twice. You can write them, ask for one with Remember this under a message, or let the app do it."
+        description='Short notes that go into your chats, so you do not have to say things twice. You can write them, ask for one with "Remember this" under a message, or let the app do it.'
       />
       <div className="flex flex-col gap-10">
         <div className="flex items-center justify-between gap-8 rounded-xl border px-4 py-3">

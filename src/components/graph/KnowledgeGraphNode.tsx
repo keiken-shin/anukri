@@ -24,7 +24,7 @@ type GraphNodeData = {
 
 export type KnowledgeFlowNode = Node<GraphNodeData, 'knowledgeNode'>;
 
-export const KnowledgeGraphNode = memo(function KnowledgeGraphNode({ data, selected }: NodeProps<KnowledgeFlowNode>) {
+export const KnowledgeGraphNode = memo(function KnowledgeGraphNode({ data, selected, isConnectable }: NodeProps<KnowledgeFlowNode>) {
   const color = data.color || NODE_CATEGORY_COLORS[data.category] || '#5A67D8';
   const relevance = data.relevance ?? 0.5;
 
@@ -38,7 +38,7 @@ export const KnowledgeGraphNode = memo(function KnowledgeGraphNode({ data, selec
   return (
     <div
       className={cn(
-        'relative flex items-center gap-2 px-3 py-2 rounded-full border text-xs font-medium cursor-default',
+        'group/idea relative flex items-center gap-2 px-3 py-2 rounded-full border text-xs font-medium cursor-default',
         'bg-card transition-shadow',
         selected
           ? 'border-ring shadow-md'
@@ -69,19 +69,17 @@ export const KnowledgeGraphNode = memo(function KnowledgeGraphNode({ data, selec
         {data.badge ?? categoryName(data.category)}
       </span>
 
-      {/* Handles — invisible but required for React Flow connections */}
-      <Handle
-        type="target"
-        position={Position.Left}
-        className="opacity-0 w-2 h-2 border-0"
-        style={{ background: 'transparent' }}
-      />
-      <Handle
-        type="source"
-        position={Position.Right}
-        className="opacity-0 w-2 h-2 border-0"
-        style={{ background: 'transparent' }}
-      />
+      {/* Lines run from middle to middle, behind the nodes, so they are
+          straight whichever side the other idea is on. */}
+      <Handle id="middle" type="target" position={Position.Left} isConnectable={false} className="pointer-events-none top-1/2! left-1/2! opacity-0" />
+      <Handle id="middle" type="source" position={Position.Right} isConnectable={false} className="pointer-events-none top-1/2! left-1/2! opacity-0" />
+      {/* Drag from one edge to another node to link them. */}
+      {isConnectable && (
+        <>
+          <Handle id="in" type="target" position={Position.Left} className="size-2! border-0! bg-muted-foreground! opacity-0 group-hover/idea:opacity-60" />
+          <Handle id="out" type="source" position={Position.Right} className="size-2! border-0! bg-muted-foreground! opacity-0 group-hover/idea:opacity-60" />
+        </>
+      )}
     </div>
   );
 });

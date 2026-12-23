@@ -131,7 +131,7 @@ function OlderChats() {
       {at === null ? (
         <>
           {ids.length === 1 ? '1 chat is not in the graph yet.' : `${ids.length} chats are not in the graph yet.`}
-          <Button variant="outline" size="sm" onClick={read}>
+          <Button variant="outline" size="sm" onClick={read} className="text-foreground">
             <Sparkles />
             {ids.length === 1 ? 'Read it' : 'Read them'}
           </Button>

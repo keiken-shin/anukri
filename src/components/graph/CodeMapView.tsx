@@ -71,6 +71,9 @@ function buildCodeFlow(map: CodeMap | null): { nodes: FlowNode[]; edges: FlowEdg
         id: `${f.path}->${target}`,
         source: f.path,
         target,
+        type: 'straight',
+        sourceHandle: 'middle',
+        targetHandle: 'middle',
         label: '',
         animated: false,
         // Quiet, but really there. The first try used the border colour at

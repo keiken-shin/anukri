@@ -35,12 +35,14 @@ export function ListRow({
   onOpen: () => void;
 }) {
   return (
-    <li
-      className={cn(
-        'relative -mx-3 flex min-h-13 items-center gap-3 rounded-md px-3 py-2 transition-colors duration-100 hover:bg-accent/60',
-        active && 'bg-accent',
-      )}
-    >
+    <li className="py-0.5">
+      {/* Its own box, so the round corners of the highlight do not bend the line. */}
+      <div
+        className={cn(
+          'relative -mx-3 flex min-h-12 items-center gap-3 rounded-md px-3 py-1.5 transition-colors duration-100 hover:bg-accent/60',
+          active && 'bg-accent',
+        )}
+      >
       <RowIcon className="size-[18px] shrink-0 text-muted-foreground" />
       <div className="min-w-0 flex-1">
         <button
@@ -70,6 +72,7 @@ export function ListRow({
           </DropdownMenuContent>
         </DropdownMenu>
       )}
+      </div>
     </li>
   );
 }

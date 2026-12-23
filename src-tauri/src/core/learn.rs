@@ -323,7 +323,9 @@ pub async fn after_answer(app: &AppHandle, run_id: &str, ctx: &ToolContext, num_
         }
     }
     if !notes.is_empty() {
-        save_notes(db, run_id, &notes);
+        let mut all = notes_of(db, run_id);
+        all.extend(notes.iter().cloned());
+        save_notes(db, run_id, &all);
     }
     if !notes.is_empty() || ideas + links > 0 {
         events::emit(
@@ -331,6 +333,36 @@ pub async fn after_answer(app: &AppHandle, run_id: &str, ctx: &ToolContext, num_
             &RunEvent::Learned { run_id: run_id.into(), session_id: ctx.session_id.clone(), notes, ideas, links },
         );
     }
+}
+
+fn notes_of(db: &Database, run_id: &str) -> Vec<Note> {
+    let Ok(conn) = db.conn.lock() else { return vec![] };
+    conn.query_row("SELECT learned FROM runs WHERE id = ?1", params![run_id], |r| r.get::<_, Option<String>>(0))
+        .ok()
+        .flatten()
+        .and_then(|j| serde_json::from_str(&j).ok())
+        .unwrap_or_default()
+}
+
+/// The model wrote in memory during its answer. That is an automatic save like
+/// any other, so it is shown under the answer and can be taken back.
+pub fn noted(db: &Database, run_id: &str, tool: &str, args: &Value) {
+    let text = match tool {
+        memory::APPEND => &args["text"],
+        memory::REPLACE => &args["new"],
+        _ => return,
+    };
+    let text = text.as_str().unwrap_or_default().trim();
+    if text.is_empty() {
+        return;
+    }
+    let mut notes = notes_of(db, run_id);
+    notes.push(Note {
+        block: args["block"].as_str().unwrap_or_default().into(),
+        text: text.into(),
+        old: args["old"].as_str().unwrap_or_default().into(),
+    });
+    save_notes(db, run_id, &notes);
 }
 
 fn save_notes(db: &Database, run_id: &str, notes: &[Note]) {
@@ -345,12 +377,11 @@ fn save_notes(db: &Database, run_id: &str, notes: &[Note]) {
 /// Take back one note the app saved by itself. Returns the ones that are left.
 #[tauri::command]
 pub async fn forget_note(run_id: String, index: usize, db: State<'_, Database>) -> Result<Vec<Note>, String> {
-    let (session_id, json): (String, Option<String>) = {
+    let session_id: String = {
         let conn = db.conn.lock().map_err(|e| e.to_string())?;
-        conn.query_row("SELECT session_id, learned FROM runs WHERE id = ?1", params![run_id], |r| Ok((r.get(0)?, r.get(1)?)))
-            .map_err(|e| e.to_string())?
+        conn.query_row("SELECT session_id FROM runs WHERE id = ?1", params![run_id], |r| r.get(0)).map_err(|e| e.to_string())?
     };
-    let mut notes: Vec<Note> = json.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default();
+    let mut notes = notes_of(&db, &run_id);
     if index >= notes.len() {
         return Err("That note was taken back already.".into());
     }
@@ -498,6 +529,25 @@ mod tests {
             assert!(kept(text, "", "", text).is_none(), "{text}");
         }
         assert!(kept("Works on the internationalization2 module.", "", "", "I work on the internationalization2 module").is_some());
+    }
+
+    #[test]
+    fn a_note_the_model_wrote_itself_can_be_taken_back_too() {
+        let d = Database::new(":memory:").unwrap();
+        d.conn
+            .lock()
+            .unwrap()
+            .execute_batch(
+                "INSERT INTO sessions (id, title, created_at, updated_at) VALUES ('s', 'x', '', '');
+                 INSERT INTO runs (id, session_id, model_id, status, step_cap, steps_used, started_at) VALUES ('r', 's', 'm', 'running', 9, 0, '');",
+            )
+            .unwrap();
+        noted(&d, "r", memory::APPEND, &json!({ "block": PERSON, "text": "Works in Oslo." }));
+        noted(&d, "r", memory::REPLACE, &json!({ "block": PERSON, "old": "a", "new": "b c" }));
+        noted(&d, "r", memory::REPLACE, &json!({ "block": PERSON, "old": "a", "new": "" }));
+        noted(&d, "r", "read_file", &json!({ "path": "x" }));
+        let got = notes_of(&d, "r");
+        assert_eq!(got.iter().map(|n| (n.text.as_str(), n.old.as_str())).collect::<Vec<_>>(), [("Works in Oslo.", ""), ("b c", "a")]);
     }
 
     #[test]

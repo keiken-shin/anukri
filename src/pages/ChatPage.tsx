@@ -51,7 +51,7 @@ function ChatWelcome({ onSuggestion }: { onSuggestion: (text: string, attach: bo
     <div className={cn(COLUMN, 'flex flex-1 flex-col justify-center py-12')}>
       <h1 className="page-title mb-3">Let&apos;s get started.</h1>
       <p className="text-[15px] text-muted-foreground leading-relaxed mb-10 max-w-lg">
-        A private workspace for reading and writing with language models. Ask questions about long documents, then write new ones from them. Your chats and documents are stored on this computer.
+        A private place for reading and writing with language models. Ask questions about long documents, then write new ones from them. Your chats and documents are stored on this computer.
       </p>
 
       <div>
@@ -232,7 +232,8 @@ export function ChatPage() {
     }
     // `toReview`: the card with the changes takes room, and the answer above it
     // must not slide out of view.
-  }, [activePath.length, streamingContent, showScrollButton, toReview.length]);
+    // `runRows`: so does the line that says what was remembered.
+  }, [activePath.length, streamingContent, showScrollButton, toReview.length, runRows]);
 
   const handleSend = useCallback(async (content: string, attachmentsStr?: string, overrideParentId?: string) => {
     if (!activeModelId) return;
@@ -740,7 +741,9 @@ export function ChatPage() {
 
       {/* Everything that waits for the person stands in one place: above the
           box, in the same column, one card under the other. */}
-      <div className={cn(COLUMN, 'relative flex shrink-0 flex-col gap-2 pt-3 pb-6')}>
+      {/* 11px is the scroll bar's gutter (`SCROLL`), so the box and the text above it line up. */}
+      <div className="shrink-0 px-[11px]">
+      <div className={cn(COLUMN, 'relative flex flex-col gap-2 pt-3 pb-6')}>
       {/* The plan, which the model and the person share. Re-read after every
           step, because the model rewrites it as it works. */}
       {sessionId && (
@@ -786,6 +789,7 @@ export function ChatPage() {
           onReloadModels={reloadModels}
           modelsLoading={modelsLoading}
         />
+      </div>
       </div>
       </div>
 

@@ -67,9 +67,9 @@ function Remembered({ runId, json }: { runId: string; json: string | null }) {
 
   if (notes.length === 0) return null;
   return (
-    <ul className="mt-0.5 ml-1.5 flex flex-col gap-0.5">
+    <ul className="mt-0.5 flex flex-col gap-0.5">
       {notes.map((n, i) => (
-        <li key={n.text} className="flex items-baseline gap-1.5 text-xs text-muted-foreground">
+        <li key={n.text} className="flex items-baseline gap-2 text-xs text-muted-foreground">
           <MemoryIcon className="size-3.5 shrink-0 translate-y-[3px]" />
           <span className="min-w-0">
             {n.old ? 'Changed in memory' : 'Remembered'}: {n.text}{' '}
@@ -166,7 +166,7 @@ export function RunDetails({ run }: { run: RunRow }) {
       <CollapsibleTrigger asChild>
         <Button
           variant="ghost"
-          className="group/run h-7 max-w-full justify-start gap-1.5 px-1.5 text-xs font-normal text-muted-foreground"
+          className="group/run -ml-1.5 h-7 max-w-full justify-start gap-1.5 px-1.5 has-[>svg]:px-1.5 text-xs font-normal text-muted-foreground"
         >
           <ChevronRight className="size-3.5 transition-transform group-data-[state=open]/run:rotate-90" />
           <span className={cn('truncate', warn && 'text-warning')}>{line}</span>
@@ -180,7 +180,7 @@ export function RunDetails({ run }: { run: RunRow }) {
       </CollapsibleTrigger>
 
       {unfound > 0 && (
-        <p className="ml-1.5 text-xs text-warning">
+        <p className="text-xs text-warning">
           {unfound === 1 ? '1 source mark or quotation' : `${unfound} source marks or quotations`} in this answer could
           not be found in the documents. Check {unfound === 1 ? 'it' : 'them'} yourself.
         </p>

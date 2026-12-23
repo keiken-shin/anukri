@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
-import { Settings } from '@/components/icons';
+import { IsolatedIcon, Settings, SharedIcon } from '@/components/icons';
 import { Nothing, Page, PageHeader } from '@/components/common/Page';
 import { ChatsTab } from '@/components/workspace/ChatsTab';
 import { KnowledgeTab } from '@/components/workspace/KnowledgeTab';
@@ -36,14 +36,13 @@ export function WorkspacePage() {
 
   if (!workspace) return <Page>{!loading && <Nothing>This workspace is not there any more.</Nothing>}</Page>;
 
+  const Scope = workspace.isolated ? IsolatedIcon : SharedIcon;
   return (
     <Page>
       <PageHeader
         className="mb-5"
         title={workspace.name}
-        description={
-          [workspace.description, workspace.isolated ? 'Isolated memory' : 'Shared memory'].filter(Boolean).join(' · ')
-        }
+        description={workspace.description}
         actions={
           <Button variant="ghost" onClick={() => setSettings(true)} className="-mr-3 text-muted-foreground">
             <Settings />
@@ -61,6 +60,15 @@ export function WorkspacePage() {
               )}
             </TabsTrigger>
           ))}
+          <button
+            type="button"
+            onClick={() => setSettings(true)}
+            className="mb-2.5 ml-auto flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+            title={workspace.isolated ? 'It keeps its memory and graph to itself' : 'It shares its memory and graph with your other chats'}
+          >
+            <Scope className="size-4" />
+            {workspace.isolated ? 'Isolated' : 'Shared memory'}
+          </button>
         </TabsList>
         <TabsContent value="chats">
           <ChatsTab workspaceId={id} chats={chats} />

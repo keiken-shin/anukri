@@ -202,12 +202,10 @@ fn named_in(sentence: &str, theirs: bool, known: &[String]) -> Vec<(String, &'st
         out.push((first_words(job, 6), "ACTION"));
     }
     if theirs {
-        let lower = sentence.to_lowercase();
-        // The lower-case text is only searched, never cut: its length can
-        // differ from the original's.
-        if let Some(said) = DECIDED.iter().find(|d| lower.contains(**d)) {
-            let after = lower.split(said).nth(1).unwrap_or_default();
-            out.push((first_words(after, 6), "DECISION"));
+        // ASCII only, so a place in it is the same place in the original.
+        let lower = sentence.to_ascii_lowercase();
+        if let Some(after) = DECIDED.iter().find_map(|d| Some(lower.find(d)? + d.len())) {
+            out.push((first_words(&sentence[after..], 6), "DECISION"));
         }
     }
 
@@ -261,7 +259,12 @@ fn is_marked_name(word: &str) -> bool {
 
 fn first_words(text: &str, n: usize) -> String {
     let cut = text.split(['.', ',', ';', '(', '\n']).next().unwrap_or_default();
-    cut.split_whitespace().take(n).collect::<Vec<_>>().join(" ")
+    let mut words: Vec<&str> = cut.split_whitespace().take(n).collect();
+    // "store it in DuckDB instead of" was cut in the middle of a thought.
+    while words.last().is_some_and(|w| STOP.contains(&w.to_lowercase().as_str()) || w.eq_ignore_ascii_case("instead")) {
+        words.pop();
+    }
+    words.join(" ")
 }
 
 const REVIEW_PROMPT: &str = "You check a draft of a knowledge graph made from one chat. Rules found the names, and rules \
@@ -271,12 +274,13 @@ questions, next steps, conclusions.\n\
 Leave out general words, headings, examples, and anything named only in passing. Small talk or a one-off question \
 gives an empty graph.\n\
 Fix a name that is cut off or badly written. Join two names for the same thing. Add what the rules missed. A name is \
-1 to 5 words and uses words from the chat. Use a name from \"Already in the graph\" when it means the same thing.\n\
+1 to 5 words, never a whole sentence, and uses words from the chat. Write it with a capital: \"Store logs in DuckDB\". Use a name from \"Already in the graph\" when it means the same thing.\n\
 Categories: ENTITY (a named thing), TOOL (software or a language), TOPIC (a subject), DECISION (something settled), \
 ACTION (something to do), QUESTION (still open), INSIGHT (something learned).\n\
 Link two ideas only when the chat says how they relate, from the source to the target: \"Sunledger uses DuckDB\". \
 Never link two ideas only because they stand close together: from \"I live in Oslo and use Windows\" no link follows.\n\
 Facts about the person, such as where they live or what computer they have, are kept elsewhere: leave them out.\n\
+Advice and explanations by the assistant are not actions, decisions or insights, unless the person took them up.\n\
 In \"remove\", name ideas under \"From this chat\" that are wrong or no longer true. Usually there are none.";
 
 fn review_schema() -> Value {
@@ -352,6 +356,10 @@ fn check(answer: &Value, text: &str, known: &[String]) -> Reviewed {
             continue;
         }
         let category = n["category"].as_str().filter(|c| CATEGORIES.contains(c)).unwrap_or("TOPIC");
+        // More than seven words are a sentence, not a name.
+        if label.split_whitespace().count() > 7 {
+            continue;
+        }
         names.insert(key, label.to_string());
         nodes.push((label.to_string(), category.to_string()));
     }
@@ -652,7 +660,7 @@ mod tests {
             "Sunledger stores its logs in DuckDB. We decided to drop the old CSV import.",
             "**Column store**: fast for scans. Run `duckdb logs.db`. The file is `src/import.rs`.",
         );
-        for want in ["DuckDB", "Column store", "src/import.rs", "drop the old csv import"] {
+        for want in ["DuckDB", "Column store", "src/import.rs", "drop the old CSV import"] {
             assert!(got.iter().any(|l| l == want), "{want} is missing from {got:?}");
         }
     }

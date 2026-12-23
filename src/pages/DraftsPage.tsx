@@ -88,8 +88,9 @@ export function DraftsPage() {
         description="The longer things the model wrote for you, with every version. A draft stays when its chat is deleted."
       />
 
+      {(filtered || typed || !!drafts?.length) && (
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="relative min-w-48 flex-1 basis-48 sm:max-w-xs">
+        <div className="relative min-w-48 flex-1 basis-48">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={typed}
@@ -133,6 +134,7 @@ export function DraftsPage() {
           )}
         </div>
       </div>
+      )}
 
       {drafts === null ? null : drafts.length === 0 ? (
         <Nothing>

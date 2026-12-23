@@ -262,6 +262,13 @@ export function AssistantMessageGroup({
     if (isStreamThinking) setTimelineExpanded(true);
   }, [isStreamThinking]);
 
+  // And close them when the answer is done: from then on the answer is what
+  // matters, and the steps are one click away.
+  const streaming = streamingContent !== undefined;
+  useEffect(() => {
+    if (!streaming) setTimelineExpanded(false);
+  }, [streaming]);
+
   // After every hook, so the hooks run in the same order on every render.
   if ((!messages || messages.length === 0) && streamingContent === undefined) return null;
 
@@ -298,7 +305,7 @@ export function AssistantMessageGroup({
           <CollapsibleTrigger asChild>
             <Button
               variant="ghost"
-              className="group/steps h-8 max-w-full justify-start gap-2 px-1.5 text-sm font-medium text-muted-foreground"
+              className="group/steps -ml-1.5 h-8 max-w-full justify-start gap-2 px-1.5 has-[>svg]:px-1.5 text-sm font-medium text-muted-foreground"
             >
               <ChevronRight className="transition-transform group-data-[state=open]/steps:rotate-90" />
               <span className="truncate">{timelineTitle}</span>
@@ -366,7 +373,7 @@ export function AssistantMessageGroup({
       {finalMessage && !working && (
         // Always on screen: Save under an older answer was found only by
         // people whose pointer happened to be over it (T9.29).
-        <div className="mt-2 flex items-center justify-between">
+        <div className="mt-2 -ml-2 flex items-center justify-between">
           <div className="flex items-center gap-0.5">
             <ActionButton label={copied ? 'Copied' : 'Copy'} onClick={handleCopy}>
               {copied ? <Check /> : <Copy />}
@@ -388,7 +395,7 @@ export function AssistantMessageGroup({
               <VariantSwitch index={variantIndex} total={totalVariants} onSwitch={onSwitchVariant} />
             )}
           </div>
-          <span className="pr-2 font-mono text-[10px] text-muted-foreground select-none">
+          <span className="font-mono text-[10px] text-muted-foreground select-none">
             {timeOf((finalMessage as Message).created_at)}
           </span>
         </div>

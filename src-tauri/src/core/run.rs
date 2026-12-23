@@ -1006,6 +1006,9 @@ async fn drive(
             };
 
             let ok = result.get("error").is_none();
+            if ok {
+                crate::core::learn::noted(db, &run_id, &name, &args);
+            }
             let payload = serde_json::to_string(&result).unwrap_or_else(|_| "{}".into());
 
             let _ = ledger::finish_step(
