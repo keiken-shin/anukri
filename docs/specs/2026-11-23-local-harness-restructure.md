@@ -1295,6 +1295,10 @@ Design approved 2026-12-23 and built the same day on the branch `feat/workspaces
   The user then asked for more logo animations. Eight were shown the same day, six for the opening and two that repeat while the app waits. The user likes the one with the brush stroke.
   The animation is decided: the brush writes the one-line cat, it sleeps, opens one eye, and blinks while the app waits.
   The sample has the cat in both looks since 2026-12-23. In "The quiet dawn" the white horizon of the painting becomes the book, and the cat is written on it at the end. The look itself is still for the user to choose.
+  The user then asked for more: flat strokes, a cinematic feel, the eyes above the title, and a cat to play with.
+  Third sample, 2026-12-23 (`anukri-first-start-film.html`, next to the repo): one film. The cat is the brush. It wakes from the eyes above the title, jumps down and runs to the next page, and the camera follows. Each page adds to one landscape: ground and sky, hills, shore, a small home, the sun (or the moon in dark). On "Begin" it leaps into the title bar and is the eyes logo again.
+  Play: its eyes follow the pointer, a double click wakes it or calls it back, it follows, pounces, purrs when stroked, and sleeps. It never stands on the buttons.
+  Tested at 866x876, 900x600, 1280x800 and 1920x1000, light and dark, with fast clicks, Back, Skip, and reduced motion. Waits for the user before it goes into the app.
 - T8.24 The meaning of the name in the README and in the app. **done 2026-12-23.**
   The README has its own part for it, with the two halves of the word, our reading, and what the Monier-Williams dictionary says, "to imitate" included.
   Settings has a new page, About Anukri, with the same in short, and the version, which the app now reads from its own build.
