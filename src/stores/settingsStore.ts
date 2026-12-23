@@ -15,11 +15,19 @@ const DEFAULT_SETTINGS: AppSettings = {
   default_persona_id: 'default-assistant',
   dictation_language: 'auto',
   microphone: '',
+  user_name: '',
+  ask_name: true,
+  start_ideas: true,
+  start_chats: true,
+  start_drafts: true,
+  start_workspaces: false,
 };
 
 interface SettingsStore {
   settings: AppSettings;
   loading: boolean;
+  /** Read once, or tried to. Before that these are only the defaults. */
+  loaded: boolean;
 
   fetchSettings: () => Promise<void>;
   updateSetting: <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => Promise<void>;
@@ -28,6 +36,7 @@ interface SettingsStore {
 export const useSettingsStore = create<SettingsStore>((set) => ({
   settings: DEFAULT_SETTINGS,
   loading: false,
+  loaded: false,
 
   fetchSettings: async () => {
     set({ loading: true });
@@ -52,10 +61,10 @@ export const useSettingsStore = create<SettingsStore>((set) => ({
       // chosen by the user. Anything unknown follows the system.
       if (!['system', 'light', 'dark'].includes(settings.theme)) settings.theme = 'system';
       if (!['neel', 'peacock', 'graphite'].includes(settings.accent)) settings.accent = 'neel';
-      set({ settings, loading: false });
+      set({ settings, loading: false, loaded: true });
     } catch (e) {
       console.error('Failed to fetch settings:', e);
-      set({ loading: false });
+      set({ loading: false, loaded: true });
     }
   },
 

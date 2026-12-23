@@ -6,6 +6,7 @@
 
 export const SECTIONS = {
   appearance: { group: 'You', title: 'Appearance', about: 'How Anukri looks to you.' },
+  start: { group: 'You', title: 'Start page', about: 'What you see when you open a new chat.' },
   chat: { group: 'You', title: 'Chat', about: 'What happens while you talk with Anukri.' },
   personas: { group: 'You', title: 'Personas', about: 'Who answers you, and in what voice.' },
   models: { group: 'Anukri', title: 'Models', about: 'The models Anukri thinks with, and how much they read at once.' },
@@ -29,6 +30,9 @@ const list = <T extends Record<string, Setting>>(t: T) => t;
 export const SETTINGS = list({
   theme: { section: 'appearance', title: 'Theme', about: 'Light paper, dark ink, or the same as your computer.', words: 'dark light night mode system black white look' },
   accent: { section: 'appearance', title: 'Accent', about: "The color of buttons, links and the place you are. Neel is Anukri's own.", words: 'color colour blue green gray neel peacock graphite button' },
+
+  name: { section: 'start', title: 'Your name', about: 'Or a nickname. Anukri greets you with it.', words: 'nickname greeting hello call me user profile' },
+  start: { section: 'start', title: 'What it shows', about: 'Below the greeting.', words: 'home welcome customize recent chats drafts workspaces ideas suggestions greeting begin' },
 
   notes: {
     section: 'chat',

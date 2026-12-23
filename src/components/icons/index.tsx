@@ -4,6 +4,7 @@
 export type { Icon } from './base';
 
 // places
+export { Home } from './Home';
 export { WorkspaceIcon } from './WorkspaceIcon';
 export { MemoryIcon } from './MemoryIcon';
 export { GraphIcon } from './GraphIcon';

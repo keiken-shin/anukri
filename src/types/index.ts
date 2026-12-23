@@ -256,6 +256,14 @@ export interface AppSettings {
   dictation_language: string;
   /** An id from the `microphones` command. Empty means the one chosen in Windows. */
   microphone: string;
+  /** For the greeting on the start page. Empty is fine. */
+  user_name: string;
+  /** The start page still asks for the name. */
+  ask_name: boolean;
+  start_ideas: boolean;
+  start_chats: boolean;
+  start_drafts: boolean;
+  start_workspaces: boolean;
 }
 
 /** "system" follows the operating system's light or dark mode. */

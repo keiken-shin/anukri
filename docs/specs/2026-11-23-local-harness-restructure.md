@@ -1280,6 +1280,13 @@ Design approved 2026-12-23 and built the same day on the branch `feat/workspaces
   The rows and the search read one list, `settings.ts`, and `settings.check.ts` fails when a setting in that list is not on screen.
   New: the language you speak, a button that opens the data folder, and the list of what leaves this computer.
   Leaving a persona that is not saved asks first: by the search, the menu, the back arrow, Esc or X. Before, the menu threw the changes away without a word.
+- T8.22 A start page of your own. **done 2026-12-23.** `ChatWelcome.tsx`, `startPage.ts`, `StartPanel.tsx`.
+  The greeting changes each time the page opens, fits the hour, and is never the same twice in a row.
+  It uses the name or nickname the person gave. The page asks for it once, and an X ends the question for good.
+  The name is stored on this computer and used only in the greeting; it is not sent to the model.
+  A small button on the page, and Settings under Start page, choose what shows: ways to begin, recent chats, recent drafts, workspaces.
+  Workspaces are off at first, because the side bar shows them already.
+  **Not done, on purpose:** own words for the "ways to begin" buttons, own greetings, and a different order of the parts.
 
 ### Carried bugs, not yet scheduled
 - T9.1 Tools toggled before the first message are ignored. **fixed 2026-12-17.** Cause: a chat box with no chat yet keeps its switches under an empty id, and the first message creates the chat under a new id, so the switches were looked up under the wrong key. They now move to the new chat when it is created. Checked in the app: Web search switched on in a new chat, and the model searched on the first message.
