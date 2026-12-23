@@ -588,13 +588,19 @@ async fn drive(
     // kept, because a summary is found again by the messages it stands for.
     let whole = history;
     let recap = crate::core::recap::load(db, &input.session_id, &whole);
+    let incognito = ledger::is_incognito(db, &input.session_id);
     let mut inputs = context::Inputs {
             num_ctx,
             model_id: input.model_id.clone(),
             scope: ctx.scope.clone(),
+            incognito,
             tools: tools_text.clone(),
-            persona: ledger::persona_for_session(db, &input.session_id),
-            graph: crate::core::graph::for_prompt(db, &ctx.scope, &input.session_id, &query),
+            persona: match ledger::persona_for_session(db, &input.session_id) {
+                // Or it answers "noted" to someone it will not remember.
+                p if incognito => Some(format!("{}\n\n{}", p.unwrap_or_default(), INCOGNITO_NOTE)),
+                p => p,
+            },
+            graph: (!incognito).then(|| crate::core::graph::for_prompt(db, &ctx.scope, &input.session_id, &query)).flatten(),
             // Read fresh on every step, so a task the person ticked off or
             // reworded while the run was thinking is what the model sees next.
             tasks: crate::core::tasks::list(db, &input.session_id)
@@ -1168,13 +1174,20 @@ fn normalise_arguments(call: &Value) -> Value {
     }
 }
 
+/// What the model is told about a chat that is not kept (T8.27).
+const INCOGNITO_NOTE: &str = "This is an incognito chat. It is deleted when it ends, and you cannot save anything from it: \
+no notes, no drafts. If you are asked to remember something, say that you can only do so until this chat ends.";
+
 /// Add the tools that need no switch, and take out the ones that cannot work.
 ///
 /// Only two things are the person's to switch: searching the web, which leaves
 /// this computer, and changing files. Everything else is why the chat has a
 /// folder, documents or a memory at all. File reading used to be a switch too,
 /// off and out of sight, so a project with a folder could not see it (T9.36).
-fn add_standing_tools(names: &mut Vec<String>, ctx: &ToolContext, remember: bool) {
+///
+/// An incognito chat gets none that would leave something behind: no notes and
+/// no drafts (T8.27).
+fn add_standing_tools(names: &mut Vec<String>, ctx: &ToolContext, remember: bool, incognito: bool) {
     let mut standing: Vec<&str> = tools::drafts::NAMES.to_vec();
     // A plan changes nothing outside the chat, and keeps a weak model on course.
     standing.push(tools::tasks::NAME);
@@ -1199,6 +1212,9 @@ fn add_standing_tools(names: &mut Vec<String>, ctx: &ToolContext, remember: bool
         if !names.iter().any(|n| n == name) {
             names.push(name.to_string());
         }
+    }
+    if incognito {
+        names.retain(|n| !tools::drafts::NAMES.contains(&n.as_str()) && !tools::memory::NAMES.contains(&n.as_str()));
     }
 }
 
@@ -1263,7 +1279,8 @@ pub async fn start_run(app: AppHandle, input: StartRunInput) -> Result<String, S
     let mut input = input;
     let remember =
         ledger::setting(&app.state::<Database>(), "auto_remember").as_deref() != Some("false");
-    add_standing_tools(&mut input.tool_names, &ctx, remember);
+    let incognito = ledger::is_incognito(&app.state::<Database>(), &input.session_id);
+    add_standing_tools(&mut input.tool_names, &ctx, remember, incognito);
 
     // If the person switched on a tool that writes, cut a scratch copy of the
     // project for this run. Everything the run reads and writes then happens
@@ -1667,14 +1684,18 @@ mod tests {
         let has = |names: &[String], t: &str| names.iter().any(|n| n == t);
 
         let mut names = vec!["edit_file".to_string()];
-        add_standing_tools(&mut names, &ToolContext::with_root(Some(dir)), true);
+        add_standing_tools(&mut names, &ToolContext::with_root(Some(dir)), true, false);
         assert!(has(&names, "read_file") && has(&names, "edit_file") && has(&names, "memory_append"));
         assert!(!has(&names, "read_link"), "no web without the web switch");
 
         let mut names = vec!["edit_file".to_string(), "web_search".to_string()];
-        add_standing_tools(&mut names, &ToolContext::with_root(None), false);
+        add_standing_tools(&mut names, &ToolContext::with_root(None), false, false);
         assert!(!has(&names, "edit_file") && !has(&names, "read_file") && !has(&names, "memory_append"));
         assert!(has(&names, "web_search") && has(&names, "read_link") && has(&names, "write_draft"));
+
+        let mut names = vec!["web_search".to_string(), "memory_append".to_string()];
+        add_standing_tools(&mut names, &ToolContext::with_root(None), true, true);
+        assert!(has(&names, "web_search") && !has(&names, "write_draft") && !has(&names, "memory_append"));
     }
 
     fn lines(acc: &mut StreamAccumulator, raw: &[&str]) -> String {

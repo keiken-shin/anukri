@@ -1,10 +1,13 @@
 import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
 import type { Session } from '@/types';
-import { boxKey, useComposerStore } from '@/stores/composerStore';
+import { boxKey, INCOGNITO, useComposerStore } from '@/stores/composerStore';
+import { useMessageStore } from '@/stores/messageStore';
 
 interface SessionStore {
   sessions: Session[];
+  /** The incognito chat, if there is one. Not in `sessions`, so no list can show it by mistake (T8.27). */
+  incognito: Session | null;
   activeSessionId: string | null;
   loading: boolean;
 
@@ -12,6 +15,9 @@ interface SessionStore {
   fetchProjectSessions: (projectId: string) => Promise<Session[]>;
   setActiveSession: (id: string | null) => void;
   createSession: (title?: string, modelId?: string, projectId?: string) => Promise<Session>;
+  startIncognito: (modelId: string) => Promise<Session>;
+  /** Delete it, with everything in it. */
+  endIncognito: () => Promise<void>;
   updateSession: (id: string, data: Partial<Session>) => Promise<void>;
   deleteSession: (id: string) => Promise<void>;
   searchSessions: (query: string) => Promise<Session[]>;
@@ -35,6 +41,7 @@ export function toolsOf(state: Pick<SessionStore, 'sessions' | 'pendingTools'>, 
 
 export const useSessionStore = create<SessionStore>((set, get) => ({
   sessions: [],
+  incognito: null,
   activeSessionId: null,
   loading: false,
   pendingTools: {},
@@ -76,6 +83,25 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
     }
     set((state) => ({ sessions: [session, ...state.sessions], pendingTools: rest }));
     return session;
+  },
+
+  startIncognito: async (modelId) => {
+    const incognito = await invoke<Session>('create_session', {
+      input: { title: 'Incognito chat', model_id: modelId, incognito: true },
+    });
+    set({ incognito });
+    return incognito;
+  },
+
+  endIncognito: async () => {
+    // Files that were added and not sent belong to no chat yet.
+    for (const a of useComposerStore.getState().boxes[INCOGNITO]?.attachments ?? [])
+      await invoke(a.type === 'document' ? 'discard_attachment' : 'delete_object', a.type === 'document' ? { objectId: a.objectId } : { id: a.objectId });
+    await invoke('end_incognito');
+    const id = get().incognito?.id;
+    if (id) useMessageStore.getState().clearMessages(id);
+    useComposerStore.getState().clear(INCOGNITO);
+    set(({ pendingTools: { [INCOGNITO]: _, ...pendingTools } }) => ({ incognito: null, pendingTools }));
   },
 
   updateSession: async (id, data) => {

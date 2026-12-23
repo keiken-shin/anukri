@@ -17,10 +17,11 @@ export function useDark(theme: ThemeSetting): boolean {
 /**
  * Applies the theme setting: the `dark` class on <html> for the app, and the
  * window theme for the native title bar.
+ * An incognito chat is dark in both, and has the class `incognito` too.
  * The accent goes on <html> as `data-accent`; index.css maps it to colors.
  */
-export function useApplyTheme(theme: ThemeSetting, accent: AccentSetting) {
-  const dark = useDark(theme);
+export function useApplyTheme(theme: ThemeSetting, accent: AccentSetting, incognito: boolean) {
+  const dark = useDark(theme) || incognito;
 
   useEffect(() => {
     document.documentElement.dataset.accent = accent;
@@ -28,8 +29,9 @@ export function useApplyTheme(theme: ThemeSetting, accent: AccentSetting) {
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark);
+    document.documentElement.classList.toggle('incognito', incognito);
     document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
-  }, [dark]);
+  }, [dark, incognito]);
 
   useEffect(() => {
     getCurrentWindow()

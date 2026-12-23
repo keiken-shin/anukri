@@ -15,6 +15,7 @@ import {
 import { useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { rememberMessage } from '@/services/learn';
+import { INCOGNITO } from '@/stores/composerStore';
 import { useSessionStore } from '@/stores/sessionStore';
 import { useUiStore } from '@/stores/uiStore';
 import { Spinner } from '@/components/ui/spinner';
@@ -64,6 +65,7 @@ export function ActionButton({
 export function RememberButton({ messageId }: { messageId: string }) {
   const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle');
   const { sessionId } = useParams();
+  if (sessionId === INCOGNITO) return null;
   const remember = async () => {
     setState('busy');
     try {

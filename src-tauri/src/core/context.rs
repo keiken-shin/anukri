@@ -135,6 +135,8 @@ pub struct Inputs {
     pub num_ctx: usize,
     pub model_id: String,
     pub scope: String,
+    /// Nothing the app knows about the person goes in.
+    pub incognito: bool,
     /// The tool definitions exactly as they will be sent, or empty.
     pub tools: String,
     pub persona: Option<String>,
@@ -328,7 +330,7 @@ pub fn assemble(db: &Database, input: Inputs) -> Assembled {
         candidates.push(Section { kind: Kind::Persona, text: p.trim().to_string() });
     }
 
-    if let Ok(bs) = blocks::load(db, &input.scope) {
+    if let Some(bs) = (!input.incognito).then(|| blocks::load(db, &input.scope).ok()).flatten() {
         if let Some(text) = blocks::render(&bs) {
             candidates.push(Section { kind: Kind::Memory, text });
         }
@@ -738,6 +740,7 @@ mod tests {
             num_ctx,
             model_id: "test-model".into(),
             scope: String::new(),
+            incognito: false,
             tools: String::new(),
             persona: None,
             recap: None,

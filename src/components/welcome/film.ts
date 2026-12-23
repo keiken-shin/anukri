@@ -10,7 +10,7 @@
  */
 import { NAME_DOT, NAME_LINES, NAME_STROKE } from '@/components/brand/AnukriName';
 import type { AccentSetting } from '@/types';
-import { Cat, clamp, cleanSheet, mix, noise, pointsOn, settle, SPECKS, type Ink, type Mark, type Point, type View } from './cat';
+import { Cat, clamp, cleanSheet, drawPuffs, INKS, makeWash, mix, noise, pointsOn, settle, SPECKS, type Ink, type Mark, type Point, type Puff, type View } from './cat';
 import ground from './art/ground.webp';
 import ground2 from './art/ground2.webp';
 import hills from './art/hills.webp';
@@ -66,11 +66,6 @@ interface Move {
 /** Thrown into a scene that was replaced by another one. */
 const CUT = Symbol('cut');
 
-const INKS: Record<AccentSetting, { day: string; night: string; tint?: string }> = {
-  neel: { day: '#23276f', night: '#dfe0f7' },
-  peacock: { day: '#174c53', night: '#d5eceb', tint: '#1e6a72' },
-  graphite: { day: '#26292f', night: '#eceae5', tint: '#3c4049' },
-};
 const PAPER = { day: '#f8f4ea', night: '#12141c' };
 /** By night the colors are quieter, and the sun is a moon. */
 const NIGHT: Record<Art, string> = {
@@ -88,26 +83,6 @@ const blend = (a: string, b: string, t: number) => {
   const z = channels(b);
   return `rgb(${channels(a).map((v, i) => Math.round(mix(v, z[i], t)))})`;
 };
-
-/** Clouds of light and dark pigment, to lay over the ink. */
-function makeWash(): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = c.height = 320;
-  const x = c.getContext('2d')!;
-  for (let i = 0; i < 150; i++) {
-    const [cx, cy, r] = [SPECKS[i] * 320, SPECKS[i + 150] * 320, 14 + SPECKS[i + 290] * 46];
-    const g = x.createRadialGradient(cx, cy, r * 0.2, cx, cy, r);
-    const color = i % 2 ? '190,196,255' : '6,8,46';
-    g.addColorStop(0, `rgba(${color},.3)`);
-    g.addColorStop(0.85, `rgba(${color},.2)`);
-    g.addColorStop(1, `rgba(${color},0)`);
-    x.fillStyle = g;
-    x.beginPath();
-    x.arc(cx, cy, r, 0, 7);
-    x.fill();
-  }
-  return c;
-}
 
 export class Film {
   private host: FilmHost;
@@ -150,7 +125,7 @@ export class Film {
   private nameLength = 0;
   private drops: { x: number; y: number; vx: number; vy: number; r: number; life: number }[] = [];
   private prints: { x: number; y: number; dir: number; life: number }[] = [];
-  private puffs: { x: number; y: number; r: number; sway: number; life: number; sleep?: boolean }[] = [];
+  private puffs: Puff[] = [];
 
   // Colors
   private night = 0;
@@ -727,7 +702,7 @@ export class Film {
     over.clearRect(0, 0, over.canvas.width, over.canvas.height);
     over.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.drawDrops(real);
-    this.drawPuffs(real);
+    drawPuffs(this.over, this.puffs, real, this.col.ink);
     if (this.cat.alpha > 0 && (this.cat.to - this.cat.from > 0.004 || this.cat.folded > 0)) this.cat.draw(over, this.sheet, this.t, this.view, this.col);
     this.drawName();
     this.placePages();
@@ -945,37 +920,6 @@ export class Film {
       c.fill();
     }
     c.globalAlpha = 1;
-  }
-
-  /** Hearts when it purrs, and a z when it sleeps. */
-  private drawPuffs(dt: number) {
-    const c = this.over;
-    this.puffs = this.puffs.filter((p) => (p.life -= dt / 1.7) > 0);
-    for (const p of this.puffs) {
-      const up = 1 - p.life;
-      c.save();
-      c.globalAlpha = Math.min(1, p.life * 1.6);
-      c.fillStyle = c.strokeStyle = this.col.ink;
-      c.translate(p.x + Math.sin(up * 5 + p.sway) * 7, p.y - up * 44);
-      c.scale(p.r, p.r);
-      c.beginPath();
-      if (p.sleep) {
-        c.lineWidth = 1.7;
-        c.lineCap = c.lineJoin = 'round';
-        c.moveTo(-3, -3);
-        c.lineTo(3, -3);
-        c.lineTo(-3, 3);
-        c.lineTo(3, 3);
-        c.stroke();
-      } else {
-        c.rotate(Math.sin(p.sway) * 0.3);
-        c.moveTo(0, 3.6);
-        c.bezierCurveTo(-7, -1.6, -2.6, -6, 0, -2.2);
-        c.bezierCurveTo(2.6, -6, 7, -1.6, 0, 3.6);
-        c.fill();
-      }
-      c.restore();
-    }
   }
 
   /** Gold and ink in the air, for some depth. */

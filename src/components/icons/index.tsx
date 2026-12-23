@@ -12,6 +12,8 @@ export { DraftsIcon } from './DraftsIcon';
 export { Settings } from './Settings';
 export { SharedIcon } from './SharedIcon';
 export { IsolatedIcon } from './IsolatedIcon';
+export { IncognitoIcon } from './IncognitoIcon';
+export { PersonIcon } from './PersonIcon';
 
 // signs
 export { Plus } from './Plus';

@@ -1,3 +1,5 @@
+import type { AccentSetting } from '@/types';
+
 /**
  * The cat of the first start (T8.23). It is the logo, and it moves.
  *
@@ -439,4 +441,70 @@ export function settle(b: CanvasRenderingContext2D, col: Ink, x: number, y: numb
   b.globalAlpha = col.washAlpha * strength;
   b.drawImage(col.wash, x, y, w, h);
   b.globalAlpha = 1;
+}
+
+/** The ink of the cat, for each accent. */
+export const INKS: Record<AccentSetting, { day: string; night: string; tint?: string }> = {
+  neel: { day: '#23276f', night: '#dfe0f7' },
+  peacock: { day: '#174c53', night: '#d5eceb', tint: '#1e6a72' },
+  graphite: { day: '#26292f', night: '#eceae5', tint: '#3c4049' },
+};
+
+/** Clouds of light and dark pigment, to lay over the ink. */
+export function makeWash(): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = c.height = 320;
+  const x = c.getContext('2d')!;
+  for (let i = 0; i < 150; i++) {
+    const [cx, cy, r] = [SPECKS[i] * 320, SPECKS[i + 150] * 320, 14 + SPECKS[i + 290] * 46];
+    const g = x.createRadialGradient(cx, cy, r * 0.2, cx, cy, r);
+    const color = i % 2 ? '190,196,255' : '6,8,46';
+    g.addColorStop(0, `rgba(${color},.3)`);
+    g.addColorStop(0.85, `rgba(${color},.2)`);
+    g.addColorStop(1, `rgba(${color},0)`);
+    x.fillStyle = g;
+    x.beginPath();
+    x.arc(cx, cy, r, 0, 7);
+    x.fill();
+  }
+  return c;
+}
+
+export interface Puff {
+  x: number;
+  y: number;
+  r: number;
+  sway: number;
+  life: number;
+  sleep?: boolean;
+}
+
+/** Hearts when it purrs, and a z when it sleeps. The ones that are gone leave the list. */
+export function drawPuffs(c: CanvasRenderingContext2D, puffs: Puff[], dt: number, ink: string) {
+  for (let i = puffs.length; i--; ) if ((puffs[i].life -= dt / 1.7) <= 0) puffs.splice(i, 1);
+  for (const p of puffs) {
+    const up = 1 - p.life;
+    c.save();
+    c.globalAlpha = Math.min(1, p.life * 1.6);
+    c.fillStyle = c.strokeStyle = ink;
+    c.translate(p.x + Math.sin(up * 5 + p.sway) * 7, p.y - up * 44);
+    c.scale(p.r, p.r);
+    c.beginPath();
+    if (p.sleep) {
+      c.lineWidth = 1.7;
+      c.lineCap = c.lineJoin = 'round';
+      c.moveTo(-3, -3);
+      c.lineTo(3, -3);
+      c.lineTo(-3, 3);
+      c.lineTo(3, 3);
+      c.stroke();
+    } else {
+      c.rotate(Math.sin(p.sway) * 0.3);
+      c.moveTo(0, 3.6);
+      c.bezierCurveTo(-7, -1.6, -2.6, -6, 0, -2.2);
+      c.bezierCurveTo(2.6, -6, 7, -1.6, 0, 3.6);
+      c.fill();
+    }
+    c.restore();
+  }
 }

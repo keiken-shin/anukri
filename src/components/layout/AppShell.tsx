@@ -25,22 +25,27 @@ import { useUiStore } from '@/stores/uiStore';
 import { usePanelStore } from '@/stores/panelStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useApplyTheme } from '@/hooks/useTheme';
+import { INCOGNITO } from '@/stores/composerStore';
 
 export function AppShell() {
   const { sidebarCollapsed, toggleSidebar, graphPanelOpen } = useUiStore();
+  const location = useLocation();
+  const incognito = location.pathname === `/chat/${INCOGNITO}`;
   useApplyTheme(
     useSettingsStore((s) => s.settings.theme),
     useSettingsStore((s) => s.settings.accent),
+    incognito,
   );
   const sidebarWidth = usePanelStore((s) => s.widths.sidebar);
   const setPanelWidth = usePanelStore((s) => s.setWidth);
-  const location = useLocation();
   const settingsOpen = useUiStore((s) => s.settingsOpen);
   const settingsUsed = React.useRef(false);
   if (settingsOpen) settingsUsed.current = true;
 
   // Only show the graph panel when on a chat route (the workspace has its own graph tab)
   const showPanel = location.pathname.startsWith('/chat');
+  // An incognito chat adds nothing to the graph.
+  const showGraph = showPanel && !incognito;
   const showDraft = showPanel || /^\/(drafts|workspaces\/)/.test(location.pathname);
   // A draft set to fill the page takes the page's place, until it is closed
   // or set back beside it.
@@ -54,7 +59,7 @@ export function AppShell() {
           line. Everything under the bar is a sheet resting on the desk, and
           the gaps between the sheets are the desk showing through. */}
       <div className="flex h-screen flex-col overflow-hidden bg-background">
-        <TitleBar showGraphToggle={showPanel} />
+        <TitleBar showGraphToggle={showGraph} />
 
         <SidebarProvider
           open={!sidebarCollapsed}
@@ -96,7 +101,7 @@ export function AppShell() {
 
             {/* The graph is a sheet only while it is open. Closed, it is the
                 one button in the title bar, not a strip of empty panel. */}
-            {showPanel && graphPanelOpen && (
+            {showGraph && graphPanelOpen && (
               <Suspense fallback={null}>
                 <KnowledgeGraphPanel />
               </Suspense>

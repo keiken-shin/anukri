@@ -2,14 +2,14 @@ import { useEffect, useRef, useCallback, useState, useMemo } from 'react';
 import { Link, useParams, useNavigate, useLocation } from 'react-router-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { useUiStore } from '@/stores/uiStore';
-import { WorkspaceIcon, ArrowDown, ChevronDown } from '@/components/icons';
+import { WorkspaceIcon, ArrowDown, ChevronDown, IncognitoIcon, X } from '@/components/icons';
 
 import { ChatInput } from '@/components/chat/ChatInput';
 import { UserMessage } from '@/components/chat/MessageBubbles';
 import { AssistantMessageGroup } from '@/components/chat/AssistantMessageGroup';
 import { COLUMN, SCROLL } from '@/components/common/Page';
 import { toolsOf, useSessionStore } from '@/stores/sessionStore';
-import { boxKey, useComposerStore } from '@/stores/composerStore';
+import { boxKey, INCOGNITO, useComposerStore } from '@/stores/composerStore';
 import { useMessageStore } from '@/stores/messageStore';
 import { startRun } from '@/services/runs';
 import { buildHistory } from '@/services/history';
@@ -28,23 +28,42 @@ import { refreshSiblingSummaries, nameSession } from '@/services/sessionContext'
 import { useModels } from '@/hooks/useModels';
 import type { Message, ChatMessage } from '@/types';
 import { autoTitle, cn, parseThinking } from '@/utils';
+import { toast } from 'sonner';
 import { ROOT, threadOf } from '@/utils/thread';
 
 import { providerRegistry } from '@/providers/registry';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { ChatWelcome } from '@/components/chat/ChatWelcome';
+import { ChatWelcome, StartChoices } from '@/components/chat/ChatWelcome';
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb';
 import { ChatMenu } from '@/components/chat/ChatMenu';
 
 const EMPTY_MESSAGES: any[] = [];
 
-export function ChatPage() {
-  const { sessionId } = useParams<{ sessionId: string }>();
+/** Go to another page with a soft change, for the light that goes out (T8.27). */
+function useSoftNavigate() {
   const navigate = useNavigate();
+  return (to: string) => {
+    if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return void navigate(to);
+    document.startViewTransition(() => {
+      navigate(to);
+      // ponytail: the router does not say when it is done. If the page is
+      // slower than this, the change is only less soft.
+      return new Promise((done) => setTimeout(done, 60));
+    });
+  };
+}
+
+export function ChatPage() {
+  const { sessionId: place } = useParams<{ sessionId: string }>();
+  const incognito = place === INCOGNITO;
+  const incognitoChat = useSessionStore((s) => s.incognito) ?? undefined;
+  const sessionId = incognito ? incognitoChat?.id : place;
+  const navigate = useNavigate();
+  const softly = useSoftNavigate();
   const location = useLocation();
 
-  const { sessions, createSession, updateSession } = useSessionStore();
+  const { sessions, createSession, startIncognito, endIncognito, updateSession } = useSessionStore();
   const { messagesBySession, activeVariantIds, setActiveVariant, fetchMessages, addMessage } = useMessageStore();
   const { providers, activeModelId, setActiveModel } = useProviderStore();
   // Subscribed, not read through getState: this has to re-render the moment
@@ -166,7 +185,7 @@ export function ChatPage() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
 
-  const currentSession = sessions.find((s) => s.id === sessionId);
+  const currentSession = incognito ? incognitoChat : sessions.find((s) => s.id === sessionId);
   const project = currentSession?.project_id
     ? projects.find((p) => p.id === currentSession.project_id)
     : undefined;
@@ -210,6 +229,7 @@ export function ChatPage() {
     if (sid && useSessionStore.getState().sessions.find((x) => x.id === sid)?.archived) await updateSession(sid, { archived: false });
 
     // Create session if none exists
+    if (!sid && incognito) sid = (await startIncognito(activeModelId)).id;
     if (!sid) {
       const session = await createSession('Untitled', activeModelId);
       sid = session.id;
@@ -240,7 +260,7 @@ export function ChatPage() {
     const currentMessages = useMessageStore.getState().messagesBySession[sid] || [];
 
     // Update session title from first message
-    if (currentMessages.length === 1) {
+    if (currentMessages.length === 1 && !incognito) {
       await updateSession(sid, { title: autoTitle(content), model_id: activeModelId });
     }
 
@@ -255,7 +275,7 @@ export function ChatPage() {
     // The prompt is assembled in Rust: persona, memory blocks, project
     // instructions, knowledge-base files and earlier-chat summaries are read
     // from the database there and fitted to a real token budget.
-    const selectedTools = toolsOf(useSessionStore.getState(), sid);
+    const selectedTools = toolsOf(useSessionStore.getState(), incognito ? INCOGNITO : sid);
 
     // Hand the turn to the Rust loop and stop here. The loop owns the step cap,
     // the tool calls, saving the messages and reporting progress, so this page
@@ -282,7 +302,7 @@ export function ChatPage() {
         userMsg.id
       );
     }
-  }, [activeModelId, sessionId, providers, settings.ollama_host, settings.ollama_num_ctx, createSession, updateSession, addMessage, navigate]);
+  }, [activeModelId, sessionId, incognito, providers, settings.ollama_host, settings.ollama_num_ctx, createSession, startIncognito, updateSession, addMessage, navigate]);
 
   // Auto-send an initial prompt passed from the project workspace (one-shot).
   // Gated on activeModelId: on a cold start models may still be loading, and
@@ -324,7 +344,7 @@ export function ChatPage() {
         const defaultProvider = providers.find((p) => p.is_default) || providers[0];
         if (!defaultProvider) throw new Error('No provider');
         const ollamaEndpoint = settings.ollama_host || defaultProvider.endpoint;
-        const selectedTools = toolsOf(useSessionStore.getState(), sessionId);
+        const selectedTools = toolsOf(useSessionStore.getState(), incognito ? INCOGNITO : sessionId);
 
         // Same loop as a normal turn. Regenerating used to duplicate the whole
         // streaming block here, which is why it silently did nothing after a
@@ -350,7 +370,7 @@ export function ChatPage() {
         );
       }
     }
-  }, [sessionId, activePath, messages, providers, settings.ollama_host, settings.ollama_num_ctx, activeModelId, setActiveVariant, addMessage]);
+  }, [sessionId, incognito, activePath, messages, providers, settings.ollama_host, settings.ollama_num_ctx, activeModelId, setActiveVariant, addMessage]);
 
   /**
    * Stop the current run.
@@ -460,6 +480,19 @@ export function ChatPage() {
   useEffect(() => setAddingStep(false), [sessionId]);
 
   const hasMessages = messages.length > 0;
+  // The greeting and the box in the middle. Not while a chat is still being read.
+  const fresh = !hasMessages && (!sessionId || !!messagesBySession[sessionId]);
+
+  /** Everything of it is deleted, also an answer that is still being written. */
+  const handleEndIncognito = async () => {
+    handleStop();
+    try {
+      await endIncognito();
+      softly('/chat');
+    } catch (e) {
+      toast.error('Could not delete the chat', { description: `${e} It is deleted when you close Anukri.` });
+    }
+  };
 
   /**
    * The draft open beside the chat, linked to this chat first. Opening a
@@ -477,12 +510,51 @@ export function ChatPage() {
     }
   };
 
+  const box = (
+    <ChatInput
+      sessionId={sessionId || ''}
+      incognito={incognito}
+      onSend={(c, a) => handleSend(c, a, undefined)}
+      onStop={handleStop}
+      isStreaming={answerBusy}
+      models={models}
+      selectedModelId={activeModelId}
+      onModelChange={setActiveModel}
+      onReloadModels={reloadModels}
+      modelsLoading={modelsLoading}
+      dropdownDirection={fresh ? 'down' : 'up'}
+    />
+  );
+
   return (
     <div className="flex w-full h-full bg-card relative overflow-hidden">
       {/* Main Chat Column */}
       <div className="relative flex h-full w-full min-w-0 flex-1 flex-col bg-card/50">
+      {fresh && (
+        <div className="absolute top-3 right-4 z-10 flex items-center gap-1">
+          {incognito ? (
+            <Button variant="ghost" size="icon-sm" className="text-muted-foreground" onClick={() => void handleEndIncognito()} title="Leave incognito" aria-label="Leave incognito">
+              <X />
+            </Button>
+          ) : (
+            <>
+              <Button variant="ghost" size="icon-sm" className="text-muted-foreground" onClick={() => softly(`/chat/${INCOGNITO}`)} title="Incognito chat" aria-label="Incognito chat">
+                <IncognitoIcon className="size-[18px]" />
+              </Button>
+              <StartChoices />
+            </>
+          )}
+        </div>
+      )}
       {/* A chat that is not there yet has no name and nothing to do with it. */}
-      <div className={cn('flex h-14 shrink-0 items-center justify-between gap-4 border-b px-6', !sessionId && 'hidden')}>
+      <div className={cn('flex h-14 shrink-0 items-center justify-between gap-4 border-b px-6', (fresh || !sessionId) && 'hidden')}>
+        {incognito ? (
+          <div className="flex min-w-0 items-center gap-2.5 text-sm">
+            <IncognitoIcon className="size-[18px] shrink-0" />
+            <span className="font-medium">Incognito</span>
+            <span className="truncate text-muted-foreground">Anukri does not keep this chat</span>
+          </div>
+        ) : (
         <div className="flex min-w-0 items-center gap-1">
           <Breadcrumb className="min-w-0">
             <BreadcrumbList className="flex-nowrap">
@@ -540,8 +612,15 @@ export function ChatPage() {
             <span className="ml-1 shrink-0 text-xs text-muted-foreground">Archived</span>
           )}
         </div>
+        )}
         <div className="flex shrink-0 items-center gap-3">
           {hasMessages && !draftOpen && <SaveAsWordButton markdown={latestAnswer} title={currentSession?.title} disabled={answerBusy} />}
+          {incognito && (
+            <Button variant="outline" size="sm" onClick={() => void handleEndIncognito()} title="End this chat and delete it">
+              <X />
+              End chat
+            </Button>
+          )}
         </div>
       </div>
 
@@ -551,13 +630,16 @@ export function ChatPage() {
         className={cn('relative flex-1', SCROLL)}
         onScroll={handleScroll}
       >
-        {!hasMessages ? (
+        {fresh ? (
           <div className="flex min-h-full">
             <ChatWelcome
+              incognito={incognito}
               onSuggestion={(text, attach) => useComposerStore.getState().suggest(boxKey(sessionId), text, attach)}
-            />
+            >
+              {box}
+            </ChatWelcome>
           </div>
-        ) : (
+        ) : !hasMessages ? null : (
           <div className={cn(COLUMN, 'py-8')}>
             {(() => {
               const groupedMessages: { type: 'user' | 'assistant_group', msg?: Message, messages?: Message[], index: number }[] = [];
@@ -636,7 +718,7 @@ export function ChatPage() {
                       variantIndex={variantIndex >= 0 ? variantIndex : undefined}
                       totalVariants={totalVariants > 0 ? totalVariants : undefined}
                       onSwitchVariant={handleSwitchVariant}
-                      onFork={handleFork}
+                      onFork={incognito ? undefined : handleFork}
                       run={
                         group.messages
                           .map((m) => (m.run_id ? runById.get(m.run_id) : undefined))
@@ -669,7 +751,7 @@ export function ChatPage() {
       {/* Everything that waits for the person stands in one place: above the
           box, in the same column, one card under the other. */}
       {/* 11px is the scroll bar's gutter (`SCROLL`), so the box and the text above it line up. */}
-      <div className="shrink-0 px-[11px]">
+      <div className={cn('shrink-0 px-[11px]', fresh && !sessionId && 'hidden')}>
       <div className={cn(COLUMN, 'relative flex flex-col gap-2 pt-3 pb-6')}>
       {/* The plan, which the model and the person share. Re-read after every
           step, because the model rewrites it as it works. */}
@@ -705,17 +787,7 @@ export function ChatPage() {
             <ArrowDown />
           </Button>
         )}
-        <ChatInput
-          sessionId={sessionId || ''}
-          onSend={(c, a) => handleSend(c, a, undefined)}
-          onStop={handleStop}
-          isStreaming={answerBusy}
-          models={models}
-          selectedModelId={activeModelId}
-          onModelChange={setActiveModel}
-          onReloadModels={reloadModels}
-          modelsLoading={modelsLoading}
-        />
+        {!fresh && box}
       </div>
       </div>
       </div>

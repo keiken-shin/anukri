@@ -33,7 +33,7 @@ pub(crate) fn object_path(app: &AppHandle, id: &str) -> Result<PathBuf, String> 
 
 /// The guard on its own, so the test below checks the rule itself and not a
 /// copy of it. A Tauri app handle is not needed to decide this.
-fn safe_id(id: &str) -> Result<&str, String> {
+pub(crate) fn safe_id(id: &str) -> Result<&str, String> {
     let id = id.trim();
     if Uuid::parse_str(id).is_err() {
         return Err("That is not a stored file.".into());

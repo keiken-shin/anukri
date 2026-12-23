@@ -89,6 +89,10 @@ pub fn run() {
             // Attachments live only in the chat box, so after a restart any
             // document still unowned was never sent. Remove it and its file.
             core::docs::discard_unsent(&db, &app_dir.join("objects"), None);
+            // One that was open when the app stopped without closing.
+            if let Err(e) = commands::sessions::erase_incognito(&db, &app_dir.join("objects")) {
+                eprintln!("[incognito] a chat could not be deleted: {}", e);
+            }
             app.manage(db);
             // Tracks the cancel flag of every run in flight.
             app.manage(RunRegistry::default());
@@ -126,6 +130,7 @@ pub fn run() {
             commands::sessions::update_session,
             commands::sessions::set_session_summary,
             commands::sessions::delete_session,
+            commands::sessions::end_incognito,
             commands::sessions::search_sessions,
             commands::sessions::fork_session,
             // Projects
@@ -239,8 +244,15 @@ pub fn run() {
             core::run::get_session_runs,
             core::run::get_run_steps,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                if let Ok(objects) = commands::objects::get_objects_dir(app) {
+                    let _ = commands::sessions::erase_incognito(&app.state::<Database>(), &objects);
+                }
+            }
+        });
 }
 
 #[cfg(test)]

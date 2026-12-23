@@ -17,7 +17,7 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } fro
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useShallow } from 'zustand/react/shallow';
 import { toolsOf, useSessionStore } from '@/stores/sessionStore';
-import { boxKey, useBox, useComposerStore } from '@/stores/composerStore';
+import { boxKey, INCOGNITO, useBox, useComposerStore } from '@/stores/composerStore';
 import { useProjectStore } from '@/stores/projectStore';
 import { useProviderStore } from '@/stores/providerStore';
 import { useUiStore } from '@/stores/uiStore';
@@ -34,6 +34,7 @@ interface ChatInputProps {
   sessionId: string;
   /** The project, on a page that has one. */
   projectId?: string;
+  incognito?: boolean;
   onSend: (content: string, attachments?: string) => void;
   onStop?: () => void;
   isStreaming?: boolean;
@@ -53,6 +54,7 @@ const CHARS_PER_TOKEN = 3.22;
 export function ChatInput({
   sessionId,
   projectId,
+  incognito,
   onSend,
   onStop,
   isStreaming,
@@ -67,7 +69,7 @@ export function ChatInput({
 }: ChatInputProps) {
   const { settings } = useSettingsStore();
   const setTools = useSessionStore((s) => s.setTools);
-  const key = boxKey(sessionId, projectId);
+  const key = incognito ? INCOGNITO : boxKey(sessionId, projectId);
   const { value, attachments, reading } = useBox(key);
   const update = useComposerStore((s) => s.update);
   const ask = useComposerStore((s) => s.ask);
@@ -403,7 +405,8 @@ export function ChatInput({
       )}
       <InputGroup
         className={cn(
-          'h-auto rounded-xl bg-card shadow-xs transition-shadow has-[textarea:focus-visible]:shadow-md',
+          'h-auto rounded-xl bg-card shadow-xs transition-shadow has-[textarea:focus-visible]:shadow-md has-[[data-slot=input-group-control]:focus-visible]:ring-0',
+          incognito && 'border-dashed',
           isContextCritical && 'border-destructive',
         )}
       >

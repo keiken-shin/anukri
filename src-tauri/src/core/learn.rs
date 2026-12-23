@@ -285,7 +285,7 @@ async fn read_piece(db: &Database, ctx: &ToolContext, num_ctx: usize, said: &[Sa
 pub async fn after_answer(app: &AppHandle, run_id: &str, ctx: &ToolContext, num_ctx: usize) {
     let db = app.state::<Database>();
     let db: &Database = &db;
-    if !switched_on(db) || busy(app) {
+    if !switched_on(db) || ledger::is_incognito(db, &ctx.session_id) || busy(app) {
         return;
     }
     let mut notes = Vec::new();
@@ -513,7 +513,7 @@ pub async fn unread_chats(db: State<'_, Database>) -> Result<Vec<String>, String
     let mut stmt = conn
         .prepare(
             "SELECT s.id FROM sessions s
-             WHERE s.archived = 0 AND EXISTS (SELECT 1 FROM messages m WHERE m.session_id = s.id AND m.role = 'assistant'
+             WHERE s.archived = 0 AND s.incognito = 0 AND EXISTS (SELECT 1 FROM messages m WHERE m.session_id = s.id AND m.role = 'assistant'
                              AND m.created_at > COALESCE((SELECT MAX(extracted_at) FROM graph_extractions g
                                                           WHERE g.session_id = s.id AND g.status = 'completed'), ''))
              ORDER BY s.updated_at DESC",

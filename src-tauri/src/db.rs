@@ -20,6 +20,8 @@ impl Database {
         // Enable WAL mode for better concurrent performance
         conn.execute_batch("PRAGMA journal_mode=WAL;")?;
         conn.execute_batch("PRAGMA foreign_keys=ON;")?;
+        // What is deleted is written over, or its words stay in the file.
+        conn.execute_batch("PRAGMA secure_delete=ON;")?;
         self.run_migrations(&conn)?;
         Ok(())
     }
@@ -196,6 +198,14 @@ impl Database {
             conn.execute_batch(include_str!("../migrations/020_archive.sql"))?;
             conn.execute(
                 "INSERT INTO schema_version (version, applied_at) VALUES (20, datetime('now'))",
+                [],
+            )?;
+        }
+
+        if version < 21 {
+            conn.execute_batch(include_str!("../migrations/021_incognito.sql"))?;
+            conn.execute(
+                "INSERT INTO schema_version (version, applied_at) VALUES (21, datetime('now'))",
                 [],
             )?;
         }

@@ -13,6 +13,9 @@ export interface Box {
 
 const EMPTY: Box = { value: '', attachments: [], reading: {} };
 
+/** The box of an incognito chat, and its place: `/chat/incognito`. */
+export const INCOGNITO = 'incognito';
+
 /** Which box this is: a chat's own, a project page's, or the new chat's. */
 export function boxKey(sessionId?: string | null, projectId?: string | null): string {
   return sessionId || (projectId ? `project:${projectId}` : '');
@@ -59,7 +62,7 @@ export const useComposerStore = create<ComposerStore>()(
       partialize: (s) => ({
         boxes: Object.fromEntries(
           Object.entries(s.boxes)
-            .filter(([, b]) => b.value.trim())
+            .filter(([k, b]) => k !== INCOGNITO && b.value.trim())
             .map(([k, b]) => [k, { ...EMPTY, value: b.value }]),
         ),
       }),

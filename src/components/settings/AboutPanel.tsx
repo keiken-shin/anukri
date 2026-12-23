@@ -15,7 +15,7 @@ export function AboutPanel() {
     <Settings>
       <Setting id="meaning" below>
         <p className="flex items-baseline gap-3">
-          <span lang="sa" className="text-3xl leading-normal">
+          <span lang="sa" className="font-devanagari text-4xl leading-normal font-semibold">
             अनुकृ
           </span>
           <span lang="sa-Latn" className="text-muted-foreground italic">

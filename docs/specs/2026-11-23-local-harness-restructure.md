@@ -1330,6 +1330,23 @@ Design approved 2026-12-23 and built the same day on the branch `feat/workspaces
   The proposal of round 1 was "Alongside": a full round, and a line that bends to its shape and stands beside it, which together make the letter a.
   Still to do before a public release with a new mark: a proper trademark search, and asking about ten people what they see.
   When a mark is picked: the mark in the app, the app icons, the browser tab icon, the README and its screenshots change with it.
+- T8.26 A quiet new chat page, with the cat. **done 2026-12-23.** `ChatWelcome.tsx`, `BoxCat.tsx`.
+  The greeting and the message box stand in the middle, and the cat of the first start sits on the box.
+  It looks at what you write or point at, lies down when nothing happens, purrs when you click it, and runs to the other end when you double-click it.
+  Only the greeting, the box and the cat are there at first. Ways to begin, recent chats, recent drafts and workspaces can be added, and the cat can be turned off.
+  A choice that a person made before stays.
+- T8.27 An incognito chat. **done 2026-12-23.** The button is at the top right of the new chat page.
+  The lights go out in the whole app, the cat closes both eyes, and the box has a dashed line.
+  The chat is in no list, no search, no notes and no graph, and the model does not get the notes or the graph. The model is told so, or it answered "noted" to a person it would not remember.
+  It gets no tools that leave something behind: no notes and no drafts. It cannot be forked.
+  It is deleted with its files when it ends, when the app closes, and at the next start after a crash. While it is there, the side bar has a way back to it.
+  Its words are written over in the database file, and the log of the database is emptied. Tested with a word that is easy to find: none was left after "End chat", after closing in the middle of an answer, and after a crash and a new start.
+  The words that are typed and not sent are not kept either.
+  **Known limit:** while the chat is open, it is on the disk like any other. With the web on, the search words still leave this computer. A file that the person saves stays.
+- T8.28 Small changes to the side bar and Settings. **done 2026-12-23.**
+  The side bar shows 12 chats outside workspaces, and "Show more" adds 12 more each time. The chat on the page is always in the list.
+  Settings has a new first part, "About you", with the name and the notes about you.
+  The name in its own letters uses Baloo 2, which is round like the drawn name. It is in the app only for that word (58 KB).
 
 ### Carried bugs, not yet scheduled
 - T9.1 Tools toggled before the first message are ignored. **fixed 2026-12-17.** Cause: a chat box with no chat yet keeps its switches under an empty id, and the first message creates the chat under a new id, so the switches were looked up under the wrong key. They now move to the new chat when it is created. Checked in the app: Web search switched on in a new chat, and the model searched on the first message.
@@ -1605,6 +1622,11 @@ The full critique is in `docs/design/2026-12-22-ux-critique.md`.
 - T9.73 With a source open beside a chat, a workspace name with a space broke into two lines. **done 2026-12-23.**
 - T9.74 The model that reads scanned pages (`glm-ocr`) stood in the list of chat models. **done 2026-12-23.**
 - T9.75 Try `qwen3.5:9b` and `qwen3.5:4b` with the document questions of the gate, because the first start offers them on smaller cards. **open, found 2026-12-23.** It needs a download of 6.6 and 3.3 GB.
+- T9.76 Deleting a chat left its attached files in the `objects` folder. **fixed 2026-12-23.** The files go with the chat now, but only when no fork, workspace or document still uses them.
+- T9.77 Files that chats deleted before T9.76 left behind are still in the `objects` folder. **open, found 2026-12-23.** They need the person's yes, because a deleted file does not come back.
+- T9.78 Compare models that read scanned pages: `glm-ocr`, PaddleOCR-VL, DeepSeek-OCR-2, and Tesseract, on the same real pages, some with handwriting. **open.** From an exploration of 2026-12-19. Measure the wrong words, the seconds for a page, and the memory.
+- T9.79 One interface for model servers, in Rust, with two kinds: Ollama, and any server that speaks the OpenAI format (llama.cpp, LM Studio). **open.** From the same exploration. After T9.75, because it only pays off when the small models are good enough.
+  Dropped from it: Unlimited-SVG. It turns a picture into lines, and does not draw from words.
 
 **Tried in the real app on 2026-12-23, after they stood as "not tested" for some days.** All of them work: attach a file with the Windows file picker, save to Word and to PDF with the Windows save window, a default persona in a new chat, the notes switch off and on, a YouTube video without captions (the answer says that it read only the description), and the last Delete button for chats and for a workspace.
 

@@ -24,6 +24,8 @@
 @import "@fontsource-variable/source-serif-4/wght-italic.css";
 @import "@fontsource/ibm-plex-mono/400.css";
 @import "@fontsource/ibm-plex-mono/500.css";
+/* Only for the name of the app in its own letters: round, like the drawn name and the cat. */
+@import "@fontsource/baloo-2/devanagari-600.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -250,6 +252,12 @@
   --color-zinc-950: oklch(0.97 0.004 85);
 }
 
+/* An incognito chat: the lights are out, on top of the dark theme. */
+.dark.incognito {
+  --background: oklch(0.13 0.006 262);
+  --card: oklch(0.165 0.006 262);
+}
+
 /*
   Accents the user can pick in Settings (data-accent on <html>).
   Neel is the default above. --accent-base is the light accent; in light mode it is
@@ -273,6 +281,7 @@
 @theme inline {
   --font-sans: "Atkinson Hyperlegible Next", "Segoe UI", system-ui, sans-serif;
   --font-document: "Source Serif 4 Variable", Georgia, "Times New Roman", serif;
+  --font-devanagari: "Baloo 2", "Nirmala UI", sans-serif;
   --font-mono: "IBM Plex Mono", "Cascadia Mono", Consolas, monospace;
 
   --color-paper: var(--paper);

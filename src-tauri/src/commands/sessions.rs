@@ -1,5 +1,6 @@
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
+use std::path::Path;
 use tauri::State;
 use crate::db::Database;
 
@@ -19,6 +20,8 @@ pub struct Session {
     pub tools: Option<String>,
     /// Put away: out of the side bar and the lists (T8.10).
     pub archived: bool,
+    /// Not kept: in no list, and deleted when it ends (T8.27).
+    pub incognito: bool,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -29,6 +32,8 @@ pub struct CreateSessionInput {
     pub model_id: Option<String>,
     pub provider_id: Option<String>,
     pub project_id: Option<String>,
+    #[serde(default)]
+    pub incognito: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -51,7 +56,7 @@ pub struct ForkSessionInput {
 }
 
 // Shared column list + row mapper so every SELECT stays in sync with the struct.
-const SESSION_COLS: &str = "id, title, tag, model_id, provider_id, is_pinned, preview, project_id, summary, summary_updated_at, tools, created_at, updated_at, archived";
+const SESSION_COLS: &str = "id, title, tag, model_id, provider_id, is_pinned, preview, project_id, summary, summary_updated_at, tools, created_at, updated_at, archived, incognito";
 
 fn map_session(row: &rusqlite::Row) -> rusqlite::Result<Session> {
     Ok(Session {
@@ -69,6 +74,7 @@ fn map_session(row: &rusqlite::Row) -> rusqlite::Result<Session> {
         created_at: row.get(11)?,
         updated_at: row.get(12)?,
         archived: row.get::<_, i32>(13)? != 0,
+        incognito: row.get::<_, i32>(14)? != 0,
     })
 }
 
@@ -76,7 +82,7 @@ fn map_session(row: &rusqlite::Row) -> rusqlite::Result<Session> {
 pub async fn get_sessions(db: State<'_, Database>) -> Result<Vec<Session>, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let sql = format!(
-        "SELECT {SESSION_COLS} FROM sessions ORDER BY is_pinned DESC, updated_at DESC"
+        "SELECT {SESSION_COLS} FROM sessions WHERE incognito = 0 ORDER BY is_pinned DESC, updated_at DESC"
     );
     let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
     let sessions = stmt.query_map([], map_session).map_err(|e| e.to_string())?;
@@ -113,10 +119,13 @@ pub async fn create_session(input: CreateSessionInput, db: State<'_, Database>) 
     let now = crate::core::now_rfc3339();
     let title = input.title.unwrap_or_else(|| "Untitled".to_string());
 
+    // A workspace learns from its chats, so an incognito chat is in none.
+    let project_id = input.project_id.filter(|_| !input.incognito);
+
     conn.execute(
-        "INSERT INTO sessions (id, title, model_id, provider_id, project_id, is_pinned, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?7)",
-        params![id, title, input.model_id, input.provider_id, input.project_id, now, now],
+        "INSERT INTO sessions (id, title, model_id, provider_id, project_id, is_pinned, created_at, updated_at, incognito)
+         VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?7, ?8)",
+        params![id, title, input.model_id, input.provider_id, project_id, now, now, input.incognito as i32],
     ).map_err(|e| e.to_string())?;
 
     Ok(Session {
@@ -127,11 +136,12 @@ pub async fn create_session(input: CreateSessionInput, db: State<'_, Database>) 
         provider_id: input.provider_id,
         is_pinned: false,
         preview: None,
-        project_id: input.project_id,
+        project_id,
         summary: None,
         summary_updated_at: None,
         tools: None,
         archived: false,
+        incognito: input.incognito,
         created_at: now.clone(),
         updated_at: now,
     })
@@ -199,15 +209,78 @@ pub async fn set_session_summary(id: String, summary: String, db: State<'_, Data
 }
 
 #[tauri::command]
-pub async fn delete_session(id: String, db: State<'_, Database>) -> Result<(), String> {
+pub async fn delete_session(id: String, app: tauri::AppHandle, db: State<'_, Database>) -> Result<(), String> {
+    let objects = crate::commands::objects::get_objects_dir(&app)?;
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
+    erase(&conn, &objects, &id)
+}
+
+/// Delete a chat, what was read from its files, and the files themselves.
+fn erase(conn: &rusqlite::Connection, objects: &Path, id: &str) -> Result<(), String> {
+    let text = |e: rusqlite::Error| e.to_string();
+    let mut files: Vec<String> = {
+        let mut stmt = conn.prepare("SELECT object_id FROM documents WHERE owner = ?1").map_err(text)?;
+        let rows = stmt.query_map(params![id], |r| r.get(0)).map_err(text)?;
+        rows.collect::<Result<_, _>>().map_err(text)?
+    };
+    {
+        let mut stmt = conn
+            .prepare("SELECT attachments FROM messages WHERE session_id = ?1 AND attachments IS NOT NULL")
+            .map_err(text)?;
+        let rows = stmt.query_map(params![id], |r| r.get::<_, String>(0)).map_err(text)?;
+        for json in rows.flatten() {
+            let all: Vec<serde_json::Value> = serde_json::from_str(&json).unwrap_or_default();
+            files.extend(all.iter().filter_map(|a| a["objectId"].as_str().map(String::from)));
+        }
+    }
+    let tx = conn.unchecked_transaction().map_err(text)?;
     // Documents attached in the chat are owned by its id, not tied by a
     // foreign key, so they go first.
-    conn.execute("DELETE FROM documents WHERE owner = ?1", params![id])
-        .map_err(|e| e.to_string())?;
-    conn.execute("DELETE FROM sessions WHERE id = ?1", params![id])
-        .map_err(|e| e.to_string())?;
+    tx.execute("DELETE FROM documents WHERE owner = ?1", params![id]).map_err(text)?;
+    tx.execute("DELETE FROM sessions WHERE id = ?1", params![id]).map_err(text)?;
+    tx.commit().map_err(text)?;
+
+    files.sort();
+    files.dedup();
+    for file in files {
+        // A fork shows the same files, and a workspace can have them too.
+        let used: bool = conn
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM messages WHERE attachments LIKE '%' || ?1 || '%')
+                     OR EXISTS (SELECT 1 FROM project_files WHERE object_id = ?1)
+                     OR EXISTS (SELECT 1 FROM documents WHERE object_id = ?1)",
+                params![file],
+                |r| r.get(0),
+            )
+            .map_err(text)?;
+        if let (false, Ok(name)) = (used, crate::commands::objects::safe_id(&file)) {
+            let _ = std::fs::remove_file(objects.join(name));
+        }
+    }
     Ok(())
+}
+
+/// Delete every incognito chat. Its words must not stay in the log of the
+/// database either, so the log is emptied too.
+pub fn erase_incognito(db: &Database, objects: &Path) -> Result<(), String> {
+    let conn = db.conn.lock().map_err(|e| e.to_string())?;
+    let ids: Vec<String> = {
+        let mut stmt = conn.prepare("SELECT id FROM sessions WHERE incognito = 1").map_err(|e| e.to_string())?;
+        let rows = stmt.query_map([], |r| r.get(0)).map_err(|e| e.to_string())?;
+        rows.collect::<Result<_, _>>().map_err(|e| e.to_string())?
+    };
+    if ids.is_empty() {
+        return Ok(());
+    }
+    for id in &ids {
+        erase(&conn, objects, id)?;
+    }
+    conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(())).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn end_incognito(app: tauri::AppHandle, db: State<'_, Database>) -> Result<(), String> {
+    erase_incognito(&db, &crate::commands::objects::get_objects_dir(&app)?)
 }
 
 #[tauri::command]
@@ -215,9 +288,9 @@ pub async fn search_sessions(query: String, db: State<'_, Database>) -> Result<V
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let pattern = format!("%{}%", query);
     let sql = format!(
-        "SELECT {SESSION_COLS} FROM sessions WHERE title LIKE ?1 OR preview LIKE ?1
+        "SELECT {SESSION_COLS} FROM sessions WHERE incognito = 0 AND (title LIKE ?1 OR preview LIKE ?1
          OR EXISTS (SELECT 1 FROM messages m WHERE m.session_id = sessions.id
-                    AND m.role IN ('user', 'assistant') AND m.content LIKE ?1)
+                    AND m.role IN ('user', 'assistant') AND m.content LIKE ?1))
          ORDER BY title LIKE ?1 DESC, updated_at DESC LIMIT 20"
     );
     let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
@@ -233,6 +306,9 @@ pub async fn fork_session(input: ForkSessionInput, db: State<'_, Database>) -> R
     let sql = format!("SELECT {SESSION_COLS} FROM sessions WHERE id = ?1");
     let orig_session: Session = conn.query_row(&sql, params![input.session_id], map_session)
         .map_err(|e| format!("Failed to find original session: {}", e))?;
+    if orig_session.incognito {
+        return Err("An incognito chat is not kept, so it has no copies.".into());
+    }
 
     // 2. Create new session
     let new_session_id = uuid::Uuid::new_v4().to_string();
@@ -316,6 +392,7 @@ pub async fn fork_session(input: ForkSessionInput, db: State<'_, Database>) -> R
         summary_updated_at: None,
         tools: orig_session.tools,
         archived: false,
+        incognito: false,
         created_at: now.clone(),
         updated_at: now,
     })
@@ -344,7 +421,7 @@ const FORKED_COLUMNS: &[&str] = &[
 
 #[cfg(test)]
 mod tests {
-    use super::{move_session, FORKED_COLUMNS};
+    use super::{erase, erase_incognito, move_session, FORKED_COLUMNS};
     use crate::db::Database;
 
     #[test]
@@ -400,5 +477,46 @@ mod tests {
         move_session(&conn, "s", "").unwrap();
         assert_eq!(of("SELECT project_id FROM sessions WHERE id = 's'"), None);
         assert!(move_session(&conn, "s", "gone").is_err(), "a workspace that is not there");
+    }
+
+    #[test]
+    fn a_deleted_chat_takes_its_files_and_its_words_along() {
+        let dir = std::env::temp_dir().join(format!("anukri-erase-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("t.db");
+        let db = Database::new(path.to_str().unwrap()).unwrap();
+        let [secret, shared, picture] = [(); 3].map(|_| uuid::Uuid::new_v4().to_string());
+        for f in [&secret, &shared, &picture] {
+            std::fs::write(dir.join(f), "x").unwrap();
+        }
+        {
+            let conn = db.conn.lock().unwrap();
+            conn.execute_batch(&format!(
+                "INSERT INTO sessions (id, title, created_at, updated_at, incognito) VALUES ('i', 'x', '', '', 1), ('n', 'y', '', '', 0), ('o', 'z', '', '', 0);
+                 INSERT INTO documents (object_id, owner, name, status, created_at, updated_at) VALUES ('{secret}', 'i', 'a.pdf', 'ready', '', '');
+                 INSERT INTO messages (id, session_id, role, content, created_at, sort_order, attachments) VALUES
+                   ('1', 'i', 'user', 'zebracorn', '', 0, '[{{\"objectId\":\"{secret}\"}},{{\"objectId\":\"{shared}\"}},{{\"objectId\":\"../t.db\"}}]'),
+                   ('2', 'n', 'user', 'kept', '', 0, '[{{\"objectId\":\"{shared}\"}}]'),
+                   ('3', 'o', 'user', 'gone', '', 0, '[{{\"objectId\":\"{picture}\"}}]');"
+            ))
+            .unwrap();
+        }
+        let words = || {
+            ["t.db", "t.db-wal"].iter().any(|f| {
+                std::fs::read(dir.join(f)).unwrap_or_default().windows(9).any(|w| w == b"zebracorn")
+            })
+        };
+        assert!(words(), "the test must be able to find them");
+        erase_incognito(&db, &dir).unwrap();
+        assert!(!words(), "the words are still in the file");
+        assert!(!dir.join(&secret).exists() && dir.join(&shared).exists() && path.exists());
+        let conn = db.conn.lock().unwrap();
+        assert_eq!(conn.query_row("SELECT COUNT(*) FROM sessions", [], |r| r.get::<_, i64>(0)).unwrap(), 2);
+        assert_eq!(conn.query_row("SELECT COUNT(*) FROM documents", [], |r| r.get::<_, i64>(0)).unwrap(), 0);
+        erase(&conn, &dir, "o").unwrap();
+        assert!(!dir.join(&picture).exists(), "a normal chat takes its pictures along too");
+        drop(conn);
+        drop(db);
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

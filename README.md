@@ -76,6 +76,7 @@ They are a dot and a dash, which is the letter A in Morse code.
 - Personas, so a chat can start with the voice and rules you set.
 - A knowledge graph that fills itself with the names, decisions and next steps from your chats. A new chat gets the parts that fit its question.
 - Long chats do not forget their start: older messages are summarized when they no longer fit.
+- An incognito chat is in no list, no notes and no graph, and it is deleted with its files when you end it or close the app.
 - With the web on, the model can search, open links, and read what is said in a YouTube video.
 - Drafts for longer pieces: they open beside the chat, you can edit them by hand, and every version is kept.
 - Code highlighting and LaTeX in answers.

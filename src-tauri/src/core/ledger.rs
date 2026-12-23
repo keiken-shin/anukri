@@ -275,6 +275,13 @@ pub fn project_for_session(db: &Database, session_id: &str) -> Option<String> {
     .filter(|p| !p.is_empty())
 }
 
+/// A chat that is not kept (T8.27). When it cannot be known, it is not one:
+/// the lists leave these chats out by themselves.
+pub fn is_incognito(db: &Database, session_id: &str) -> bool {
+    let Ok(conn) = db.conn.lock() else { return false };
+    conn.query_row("SELECT incognito FROM sessions WHERE id = ?1", params![session_id], |r| r.get(0)).unwrap_or(false)
+}
+
 /// The persona prompt for a session: its project's own, else the default one
 /// chosen in Settings. The default was shown and could be picked, but nothing
 /// ever read it, so it changed nothing (found with T9.40).

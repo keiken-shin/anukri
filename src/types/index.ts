@@ -15,6 +15,8 @@ export interface Session {
   tools?: string | null;
   /** Put away: out of the side bar and the lists (T8.10). */
   archived?: boolean;
+  /** Not kept: in no list, and deleted when it ends (T8.27). */
+  incognito?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -264,6 +266,7 @@ export interface AppSettings {
   ask_name: boolean;
   /** The first start was seen, or this person was here before it existed. */
   first_start_done: boolean;
+  start_cat: boolean;
   start_ideas: boolean;
   start_chats: boolean;
   start_drafts: boolean;

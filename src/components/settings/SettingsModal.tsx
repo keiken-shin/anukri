@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { flushSync } from 'react-dom';
-import { Cpu, Home, Info, Keyboard, MessageSquare, Search, Shield, SoundIcon, Sun, Users, X, type Icon } from '@/components/icons';
+import { Cpu, Home, Info, Keyboard, MessageSquare, PersonIcon, Search, Shield, SoundIcon, Sun, Users, X, type Icon } from '@/components/icons';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -17,10 +17,12 @@ import { PrivacyPanel } from './PrivacyPanel';
 import { findSettings, SECTIONS, SETTINGS, type SectionId, type SettingId } from './settings';
 import { ShortcutsPanel } from './ShortcutsPanel';
 import { StartPanel } from './StartPanel';
+import { YouPanel } from './YouPanel';
 import { VoicePanel } from './VoicePanel';
 
 const PARTS: Record<SectionId, { icon: Icon; panel: () => React.ReactNode }> = {
   appearance: { icon: Sun, panel: AppearancePanel },
+  you: { icon: PersonIcon, panel: YouPanel },
   start: { icon: Home, panel: StartPanel },
   chat: { icon: MessageSquare, panel: ChatPanel },
   personas: { icon: Users, panel: PersonasPanel },

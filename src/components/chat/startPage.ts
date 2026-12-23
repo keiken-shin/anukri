@@ -1,5 +1,6 @@
-/** What the start page can show, below the greeting. Each is a switch of its own. */
+/** What the start page can show, beside the greeting and the box. Each is a switch of its own. */
 export const START_PARTS = [
+  { key: 'start_cat', label: 'The cat' },
   { key: 'start_ideas', label: 'Ways to begin' },
   { key: 'start_chats', label: 'Recent chats' },
   { key: 'start_drafts', label: 'Recent drafts' },

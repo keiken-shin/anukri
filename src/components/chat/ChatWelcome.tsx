@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { MessageSquare, Settings, WorkspaceIcon, X } from '@/components/icons';
@@ -18,11 +18,13 @@ import {
 import { Input } from '@/components/ui/input';
 import type { Draft } from '@/stores/draftStore';
 import type { Project } from '@/types';
+import { boxKey, INCOGNITO, useBox } from '@/stores/composerStore';
 import { useProjectStore } from '@/stores/projectStore';
 import { useSessionStore } from '@/stores/sessionStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useUiStore } from '@/stores/uiStore';
 import { cn, formatRelativeTime } from '@/utils';
+import { BoxCat } from './BoxCat';
 import { greet, nextGreeting, START_PARTS } from './startPage';
 
 /** `attach`: the prompt is about a file, so the file window opens with it. */
@@ -41,7 +43,7 @@ function AskName() {
   const [name, setName] = useState('');
   return (
     <form
-      className="mb-6 flex max-w-sm items-center gap-2"
+      className="mx-auto mt-6 flex w-full max-w-sm items-center gap-2"
       onSubmit={async (e) => {
         e.preventDefault();
         if (!name.trim()) return;
@@ -72,13 +74,13 @@ function AskName() {
 }
 
 /** What this page shows, changed while you look at it. */
-function Choices() {
+export function StartChoices() {
   const { settings, updateSetting } = useSettingsStore();
   const openSettings = useUiStore((s) => s.openSettings);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm" className="-mr-1.5 shrink-0 text-muted-foreground" title="Choose what shows here" aria-label="Choose what shows here">
+        <Button variant="ghost" size="icon-sm" className="text-muted-foreground" title="Choose what shows here" aria-label="Choose what shows here">
           <Settings />
         </Button>
       </DropdownMenuTrigger>
@@ -96,17 +98,26 @@ function Choices() {
           </DropdownMenuCheckboxItem>
         ))}
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => openSettings('start')}>{settings.user_name ? 'Change your name' : 'Add your name'}</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => openSettings('you')}>{settings.user_name ? 'Change your name' : 'Add your name'}</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
 }
 
 /**
- * A chat before its first message (T8.13): what was worked on last, to go on
- * with in one click, and a few ways to begin something new.
+ * A chat before its first message (T8.13, T8.26): a greeting, the box, and the
+ * cat on it. What was worked on last and a few ways to begin can be added.
  */
-export function ChatWelcome({ onSuggestion }: { onSuggestion: (text: string, attach: boolean) => void }) {
+export function ChatWelcome({
+  incognito,
+  onSuggestion,
+  children,
+}: {
+  incognito: boolean;
+  onSuggestion: (text: string, attach: boolean) => void;
+  /** The message box. */
+  children: ReactNode;
+}) {
   const navigate = useNavigate();
   const sessions = useSessionStore((s) => s.sessions);
   const projects = useProjectStore((s) => s.projects);
@@ -114,6 +125,7 @@ export function ChatWelcome({ onSuggestion }: { onSuggestion: (text: string, att
   const openId = useUiStore((s) => s.draft?.id);
   const { settings, loaded } = useSettingsStore();
   const [greeting] = useState(() => nextGreeting(new Date().getHours()));
+  const typed = useBox(incognito ? INCOGNITO : boxKey()).value.length;
 
   const [drafts, setDrafts] = useState<Draft[]>([]);
   useEffect(() => {
@@ -156,76 +168,90 @@ export function ChatWelcome({ onSuggestion }: { onSuggestion: (text: string, att
   if (!loaded) return null;
 
   return (
-    <div className={cn(COLUMN, 'flex flex-1 flex-col justify-center py-10')}>
-      <div className="mb-2 flex items-start justify-between gap-4">
-        <h1 className="page-title min-w-0 break-words">{greet(back ? greeting : 'Welcome{}.', settings.user_name)}</h1>
-        <Choices />
+    <div className={cn(COLUMN, 'flex flex-1 flex-col justify-center pt-16 pb-10')}>
+      {/* The space below the title is the cat's: it also runs there. */}
+      <h1 className="page-title mb-16 text-center break-words">
+        {greet(incognito ? 'Just between us{}.' : back ? greeting : 'Welcome{}.', settings.user_name)}
+      </h1>
+      <div className="relative">
+        {settings.start_cat && <BoxCat asleep={incognito} typed={typed} />}
+        {children}
       </div>
-      <p className="mb-6 max-w-lg text-[15px] leading-relaxed text-muted-foreground">
-        {back
-          ? 'Ask anything, or give Anukri something to read.'
-          : 'A private place to read, think and write. Ask about your long documents, then write new ones from them. Your chats and documents are stored on this computer.'}
-      </p>
 
-      {settings.ask_name && !settings.user_name && <AskName />}
+      {incognito ? (
+        <p className="mx-auto mt-6 max-w-md text-center text-sm leading-relaxed text-muted-foreground">
+          Anukri does not keep this chat, and it does not use your notes here. The chat is deleted when you end it or close Anukri.
+        </p>
+      ) : (
+        <>
+          {!back && (
+            <p className="mx-auto mt-6 max-w-md text-center text-sm leading-relaxed text-muted-foreground">
+              Ask anything, or give Anukri something to read. Your chats and documents are stored on this computer.
+            </p>
+          )}
+          {settings.ask_name && !settings.user_name && <AskName />}
 
-      {settings.start_ideas && (
-        <div className="flex flex-wrap gap-2">
-          {STARTERS.map((s) => (
-            <Button key={s.label} variant="outline" size="sm" className="font-normal" onClick={() => onSuggestion(s.text, s.attach)}>
-              {s.label}
-            </Button>
-          ))}
-        </div>
+          {settings.start_ideas && (
+            <div className="mt-5 flex flex-wrap justify-center gap-2">
+              {STARTERS.map((s) => (
+                <Button key={s.label} variant="outline" size="sm" className="font-normal" onClick={() => onSuggestion(s.text, s.attach)}>
+                  {s.label}
+                </Button>
+              ))}
+            </div>
+          )}
+
+          {last.length > 0 && (
+            <section className="mt-10">
+              <h2 className="section-label mb-3">Pick up where you left off</h2>
+              <List>
+                {last.map((r) =>
+                  'chat' in r ? (
+                    <ListRow
+                      key={r.chat.id}
+                      icon={MessageSquare}
+                      title={r.chat.title}
+                      detail={place(r.chat.project_id)}
+                      end={`${formatRelativeTime(r.at)} ago`}
+                      onOpen={() => navigate(`/chat/${r.chat.id}`)}
+                    />
+                  ) : (
+                    <ListRow
+                      key={r.draft.id}
+                      icon={kindOf(r.draft.kind).icon}
+                      title={r.draft.title}
+                      detail={['Draft', kindName(r.draft), place(r.draft.project_id)].filter(Boolean).join(' · ')}
+                      end={`${formatRelativeTime(r.at)} ago`}
+                      active={openId === r.draft.id}
+                      onOpen={() => openDraft({ id: r.draft.id })}
+                    />
+                  ),
+                )}
+              </List>
+            </section>
+          )}
+
+          {workspaces.length > 0 && (
+            <section className="mt-10">
+              <h2 className="section-label mb-3">Your workspaces</h2>
+              <List>
+                {workspaces.map((w) => (
+                  <ListRow
+                    key={w.id}
+                    icon={WorkspaceIcon}
+                    title={w.name}
+                    detail={w.description}
+                    end={`${formatRelativeTime(w.at)} ago`}
+                    onOpen={() => navigate(`/workspaces/${w.id}`)}
+                  />
+                ))}
+              </List>
+            </section>
+          )}
+        </>
       )}
-
-      {last.length > 0 && (
-        <section className="mt-10">
-          <h2 className="section-label mb-3">Pick up where you left off</h2>
-          <List>
-            {last.map((r) =>
-              'chat' in r ? (
-                <ListRow
-                  key={r.chat.id}
-                  icon={MessageSquare}
-                  title={r.chat.title}
-                  detail={place(r.chat.project_id)}
-                  end={`${formatRelativeTime(r.at)} ago`}
-                  onOpen={() => navigate(`/chat/${r.chat.id}`)}
-                />
-              ) : (
-                <ListRow
-                  key={r.draft.id}
-                  icon={kindOf(r.draft.kind).icon}
-                  title={r.draft.title}
-                  detail={['Draft', kindName(r.draft), place(r.draft.project_id)].filter(Boolean).join(' · ')}
-                  end={`${formatRelativeTime(r.at)} ago`}
-                  active={openId === r.draft.id}
-                  onOpen={() => openDraft({ id: r.draft.id })}
-                />
-              ),
-            )}
-          </List>
-        </section>
-      )}
-
-      {workspaces.length > 0 && (
-        <section className="mt-10">
-          <h2 className="section-label mb-3">Your workspaces</h2>
-          <List>
-            {workspaces.map((w) => (
-              <ListRow
-                key={w.id}
-                icon={WorkspaceIcon}
-                title={w.name}
-                detail={w.description}
-                end={`${formatRelativeTime(w.at)} ago`}
-                onOpen={() => navigate(`/workspaces/${w.id}`)}
-              />
-            ))}
-          </List>
-        </section>
-      )}
+      {/* The middle of the page looks low, so the box stands a little higher. */}
+      <div className="h-[6vh] shrink-0" />
     </div>
   );
 }

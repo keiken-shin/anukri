@@ -5,6 +5,7 @@
  */
 
 export const SECTIONS = {
+  you: { group: 'You', title: 'About you', about: 'What Anukri calls you, and what it knows about you.' },
   appearance: { group: 'You', title: 'Appearance', about: 'How Anukri looks to you.' },
   start: { group: 'You', title: 'Start page', about: 'What you see when you open a new chat.' },
   chat: { group: 'You', title: 'Chat', about: 'What happens while you talk with Anukri.' },
@@ -32,8 +33,9 @@ export const SETTINGS = list({
   theme: { section: 'appearance', title: 'Theme', about: 'Light paper, dark ink, or the same as your computer.', words: 'dark light night mode system black white look' },
   accent: { section: 'appearance', title: 'Accent', about: "The color of buttons, links and the place you are. Neel is Anukri's own.", words: 'color colour blue green gray neel peacock graphite button' },
 
-  name: { section: 'start', title: 'Your name', about: 'Or a nickname. Anukri greets you with it.', words: 'nickname greeting hello call me user profile' },
-  start: { section: 'start', title: 'What it shows', about: 'Below the greeting.', words: 'home welcome customize recent chats drafts workspaces ideas suggestions greeting begin' },
+  name: { section: 'you', title: 'Your name', about: 'Or a nickname. Anukri greets you with it.', words: 'nickname greeting hello call me user profile account personalization' },
+  known: { section: 'you', title: 'Notes about you', about: 'What Anukri keeps in mind about you. You can change it or delete it.', words: 'personalization facts know profile account' },
+  start: { section: 'start', title: 'What it shows', about: 'With the greeting and the box.', words: 'home welcome customize recent chats drafts workspaces ideas suggestions greeting begin cat minimal' },
 
   notes: {
     section: 'chat',

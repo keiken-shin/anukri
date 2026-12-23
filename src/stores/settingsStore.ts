@@ -18,9 +18,11 @@ const DEFAULT_SETTINGS: AppSettings = {
   user_name: '',
   ask_name: true,
   first_start_done: false,
-  start_ideas: true,
-  start_chats: true,
-  start_drafts: true,
+  // A quiet page. What else it shows is chosen on the page itself.
+  start_cat: true,
+  start_ideas: false,
+  start_chats: false,
+  start_drafts: false,
   start_workspaces: false,
 };
 

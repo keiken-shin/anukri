@@ -10,6 +10,7 @@ import {
   Settings,
   MoreHorizontal,
   ArchiveIcon,
+  IncognitoIcon,
   WorkspaceIcon,
   ChevronRight,
 } from "@/components/icons";
@@ -18,7 +19,7 @@ import type { Session } from "@/types";
 import { useSessionStore } from "@/stores/sessionStore";
 import { useProjectStore } from "@/stores/projectStore";
 import { useUiStore } from "@/stores/uiStore";
-import { useComposerStore } from "@/stores/composerStore";
+import { INCOGNITO, useComposerStore } from "@/stores/composerStore";
 import { ChatMenu } from "@/components/chat/ChatMenu";
 import { ChosenBar } from "@/components/chat/ChosenBar";
 import { Tick } from "@/components/common/ListRow";
@@ -49,6 +50,8 @@ const MOD = navigator.platform.toLowerCase().includes("mac") ? "⌘" : "Ctrl";
 /** How many chats a project shows in the sidebar before "View all". */
 const PROJECT_CHATS_SHOWN = 5;
 const PROJECTS_SHOWN = 6;
+/** Chats outside workspaces: this many at first, and this many more each time. */
+const CHATS_SHOWN = 12;
 
 /** Chats outside projects, grouped by when they were last used. */
 function groupByDate(sessions: Session[]) {
@@ -83,7 +86,7 @@ export function AppSidebar() {
   const location = useLocation();
   const navigate = useNavigate();
   const { openSearch, openSettings } = useUiStore();
-  const { sessions: allSessions, updateSession } = useSessionStore();
+  const { sessions: allSessions, incognito, updateSession } = useSessionStore();
   const { projects: allProjects, touchProject, updateProject } = useProjectStore();
   const projects = useMemo(
     () => allProjects.filter((p) => !p.archived).sort((a, b) => Number(b.is_pinned) - Number(a.is_pinned)),
@@ -137,10 +140,10 @@ export function AppSidebar() {
 
   // A project's chats live under the project; Recent holds only loose chats.
   const pinned = useMemo(() => sessions.filter((s) => s.is_pinned), [sessions]);
-  const recentGroups = useMemo(
-    () => groupByDate(sessions.filter((s) => !s.project_id && !s.is_pinned)),
-    [sessions]
-  );
+  const [shown, setShown] = useState(CHATS_SHOWN);
+  const loose = useMemo(() => sessions.filter((s) => !s.project_id && !s.is_pinned), [sessions]);
+  // The chat on the page is always in the list, however old it is.
+  const recentGroups = groupByDate(loose.filter((s, i) => i < shown || path === `/chat/${s.id}`));
 
   // Open the project of the chat being read, so the current place is visible.
   const currentProjectId = useMemo(() => {
@@ -221,6 +224,15 @@ export function AppSidebar() {
                 </SidebarMenuButton>
               </SidebarMenuItem>
             ))}
+            {/* The way back to it, for as long as it is there. */}
+            {incognito && (
+              <SidebarMenuItem>
+                <SidebarMenuButton onClick={() => navigate(`/chat/${INCOGNITO}`)} isActive={path === `/chat/${INCOGNITO}`} tooltip="Incognito chat">
+                  <IncognitoIcon />
+                  <span>Incognito chat</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            )}
           </SidebarMenu>
         </SidebarGroup>
 
@@ -339,6 +351,20 @@ export function AppSidebar() {
               <SidebarMenu>{g.items.map(sessionItem)}</SidebarMenu>
             </SidebarGroup>
           ))}
+        {!collapsed && loose.length > CHATS_SHOWN && (
+          <SidebarGroup className="pt-0">
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  onClick={() => setShown(loose.length > shown ? shown + CHATS_SHOWN : CHATS_SHOWN)}
+                  className="text-xs text-muted-foreground"
+                >
+                  {loose.length > shown ? 'Show more' : 'Show less'}
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            </SidebarMenu>
+          </SidebarGroup>
+        )}
       </SidebarContent>
 
       <SidebarFooter className="border-t border-sidebar-border">
