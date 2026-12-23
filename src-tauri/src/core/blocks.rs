@@ -20,7 +20,8 @@
 //! model and tries again (`compact`). The old text is kept in
 //! `memory_block_history` first, and the result must pass mechanical checks,
 //! so a bad compaction is refused, and a good one can still be undone.
-//! `user_facts` always lives in the global scope; see `GLOBAL_LABEL`.
+//! `user_facts` lives in the global scope, unless the workspace is isolated;
+//! see `GLOBAL_LABEL`.
 
 use crate::db::Database;
 use rusqlite::params;
@@ -66,17 +67,24 @@ pub const BLOCKS: &[BlockSpec] = &[
 pub const RETIRED_LABEL: &str = "persona";
 
 /// The block that is about the person, not the work. It follows them into
-/// every chat, in a project or not (decided 2026-12-10, T2.16). The other
-/// blocks stay in their own scope, so a project's state is not shared with
-/// other projects unless the user copies it across.
+/// every chat, in a workspace or not (decided 2026-12-10, T2.16), except into
+/// an isolated workspace, which has its own (T8.2). The other blocks always
+/// stay in their own scope.
 pub const GLOBAL_LABEL: &str = "user_facts";
 
+/// Whether a workspace keeps to itself. A loose chat never does.
+pub fn is_isolated(db: &Database, scope: &str) -> bool {
+    let Ok(conn) = db.conn.lock() else { return true };
+    conn.query_row("SELECT isolated FROM projects WHERE id = ?1", params![scope], |r| r.get::<_, i64>(0))
+        .is_ok_and(|n| n != 0)
+}
+
 /// Where a block actually lives, given the scope a chat is in.
-fn home<'a>(scope: &'a str, label: &str) -> &'a str {
-    if label == GLOBAL_LABEL {
-        GLOBAL
+fn home(db: &Database, scope: &str, label: &str) -> String {
+    if label == GLOBAL_LABEL && !is_isolated(db, scope) {
+        GLOBAL.to_string()
     } else {
-        scope
+        scope.to_string()
     }
 }
 
@@ -120,16 +128,17 @@ impl Block {
 pub fn load(db: &Database, scope: &str) -> Result<Vec<Block>, String> {
     ensure(db, scope)?;
     ensure(db, GLOBAL)?;
+    let facts = home(db, scope, GLOBAL_LABEL);
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let mut stmt = conn
         .prepare(
             "SELECT id, scope, label, content, char_cap, updated_at
              FROM memory_blocks
-             WHERE (scope = ?1 AND label <> ?2) OR (scope = '' AND label = ?2)",
+             WHERE (scope = ?1 AND label <> ?2) OR (scope = ?3 AND label = ?2)",
         )
         .map_err(|e| e.to_string())?;
     let rows = stmt
-        .query_map(params![scope, GLOBAL_LABEL], |row| {
+        .query_map(params![scope, GLOBAL_LABEL, facts], |row| {
             Ok(Block {
                 id: row.get(0)?,
                 scope: row.get(1)?,
@@ -175,10 +184,11 @@ pub fn get(db: &Database, scope: &str, label: &str) -> Result<Block, String> {
 }
 
 fn write(db: &Database, scope: &str, label: &str, content: &str) -> Result<(), String> {
+    let home = home(db, scope, label);
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     conn.execute(
         "UPDATE memory_blocks SET content = ?1, updated_at = ?2 WHERE scope = ?3 AND label = ?4",
-        params![content, crate::core::now_rfc3339(), home(scope, label), label],
+        params![content, crate::core::now_rfc3339(), home, label],
     )
     .map_err(|e| e.to_string())?;
     Ok(())
@@ -293,11 +303,12 @@ fn save_history(db: &Database, scope: &str, label: &str, content: &str, reason: 
     if content.trim().is_empty() {
         return Ok(());
     }
+    let home = home(db, scope, label);
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     conn.execute(
         "INSERT INTO memory_block_history (scope, label, content, reason, created_at)
          VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![home(scope, label), label, content, reason, crate::core::now_rfc3339()],
+        params![home, label, content, reason, crate::core::now_rfc3339()],
     )
     .map_err(|e| e.to_string())?;
     Ok(())
@@ -305,10 +316,11 @@ fn save_history(db: &Database, scope: &str, label: &str, content: &str, reason: 
 
 /// How many earlier versions of a block can be restored.
 pub fn history_count(db: &Database, scope: &str, label: &str) -> usize {
+    let home = home(db, scope, label);
     let Ok(conn) = db.conn.lock() else { return 0 };
     conn.query_row(
         "SELECT COUNT(*) FROM memory_block_history WHERE scope = ?1 AND label = ?2",
-        params![home(scope, label), label],
+        params![home, label],
         |r| r.get::<_, i64>(0),
     )
     .map(|n| n as usize)
@@ -319,12 +331,13 @@ pub fn history_count(db: &Database, scope: &str, label: &str) -> usize {
 /// model. That version is taken off the history, so undoing twice steps back
 /// twice.
 pub fn undo(db: &Database, scope: &str, label: &str) -> Result<Block, String> {
+    let home = home(db, scope, label);
     let (id, content) = {
         let conn = db.conn.lock().map_err(|e| e.to_string())?;
         conn.query_row(
             "SELECT id, content FROM memory_block_history WHERE scope = ?1 AND label = ?2
              ORDER BY id DESC LIMIT 1",
-            params![home(scope, label), label],
+            params![home, label],
             |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)),
         )
         .map_err(|_| format!("\"{}\" has no earlier version to go back to.", label))?
@@ -473,6 +486,30 @@ mod tests {
         }
         let in_project = load(&d, "project-2").unwrap();
         assert_eq!(in_project.len(), 3, "still exactly one block per label");
+    }
+
+    #[test]
+    fn an_isolated_workspace_has_its_own_facts() {
+        let d = db();
+        d.conn
+            .lock()
+            .unwrap()
+            .execute(
+                "INSERT INTO projects (id, name, created_at, updated_at, isolated) VALUES ('iso', 'Iso', '', '', 1)",
+                [],
+            )
+            .unwrap();
+        append(&d, GLOBAL, "user_facts", "Lives in Oslo.").unwrap();
+        assert_eq!(get(&d, "iso", "user_facts").unwrap().content, "", "nothing comes in");
+
+        append(&d, "iso", "user_facts", "Client is Acme.").unwrap();
+        assert_eq!(get(&d, GLOBAL, "user_facts").unwrap().content, "Lives in Oslo.", "nothing goes out");
+
+        // Sharing it again gives it the global notes back; its own are kept.
+        d.conn.lock().unwrap().execute("UPDATE projects SET isolated = 0", []).unwrap();
+        assert_eq!(get(&d, "iso", "user_facts").unwrap().content, "Lives in Oslo.");
+        d.conn.lock().unwrap().execute("UPDATE projects SET isolated = 1", []).unwrap();
+        assert_eq!(get(&d, "iso", "user_facts").unwrap().content, "Client is Acme.");
     }
 
     #[test]

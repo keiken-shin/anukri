@@ -102,6 +102,8 @@ pub struct RunRow {
     pub unfound_sources: Option<i64>,
     /// What the project's checks said after the changes were applied, as JSON.
     pub checks: Option<String>,
+    /// The notes the app saved by itself after this answer, as JSON.
+    pub learned: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -508,7 +510,7 @@ async fn drive(
 ) -> RunOutcome {
     let db = app.state::<Database>();
     let db: &Database = &db;
-    let mut history = std::mem::take(&mut input.messages);
+    let history = std::mem::take(&mut input.messages);
     let mut parent = input.parent_message_id.clone();
     let mut steps = 0usize;
 
@@ -563,14 +565,17 @@ async fn drive(
         &input.session_id,
         crate::commands::objects::get_objects_dir(&app).ok().as_deref(),
     );
-    let mut assembled = context::assemble(
-        db,
-        context::Inputs {
+    // The start of a long chat may already be in a summary (T8.6). `whole` is
+    // kept, because a summary is found again by the messages it stands for.
+    let whole = history;
+    let recap = crate::core::recap::load(db, &input.session_id, &whole);
+    let mut inputs = context::Inputs {
             num_ctx,
             model_id: input.model_id.clone(),
             scope: ctx.scope.clone(),
             tools: tools_text.clone(),
             persona: ledger::persona_for_session(db, &input.session_id),
+            graph: crate::core::graph::for_prompt(db, &ctx.scope, &input.session_id, &query),
             // Read fresh on every step, so a task the person ticked off or
             // reworded while the run was thinking is what the model sees next.
             tasks: crate::core::tasks::list(db, &input.session_id)
@@ -621,10 +626,40 @@ async fn drive(
             documents_error,
             files: project_files.clone(),
             earlier_sessions: ledger::sibling_summaries(db, &input.session_id),
-            messages: history,
-        },
-    );
-    history = std::mem::take(&mut assembled.messages);
+            messages: whole[recap.as_ref().map_or(0, |r| r.covers)..].to_vec(),
+            recap: recap.as_ref().map(|r| r.text.clone()),
+    };
+    let mut assembled = context::assemble(db, inputs.clone());
+    if assembled.report.messages_dropped > 0 {
+        events::emit(
+            &app,
+            &RunEvent::StepStarted { run_id: run_id.clone(), idx: 0, step_kind: "recap".into(), tool_name: None },
+        );
+        // With the chat's own model and window: it is loaded, or about to be.
+        let wait = crate::core::recap::extend(
+            db,
+            &input.session_id,
+            &input.endpoint,
+            &input.model_id,
+            num_ctx,
+            assembled.report.chars_per_token,
+            assembled.chat_room,
+            &whole,
+            recap,
+        );
+        match or_cancelled(&cancel, wait).await {
+            Some(Ok(r)) => {
+                inputs.messages = whole[r.covers..].to_vec();
+                inputs.recap = Some(r.text);
+                assembled = context::assemble(db, inputs);
+            }
+            // The answer goes on without them, as it always did, and the page
+            // meter says that they were left out.
+            Some(Err(e)) => eprintln!("[recap] the older messages were left out: {}", e),
+            None => {}
+        }
+    }
+    let mut history = std::mem::take(&mut assembled.messages);
     ctx.sources.truncate(assembled.documents_kept);
     // A project file in the prompt is a source like a passage, numbered after
     // them (T9.24). Only the ones that went in: a number for a file the model
@@ -1150,6 +1185,26 @@ fn add_standing_tools(names: &mut Vec<String>, ctx: &ToolContext, remember: bool
     }
 }
 
+/// The window size from Settings.
+pub fn num_ctx_setting(db: &Database) -> usize {
+    ledger::setting(db, "ollama_num_ctx")
+        .and_then(|v| v.parse::<usize>().ok())
+        .filter(|c| *c > 0)
+        .unwrap_or(DEFAULT_NUM_CTX)
+}
+
+/// The model for the small jobs: the one chosen in Settings, or the chat's own.
+///
+/// A helper model that was removed from the server must not break the small
+/// jobs without a word; the chat's own model can do them.
+pub async fn helper_model(db: &Database, endpoint: &str, chat_model: &str) -> String {
+    let chosen = ledger::setting(db, "extraction_model").filter(|m| !m.trim().is_empty());
+    match chosen {
+        Some(m) if m == chat_model || crate::core::ollama::has_model(endpoint, &m).await => m,
+        _ => chat_model.to_string(),
+    }
+}
+
 // ── commands ──────────────────────────────────────────────────────────────────
 
 /// Start a run and return its id straight away.
@@ -1164,7 +1219,7 @@ pub async fn start_run(app: AppHandle, input: StartRunInput) -> Result<String, S
 
     let run_id = uuid::Uuid::new_v4().to_string();
 
-    let (step_cap, num_ctx, root, scope, helper_model) = {
+    let (step_cap, num_ctx, root, scope) = {
         let db = app.state::<Database>();
         let step_cap = input
             .step_cap
@@ -1174,35 +1229,17 @@ pub async fn start_run(app: AppHandle, input: StartRunInput) -> Result<String, S
             .filter(|c| *c > 0)
             .unwrap_or(DEFAULT_STEP_CAP);
 
-        let num_ctx = input
-            .num_ctx
-            .or_else(|| {
-                ledger::setting(&db, "ollama_num_ctx").and_then(|v| v.parse::<usize>().ok())
-            })
-            .filter(|c| *c > 0)
-            .unwrap_or(DEFAULT_NUM_CTX);
+        let num_ctx = input.num_ctx.filter(|c| *c > 0).unwrap_or_else(|| num_ctx_setting(&db));
 
         let root = ledger::workspace_root_for_session(&db, &input.session_id);
         let scope = ledger::project_for_session(&db, &input.session_id);
-        let helper_model = ledger::setting(&db, "extraction_model")
-            .filter(|m| !m.trim().is_empty())
-            .unwrap_or_else(|| input.model_id.clone());
-
         ledger::create_run(&db, &run_id, &input.session_id, &input.model_id, step_cap)?;
-        (step_cap, num_ctx, root, scope, helper_model)
+        (step_cap, num_ctx, root, scope)
     };
 
     let mut ctx = ToolContext::with_root(root).in_scope(scope);
     ctx.endpoint = input.endpoint.clone();
-    // A helper model that was removed from the server must not break the small
-    // jobs without a word; the chat's own model can do them.
-    ctx.helper_model = if helper_model == input.model_id
-        || crate::core::ollama::has_model(&input.endpoint, &helper_model).await
-    {
-        helper_model
-    } else {
-        input.model_id.clone()
-    };
+    ctx.helper_model = helper_model(&app.state::<Database>(), &input.endpoint, &input.model_id).await;
     ctx.session_id = input.session_id.clone();
     ctx.documents = crate::core::docs::names_for_session(&app.state::<Database>(), &input.session_id);
 
@@ -1274,6 +1311,8 @@ pub async fn start_run(app: AppHandle, input: StartRunInput) -> Result<String, S
     let spawn_run_id = run_id.clone();
     // Kept so the run can tidy up after itself. A worktree is only worth
     // holding on to while there is a diff waiting to be approved.
+    let learn_ctx = ctx.clone();
+    let chat_model = input.model_id.clone();
     tauri::async_runtime::spawn(async move {
         let outcome = drive(
             spawn_app.clone(),
@@ -1317,7 +1356,14 @@ pub async fn start_run(app: AppHandle, input: StartRunInput) -> Result<String, S
             }
         }
 
+        let answered = outcome.status == "done";
         spawn_app.state::<RunRegistry>().done(&spawn_run_id);
+
+        // Last, and only when the server is free again: what to keep from it.
+        if answered {
+            let window = crate::core::learn::window(&spawn_app.state::<Database>(), &learn_ctx.helper_model, &chat_model);
+            crate::core::learn::after_answer(&spawn_app, &spawn_run_id, &learn_ctx, window).await;
+        }
     });
 
     Ok(run_id)
@@ -1515,8 +1561,7 @@ pub async fn get_context_report(
 pub async fn get_run(run_id: String, db: State<'_, Database>) -> Result<Option<RunRow>, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let row = conn.query_row(
-        "SELECT id, session_id, model_id, status, step_cap, steps_used, error, started_at, ended_at
-         FROM runs WHERE id = ?1",
+        &format!("SELECT {RUN_COLS} FROM runs WHERE id = ?1"),
         params![run_id],
         map_run,
     );
@@ -1534,11 +1579,7 @@ pub async fn get_session_runs(
 ) -> Result<Vec<RunRow>, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let mut stmt = conn
-        .prepare(
-            "SELECT id, session_id, model_id, status, step_cap, steps_used, error, started_at, ended_at,
-                    unfound_sources, checks
-             FROM runs WHERE session_id = ?1 ORDER BY started_at DESC",
-        )
+        .prepare(&format!("SELECT {RUN_COLS} FROM runs WHERE session_id = ?1 ORDER BY started_at DESC"))
         .map_err(|e| e.to_string())?;
     let rows = stmt
         .query_map(params![session_id], map_run)
@@ -1577,6 +1618,11 @@ pub async fn get_run_steps(run_id: String, db: State<'_, Database>) -> Result<Ve
     rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
 }
 
+/// One list for both reads. `get_run` had its own, two columns short, so a
+/// reload never found the run that was still working (T9.58).
+const RUN_COLS: &str = "id, session_id, model_id, status, step_cap, steps_used, error, started_at, ended_at, \
+                        unfound_sources, checks, learned";
+
 fn map_run(row: &rusqlite::Row) -> rusqlite::Result<RunRow> {
     Ok(RunRow {
         id: row.get(0)?,
@@ -1590,6 +1636,7 @@ fn map_run(row: &rusqlite::Row) -> rusqlite::Result<RunRow> {
         ended_at: row.get(8)?,
         unfound_sources: row.get(9)?,
         checks: row.get(10)?,
+        learned: row.get(11)?,
     })
 }
 

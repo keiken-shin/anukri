@@ -15,6 +15,8 @@ pub struct Project {
     /// to it, and when it is empty they are not offered at all.
     pub workspace_root: Option<String>,
     pub is_pinned: bool,
+    /// Keeps its memory and its graph to itself (T8.2).
+    pub isolated: bool,
     pub last_opened_at: Option<String>,
     pub created_at: String,
     pub updated_at: String,
@@ -27,6 +29,8 @@ pub struct CreateProjectInput {
     pub instructions: Option<String>,
     pub color: Option<String>,
     pub persona_id: Option<String>,
+    #[serde(default)]
+    pub isolated: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -38,9 +42,10 @@ pub struct UpdateProjectInput {
     pub persona_id: Option<String>,
     pub workspace_root: Option<String>,
     pub is_pinned: Option<bool>,
+    pub isolated: Option<bool>,
 }
 
-const PROJECT_COLS: &str = "id, name, description, instructions, color, persona_id, workspace_root, is_pinned, last_opened_at, created_at, updated_at";
+const PROJECT_COLS: &str = "id, name, description, instructions, color, persona_id, workspace_root, is_pinned, last_opened_at, created_at, updated_at, isolated";
 
 fn map_project(row: &rusqlite::Row) -> rusqlite::Result<Project> {
     Ok(Project {
@@ -55,6 +60,7 @@ fn map_project(row: &rusqlite::Row) -> rusqlite::Result<Project> {
         last_opened_at: row.get(8)?,
         created_at: row.get(9)?,
         updated_at: row.get(10)?,
+        isolated: row.get::<_, i32>(11)? != 0,
     })
 }
 
@@ -86,12 +92,12 @@ pub async fn create_project(input: CreateProjectInput, db: State<'_, Database>) 
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let id = uuid::Uuid::new_v4().to_string();
     let now = crate::core::now_rfc3339();
-    let name = input.name.unwrap_or_else(|| "Untitled Project".to_string());
+    let name = input.name.unwrap_or_else(|| "Untitled workspace".to_string());
 
     conn.execute(
-        "INSERT INTO projects (id, name, description, instructions, color, persona_id, is_pinned, last_opened_at, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, ?7, ?8, ?9)",
-        params![id, name, input.description, input.instructions, input.color, input.persona_id, now, now, now],
+        "INSERT INTO projects (id, name, description, instructions, color, persona_id, is_pinned, last_opened_at, created_at, updated_at, isolated)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, ?7, ?8, ?9, ?10)",
+        params![id, name, input.description, input.instructions, input.color, input.persona_id, now, now, now, input.isolated as i32],
     ).map_err(|e| e.to_string())?;
 
     Ok(Project {
@@ -103,6 +109,7 @@ pub async fn create_project(input: CreateProjectInput, db: State<'_, Database>) 
         persona_id: input.persona_id,
         workspace_root: None,
         is_pinned: false,
+        isolated: input.isolated,
         last_opened_at: Some(now.clone()),
         created_at: now.clone(),
         updated_at: now,
@@ -147,6 +154,10 @@ pub async fn update_project(id: String, input: UpdateProjectInput, db: State<'_,
         conn.execute("UPDATE projects SET is_pinned = ?1, updated_at = ?2 WHERE id = ?3",
             params![is_pinned as i32, now, id]).map_err(|e| e.to_string())?;
     }
+    if let Some(isolated) = input.isolated {
+        conn.execute("UPDATE projects SET isolated = ?1, updated_at = ?2 WHERE id = ?3",
+            params![isolated as i32, now, id]).map_err(|e| e.to_string())?;
+    }
     Ok(())
 }
 
@@ -170,6 +181,20 @@ pub async fn delete_project(id: String, db: State<'_, Database>) -> Result<(), S
     // key (the global scope is ''), so they would outlive it unseen.
     conn.execute("DELETE FROM memory_blocks WHERE scope = ?1", params![id])
         .map_err(|e| e.to_string())?;
+    conn.execute("DELETE FROM memory_block_history WHERE scope = ?1", params![id])
+        .map_err(|e| e.to_string())?;
+    // Its part of the graph. What an isolated workspace held must not come out
+    // because the workspace is gone; a shared one's ideas stay in the global
+    // graph, where they already were.
+    for table in ["graph_edges", "graph_nodes"] {
+        conn.execute(
+            &format!("DELETE FROM {table} WHERE project_id IN (SELECT id FROM projects WHERE id = ?1 AND isolated = 1)"),
+            params![id],
+        )
+        .map_err(|e| e.to_string())?;
+        conn.execute(&format!("UPDATE {table} SET project_id = NULL WHERE project_id = ?1"), params![id])
+            .map_err(|e| e.to_string())?;
+    }
     // The same for the documents read from its files. The chats stay, so
     // documents attached in them stay too.
     conn.execute("DELETE FROM documents WHERE owner = ?1", params![id])

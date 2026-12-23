@@ -153,7 +153,10 @@ pub fn run() {
             commands::graph::update_node_metadata,
             commands::graph::delete_graph_node,
             commands::graph::delete_graph_edge,
-            commands::graph::record_graph_extraction,
+            core::learn::unread_chats,
+            core::learn::read_chat,
+            core::learn::remember_message,
+            core::learn::forget_note,
             // Settings
             commands::settings::get_settings,
             commands::settings::get_setting,

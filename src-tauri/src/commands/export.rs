@@ -4,6 +4,7 @@ use tauri::State;
 use crate::db::Database;
 use crate::commands::sessions::Session;
 use crate::commands::graph::{GraphNode, GraphEdge};
+use crate::core::graph::GLOBAL_ROWS;
 
 // ─── Export Types ──────────────────────────────────────────────────────────
 
@@ -105,7 +106,7 @@ pub async fn export_graph_json(db: State<'_, Database>) -> Result<String, String
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
 
     let mut node_stmt = conn.prepare(
-        "SELECT id, label, category, color, x, y, metadata, created_at, updated_at FROM graph_nodes"
+        &format!("SELECT id, label, category, color, x, y, metadata, created_at, updated_at FROM graph_nodes WHERE {GLOBAL_ROWS}")
     ).map_err(|e| e.to_string())?;
 
     let nodes: Vec<GraphNode> = node_stmt.query_map([], |row| {
@@ -119,7 +120,7 @@ pub async fn export_graph_json(db: State<'_, Database>) -> Result<String, String
     .collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
 
     let mut edge_stmt = conn.prepare(
-        "SELECT id, source_id, target_id, label, metadata, created_at FROM graph_edges"
+        &format!("SELECT id, source_id, target_id, label, metadata, created_at FROM graph_edges WHERE {GLOBAL_ROWS}")
     ).map_err(|e| e.to_string())?;
 
     let edges: Vec<GraphEdge> = edge_stmt.query_map([], |row| {

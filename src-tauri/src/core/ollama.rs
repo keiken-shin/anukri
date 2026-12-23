@@ -67,17 +67,46 @@ pub async fn has_model(endpoint: &str, model: &str) -> bool {
 /// model spends its output budget on hidden reasoning first, which the Phase 0
 /// gate found can leave the answer empty.
 pub async fn chat_once(endpoint: &str, model: &str, system: &str, user: &str) -> Result<String, String> {
-    let body = json!({
+    one_reply(endpoint, small_job(model, SMALL_CTX, system, user), false).await
+}
+
+/// Room for a small job.
+pub const SMALL_CTX: usize = 8192;
+
+fn small_job(model: &str, num_ctx: usize, system: &str, user: &str) -> Value {
+    json!({
         "model": model,
         "stream": false,
         "think": false,
-        "options": { "temperature": 0, "num_ctx": 8192 },
+        "options": { "temperature": 0, "num_ctx": num_ctx },
         "messages": [
             { "role": "system", "content": system },
             { "role": "user", "content": user },
         ],
-    });
-    one_reply(endpoint, body, false).await
+    })
+}
+
+/// `chat_once` with a chosen window. Ollama loads a model again when the
+/// window changes, so a job for the chat's own model must ask for the chat's.
+pub async fn chat_once_in(endpoint: &str, model: &str, num_ctx: usize, system: &str, user: &str) -> Result<String, String> {
+    one_reply(endpoint, small_job(model, num_ctx, system, user), false).await
+}
+
+/// Ask once for an answer in the shape of `schema`. Ollama holds the model to
+/// it, so what comes back always parses, though what it says still needs
+/// checking.
+pub async fn chat_json(
+    endpoint: &str,
+    model: &str,
+    num_ctx: usize,
+    system: &str,
+    user: &str,
+    schema: Value,
+) -> Result<Value, String> {
+    let mut body = small_job(model, num_ctx, system, user);
+    body["format"] = schema;
+    let out = one_reply(endpoint, body, false).await?;
+    serde_json::from_str(&out).map_err(|e| format!("The model's answer was not in the asked shape: {}", e))
 }
 
 /// The model that reads text from a picture of a page.

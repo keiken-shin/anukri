@@ -29,8 +29,8 @@ pub fn definitions() -> Vec<Value> {
                 "name": APPEND,
                 "description": format!(
                     "Add a line to one of your memory blocks, so it is still there in a later \
-                     chat. Blocks: {} Write short, true statements. user_facts is shared by \
-                     every chat; the others belong to this project. If a block is full it is \
+                     chat. Blocks: {} Write short, true statements. user_facts is about \
+                     the person; the others are about this piece of work. If a block is full it is \
                      shortened first; use {} to correct or remove a line.",
                     purposes, REPLACE
                 ),

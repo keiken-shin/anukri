@@ -36,7 +36,7 @@ pub enum RunEvent {
     StepStarted {
         run_id: String,
         idx: usize,
-        /// "model" or "tool". Named `step_kind` and not `kind` because `kind`
+        /// "model", "tool" or "recap". Named `step_kind` and not `kind` because `kind`
         /// is already the tag that says which event this is.
         step_kind: String,
         tool_name: Option<String>,
@@ -107,6 +107,15 @@ pub enum RunEvent {
         steps_used: usize,
         error: Option<String>,
     },
+    /// The app kept something from this chat by itself, after the answer.
+    Learned {
+        run_id: String,
+        session_id: String,
+        notes: Vec<crate::core::learn::Note>,
+        /// How many ideas and links are new in the graph.
+        ideas: usize,
+        links: usize,
+    },
 }
 
 impl RunEvent {
@@ -124,6 +133,7 @@ impl RunEvent {
             RunEvent::MessageSaved { .. } => "message_saved",
             RunEvent::StepFinished { .. } => "step_finished",
             RunEvent::RunFinished { .. } => "run_finished",
+            RunEvent::Learned { .. } => "learned",
         }
     }
 
@@ -144,7 +154,8 @@ impl RunEvent {
             | RunEvent::PermissionResolved { run_id, .. }
             | RunEvent::MessageSaved { run_id, .. }
             | RunEvent::StepFinished { run_id, .. }
-            | RunEvent::RunFinished { run_id, .. } => run_id,
+            | RunEvent::RunFinished { run_id, .. }
+            | RunEvent::Learned { run_id, .. } => run_id,
         }
     }
 }

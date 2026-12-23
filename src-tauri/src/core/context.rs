@@ -49,6 +49,8 @@ pub enum Kind {
     Tools,
     Persona,
     Memory,
+    /// The start of this chat in short, when it no longer fits whole.
+    Recap,
     /// The plan for this chat, which the harness owns and the model is shown
     /// every step. Near the front on purpose: a plan the model cannot see is
     /// the same as no plan, so it is never the section that gets cut.
@@ -61,6 +63,8 @@ pub enum Kind {
     /// How this project checks itself, read from its own `package.json` and
     /// `Cargo.toml`. Only present when the run can change files.
     ProjectChecks,
+    /// What earlier chats said about the things the question names.
+    Graph,
     /// What each file in the project defines, and on which line. Only present
     /// when the run has file tools to act on it with.
     CodeMap,
@@ -77,14 +81,16 @@ impl Kind {
             Kind::Tools => "tool definitions",
             Kind::Persona => "persona",
             Kind::Memory => "memory",
+            Kind::Recap => "summary of the older messages",
             Kind::Tasks => "task list",
             Kind::Drafts => "drafts",
-            Kind::ProjectInstructions => "project instructions",
+            Kind::ProjectInstructions => "workspace instructions",
             Kind::ProjectChecks => "working on this project",
+            Kind::Graph => "links from earlier chats",
             Kind::CodeMap => "code map",
             Kind::Conversation => "conversation",
             Kind::Documents => "document passages",
-            Kind::Files => "project files",
+            Kind::Files => "workspace files",
             Kind::EarlierSessions => "earlier sessions",
         }
     }
@@ -124,6 +130,7 @@ pub struct ContextReport {
 }
 
 /// Everything the assembler needs, gathered by the caller.
+#[derive(Clone)]
 pub struct Inputs {
     pub num_ctx: usize,
     pub model_id: String,
@@ -131,6 +138,11 @@ pub struct Inputs {
     /// The tool definitions exactly as they will be sent, or empty.
     pub tools: String,
     pub persona: Option<String>,
+    /// The start of this chat in short. The messages it stands for are not in
+    /// `messages`.
+    pub recap: Option<String>,
+    /// What earlier chats said about the things the question names.
+    pub graph: Option<String>,
     /// The plan for this chat, already rendered. Short by construction: at
     /// most twenty lines of at most two hundred characters.
     pub tasks: Option<String>,
@@ -324,6 +336,13 @@ pub fn assemble(db: &Database, input: Inputs) -> Assembled {
         }
     }
 
+    if let Some(r) = input.recap.as_ref().filter(|r| !r.trim().is_empty()) {
+        candidates.push(Section {
+            kind: Kind::Recap,
+            text: format!("# Earlier in this chat\nThe older messages no longer fit. This is what they said.\n{}", r.trim()),
+        });
+    }
+
     if let Some(t) = input.tasks.as_ref().filter(|t| !t.trim().is_empty()) {
         candidates.push(Section { kind: Kind::Tasks, text: t.trim().to_string() });
     }
@@ -346,6 +365,10 @@ pub fn assemble(db: &Database, input: Inputs) -> Assembled {
             kind: Kind::ProjectChecks,
             text: text.trim().to_string(),
         });
+    }
+
+    if let Some(g) = input.graph.as_ref().filter(|g| !g.trim().is_empty()) {
+        candidates.push(Section { kind: Kind::Graph, text: g.trim().to_string() });
     }
 
     // Before the passages, and deliberately.
@@ -626,14 +649,20 @@ pub fn assemble(db: &Database, input: Inputs) -> Assembled {
 /// it. Ollama rejects an orphan tool result, so a trim that split the pair
 /// would turn a long chat into a hard error.
 fn trim_messages(messages: Vec<ChatMessage>, room: usize, cpt: f64) -> (Vec<ChatMessage>, usize) {
+    let start = first_that_fits(&messages, room, cpt);
+    (messages[start..].to_vec(), start)
+}
+
+/// Where the newest messages that fit begin. See `trim_messages`.
+pub fn first_that_fits(messages: &[ChatMessage], room: usize, cpt: f64) -> usize {
     if messages.is_empty() {
-        return (messages, 0);
+        return 0;
     }
 
     let costs: Vec<usize> = messages.iter().map(|m| message_tokens(m, cpt)).collect();
     let total: usize = costs.iter().sum();
     if total <= room {
-        return (messages, 0);
+        return 0;
     }
 
     // Walk back from the newest, taking what fits.
@@ -653,7 +682,7 @@ fn trim_messages(messages: Vec<ChatMessage>, room: usize, cpt: f64) -> (Vec<Chat
         start += 1;
     }
 
-    (messages[start..].to_vec(), start)
+    start
 }
 
 /// Save what was decided, so a bad answer can be traced to its prompt.
@@ -719,6 +748,8 @@ mod tests {
             scope: String::new(),
             tools: String::new(),
             persona: None,
+            recap: None,
+            graph: None,
             tasks: None,
             drafts: None,
             project_instructions: None,

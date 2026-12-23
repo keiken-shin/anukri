@@ -184,6 +184,14 @@ impl Database {
             )?;
         }
 
+        if version < 19 {
+            conn.execute_batch(include_str!("../migrations/019_workspaces.sql"))?;
+            conn.execute(
+                "INSERT INTO schema_version (version, applied_at) VALUES (19, datetime('now'))",
+                [],
+            )?;
+        }
+
         Ok(())
     }
 }
