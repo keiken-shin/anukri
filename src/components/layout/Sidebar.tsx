@@ -168,7 +168,7 @@ export function AppSidebar() {
             className={MENU_OPEN}
           >
             {choosing && <Tick on={!!chosen(s.id)} />}
-            <span className="truncate">{s.title}</span>
+            <span>{s.title}</span>
           </SidebarMenuButton>
           {!choosing && <ChatMenu chat={s} trigger={dots(`More for ${s.title}`)} onRename={() => setEditingSessionId(s.id)} />}
         </>
@@ -255,7 +255,7 @@ export function AppSidebar() {
                             isActive={path === `/workspaces/${p.id}`}
                             className={cn("pl-8", MENU_OPEN)}
                           >
-                            <span className="truncate">{p.name}</span>
+                            <span>{p.name}</span>
                           </SidebarMenuButton>
                           <CollapsibleTrigger asChild>
                             <SidebarMenuAction
@@ -286,10 +286,10 @@ export function AppSidebar() {
                                     data-chat={s.id}
                                     aria-pressed={chosen(s.id)}
                                     isActive={chosen(s.id) ?? path === `/chat/${s.id}`}
-                                    className={cn("cursor-pointer pr-7", MENU_OPEN)}
+                                    className={cn("cursor-pointer row-on:has-[~[aria-haspopup=menu]]:pr-7", MENU_OPEN)}
                                   >
                                     {choosing && <Tick on={!!chosen(s.id)} />}
-                                    <span className="truncate">{s.title}</span>
+                                    <span>{s.title}</span>
                                   </SidebarMenuSubButton>
                                   {!choosing && (
                                     <ChatMenu

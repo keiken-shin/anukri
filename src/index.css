@@ -27,6 +27,25 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* A side bar row in use: the pointer or the keyboard is on it, or its menu is
+   open. Only the row itself, not the rows inside it. */
+@custom-variant row-on (li:has(> [data-sidebar]:is(:hover, :focus-visible), > [aria-haspopup="menu"][aria-expanded="true"]) > &);
+
+/* One line that fades out at its end when it is too long. The timeline runs
+   only when there is more text than room, so a name that fits stays whole. */
+@utility fade-end {
+  overflow: hidden;
+  white-space: nowrap;
+  animation: fade-end linear both;
+  animation-timeline: scroll(self inline);
+}
+@keyframes fade-end {
+  from,
+  to {
+    mask-image: linear-gradient(to left, transparent, black 2rem);
+  }
+}
+
 /*
  * Anukri design tokens.
  *
