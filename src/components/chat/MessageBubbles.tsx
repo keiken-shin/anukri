@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { memo, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
@@ -6,22 +6,16 @@ import rehypeKatex from 'rehype-katex';
 import 'katex/dist/katex.min.css';
 import {
   Copy,
-  RotateCcw,
   Pencil,
   Check,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Brain,
-  GitBranch,
-  Wrench,
 } from 'lucide-react';
-import { cn, parseThinking } from '@/utils';
+import { cn } from '@/utils';
 import type { Message } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { CitationChip, remarkCitations, type Source } from './Citations';
 import { AttachmentThumbnail } from './AttachmentThumbnail';
 
@@ -59,28 +53,6 @@ export function ActionButton({
   );
 }
 
-/** The model's thinking, folded away under one line. */
-function ThinkingBlock({ text, live, defaultOpen }: { text: string; live?: boolean; defaultOpen?: boolean }) {
-  const [open, setOpen] = useState(!!defaultOpen);
-  useEffect(() => {
-    if (live) setOpen(true);
-  }, [live]);
-  return (
-    <Collapsible open={open} onOpenChange={setOpen} className="mb-3 rounded-r-lg border-l-2 border-primary bg-sidebar/40 py-1 pr-2 pl-2">
-      <CollapsibleTrigger asChild>
-        <Button variant="ghost" size="sm" className="h-7 w-full justify-start gap-2 px-2 text-xs font-medium text-muted-foreground">
-          <Brain className={cn('text-primary', live && 'animate-pulse')} />
-          {live ? 'Thinking' : 'Thought process'}
-          <ChevronDown className={cn('ml-auto transition-transform', open && 'rotate-180')} />
-        </Button>
-      </CollapsibleTrigger>
-      <CollapsibleContent className="border-t px-2 pt-2 pb-1 text-xs leading-relaxed text-muted-foreground">
-        <MarkdownRenderer content={text + (live ? ' █' : '')} />
-      </CollapsibleContent>
-    </Collapsible>
-  );
-}
-
 /** A fenced code block with a copy button that confirms. */
 function CodeBlock({ code }: { code: string }) {
   const [copied, setCopied] = useState(false);
@@ -107,20 +79,18 @@ function CodeBlock({ code }: { code: string }) {
   );
 }
 
-export const MarkdownRenderer = ({
+/** `memo`: drawing it again makes new elements, which drops the reader's
+ *  selection, and a long chat would redraw every answer for every word. */
+export const MarkdownRenderer = memo(function MarkdownRenderer({
   content,
   messageId = 'unknown',
-  messageIndex = -1,
-  isStreaming = false,
   sources = null,
 }: {
   content: string;
   messageId?: string;
-  messageIndex?: number;
-  isStreaming?: boolean;
   /** The passages the answer was given; its [n] marks become source chips. */
   sources?: Source[] | null;
-}) => {
+}) {
   return (
     <ReactMarkdown
       remarkPlugins={sources ? [remarkGfm, remarkMath, remarkCitations] : [remarkGfm, remarkMath]}
@@ -147,10 +117,16 @@ export const MarkdownRenderer = ({
         ul: ({ children }) => (
           <ul className="mb-3 list-disc space-y-1.5 pl-5 marker:text-muted-foreground [&_ol]:mt-1 [&_ul]:mt-1">{children}</ul>
         ),
-        ol: ({ children }) => (
-          <ol className="mb-3 list-decimal space-y-1.5 pl-5 marker:text-muted-foreground [&_ol]:mt-1 [&_ul]:mt-1">{children}</ol>
+        ol: ({ children, start }) => (
+          // `start`: a list broken by a code block goes on at 4, not again at 1.
+          <ol start={start} className="mb-3 list-decimal space-y-1.5 pl-5 marker:text-muted-foreground [&_ol]:mt-1 [&_ul]:mt-1">{children}</ol>
         ),
-        li: ({ children }) => <li className="pl-1 leading-relaxed [&>p]:mb-1.5">{children}</li>,
+        // A checklist line has its box for a marker, so it gets no bullet too.
+        li: ({ children, className }) => (
+          <li className={cn('pl-1 leading-relaxed [&>p]:mb-1.5', className?.includes('task-list-item') && '-ml-5 list-none')}>
+            {children}
+          </li>
+        ),
         h1: ({ children }) => <h1 className="mt-5 mb-3 text-xl font-semibold text-foreground first:mt-0">{children}</h1>,
         h2: ({ children }) => <h2 className="mt-5 mb-2 text-lg font-semibold text-foreground first:mt-0">{children}</h2>,
         h3: ({ children }) => <h3 className="mt-4 mb-2 text-base font-semibold text-foreground first:mt-0">{children}</h3>,
@@ -203,7 +179,7 @@ export const MarkdownRenderer = ({
       {content}
     </ReactMarkdown>
   );
-};
+});
 
 /** "< 2 / 3 >" for an answer or question that has more than one version. */
 export function VariantSwitch({
@@ -238,7 +214,7 @@ interface UserMessageProps {
   onSwitchVariant?: (direction: 'prev' | 'next') => void;
 }
 
-export function UserMessage({ message, onEdit }: UserMessageProps) {
+export function UserMessage({ message, onEdit, variantIndex, totalVariants, onSwitchVariant }: UserMessageProps) {
   const [editing, setEditing] = useState(false);
   const [editValue, setEditValue] = useState(message?.content || '');
 
@@ -333,6 +309,10 @@ export function UserMessage({ message, onEdit }: UserMessageProps) {
             </div>
             <div className="absolute right-0 -bottom-8 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
               <span className="font-mono text-[10px] text-muted-foreground select-none">{timeOf(message.created_at)}</span>
+              {/* An edited question keeps its first version, and this is the way back to it. */}
+              {totalVariants !== undefined && totalVariants > 1 && variantIndex !== undefined && (
+                <VariantSwitch index={variantIndex} total={totalVariants} onSwitch={onSwitchVariant} />
+              )}
               {onEdit && (
                 <ActionButton label="Edit message" onClick={() => setEditing(true)}>
                   <Pencil />
@@ -342,132 +322,6 @@ export function UserMessage({ message, onEdit }: UserMessageProps) {
           </div>
         )}
       </div>
-    </div>
-  );
-}
-
-interface AssistantMessageProps {
-  message: Message;
-  onCopy?: () => void;
-  onRegenerate?: () => void;
-  onFork?: () => void;
-  isLast?: boolean;
-  variantIndex?: number;
-  totalVariants?: number;
-  onSwitchVariant?: (direction: 'prev' | 'next') => void;
-  isIntermediate?: boolean;
-}
-
-export function AssistantMessage({
-  message,
-  onCopy,
-  onRegenerate,
-  onFork,
-  isLast,
-  variantIndex,
-  totalVariants,
-  onSwitchVariant,
-  isIntermediate,
-}: AssistantMessageProps) {
-  const [copied, setCopied] = useState(false);
-
-  if (!message) return null;
-
-  const { thinking, content: mainContent } = parseThinking(message.content);
-
-  const handleCopy = async () => {
-    await navigator.clipboard.writeText(mainContent);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-    onCopy?.();
-  };
-
-  let toolCalls: any[] = [];
-  try {
-    if (message.tool_calls) toolCalls = JSON.parse(message.tool_calls);
-  } catch {
-    toolCalls = [];
-  }
-
-  return (
-    <div className={cn('group', isIntermediate ? 'mb-2' : 'mb-6')}>
-      {thinking && <ThinkingBlock text={thinking} />}
-
-      {toolCalls.length > 0 && (
-        <div className="mb-3 flex items-center gap-2 rounded-r-lg border-l-2 border-warning bg-warning/10 py-2 pr-3 pl-4 text-xs font-medium">
-          <Wrench className="size-3.5 text-warning" />
-          Used tools: {toolCalls.map((tc: any) => tc.function.name).join(', ')}
-        </div>
-      )}
-
-      <div className="prose prose-sm max-w-none text-foreground">
-        <MarkdownRenderer content={mainContent} />
-      </div>
-
-      {!isIntermediate && (
-        <div className="mt-2 flex items-center justify-between opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-          <div className="flex items-center gap-0.5">
-            <ActionButton label={copied ? 'Copied' : 'Copy'} onClick={handleCopy}>
-              {copied ? <Check /> : <Copy />}
-            </ActionButton>
-            {isLast && onRegenerate && (
-              <ActionButton label="Answer again" onClick={onRegenerate}>
-                <RotateCcw />
-              </ActionButton>
-            )}
-            {onFork && (
-              <ActionButton label="Branch into a new chat" onClick={onFork}>
-                <GitBranch />
-              </ActionButton>
-            )}
-            {totalVariants !== undefined && totalVariants > 1 && variantIndex !== undefined && (
-              <VariantSwitch index={variantIndex} total={totalVariants} onSwitch={onSwitchVariant} />
-            )}
-          </div>
-          <span className="pr-2 font-mono text-[10px] text-muted-foreground select-none">{timeOf(message.created_at)}</span>
-        </div>
-      )}
-    </div>
-  );
-}
-
-interface StreamingMessageProps {
-  content: string;
-}
-
-export function StreamingMessage({ content }: StreamingMessageProps) {
-  const { thinking, content: mainContent, isThinking } = parseThinking(content);
-
-  return (
-    <div className="mb-6">
-      {thinking && <ThinkingBlock text={thinking} live={isThinking} defaultOpen />}
-
-      <div className="prose prose-sm max-w-none text-foreground">
-        {mainContent ? (
-          <MarkdownRenderer content={mainContent} />
-        ) : (
-          !isThinking && (
-            <div className="flex h-5 items-center gap-1" aria-label="Writing">
-              {[0, 150, 300].map((d) => (
-                <span key={d} className="size-1.5 animate-bounce rounded-full bg-muted-foreground" style={{ animationDelay: `${d}ms` }} />
-              ))}
-            </div>
-          )
-        )}
-      </div>
-    </div>
-  );
-}
-
-export function ToolMessage({ message }: { message: Message }) {
-  if (!message) return null;
-  return (
-    <div className="mb-2 overflow-x-auto rounded-lg border bg-muted/50 p-3 font-mono text-xs text-muted-foreground opacity-75 transition-opacity hover:opacity-100">
-      <div className="mb-1 flex items-center gap-2 font-semibold text-foreground">
-        <Wrench className="size-3.5" />
-        Tool result ({message.tool_call_id || 'unknown'})
-      </div>
-      <pre className="whitespace-pre-wrap">{message.content}</pre>
     </div>
   );
 }

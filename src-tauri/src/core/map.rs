@@ -654,7 +654,10 @@ fn walk(
 /// Dropping whole files instead would be worse: the model would conclude the
 /// missing ones do not exist, where a file with no symbols listed still tells
 /// it where to look.
-pub fn render(map: &CodeMap, budget_chars: usize) -> Option<String> {
+///
+/// Which files keep their symbols when not all can: the ones that share the
+/// most words with the question, then the rest in path order (T9.16).
+pub fn render(map: &CodeMap, budget_chars: usize, question: &str) -> Option<String> {
     if map.files.is_empty() {
         return None;
     }
@@ -701,8 +704,16 @@ pub fn render(map: &CodeMap, budget_chars: usize) -> Option<String> {
     let mut spend = budget_chars.saturating_sub(floor);
 
     // Spend what is left upgrading files from a bare name to their symbols.
+    let asked = name_words(question);
+    let mut order: Vec<usize> = (0..map.files.len()).collect();
+    order.sort_by_cached_key(|&i| {
+        let f = &map.files[i];
+        let mut has = name_words(&f.path);
+        has.extend(f.symbols.iter().flat_map(|s| name_words(&s.name)));
+        std::cmp::Reverse(asked.intersection(&has).count())
+    });
     let mut show_full = vec![false; map.files.len()];
-    for i in 0..map.files.len() {
+    for i in order {
         let extra = full[i].len() - bare[i].len();
         if extra <= spend {
             spend -= extra;
@@ -720,6 +731,22 @@ pub fn render(map: &CodeMap, budget_chars: usize) -> Option<String> {
     }
 
     Some(text)
+}
+
+/// The words in a question, a path or a name: `readDraftFile` and
+/// `read_draft_file` both give read, draft and file. Two-letter words say
+/// nothing about where to look.
+fn name_words(text: &str) -> std::collections::HashSet<String> {
+    let mut spaced = String::with_capacity(text.len() + 8);
+    let mut lower = false;
+    for c in text.chars() {
+        if c.is_uppercase() && lower {
+            spaced.push(' ');
+        }
+        lower = c.is_lowercase();
+        spaced.push(if c.is_alphanumeric() { c } else { ' ' });
+    }
+    spaced.split_whitespace().filter(|w| w.chars().count() > 2).map(str::to_lowercase).collect()
 }
 
 /// The code map for a project, for the graph page.
@@ -786,6 +813,24 @@ mod tests {
 
     fn names(syms: &[Symbol]) -> Vec<&str> {
         syms.iter().map(|s| s.name.as_str()).collect()
+    }
+
+    #[test]
+    fn the_file_the_question_names_keeps_its_symbols() {
+        let file = |path: &str, symbol: &str| FileMap {
+            path: path.into(),
+            language: "rust",
+            symbols: vec![Symbol { name: symbol.into(), kind: "fn", line: 1 }],
+            imports: vec![],
+        };
+        let map = CodeMap {
+            files: (0..40).map(|i| file(&format!("a/file{i}.rs"), "something_long_enough")).chain([file("z/pump_units.rs", "convert_pressure")]).collect(),
+            ..Default::default()
+        };
+        let budget = render(&map, 0, "").unwrap().len() + 60;
+        assert!(!render(&map, budget, "").unwrap().contains("convert_pressure"), "the last file loses its symbols");
+        let asked = render(&map, budget, "Why does convert pressure give a wrong value?").unwrap();
+        assert!(asked.contains("convert_pressure"), "{asked}");
     }
 
     #[test]
@@ -912,7 +957,7 @@ fn real() {}
         fs::write(dir.path().join("src/a.rs"), "fn alpha() {}\n").unwrap();
 
         let map = build(dir.path(), &MapCache::default());
-        let text = render(&map, 10_000).unwrap();
+        let text = render(&map, 10_000, "").unwrap();
         assert!(text.contains("src/a.rs"));
         assert!(text.contains("fn alpha:1"), "{}", text);
         assert!(text.contains("read_file"), "it should say what to do next");
@@ -933,7 +978,7 @@ fn real() {}
         let map = build(dir.path(), &MapCache::default());
         assert_eq!(map.files.len(), 40);
 
-        let text = render(&map, 600).unwrap();
+        let text = render(&map, 600, "").unwrap();
         // Every file is still named, so the model never concludes one is
         // missing; only the symbol lists were dropped.
         for i in 0..40 {
@@ -961,9 +1006,9 @@ fn real() {}
 
         // The floor is every file's name, which cannot be given up. Anything
         // above that must be respected exactly.
-        let floor = render(&map, 0).unwrap().len();
+        let floor = render(&map, 0, "").unwrap().len();
         for budget in [floor, floor + 500, floor + 5_000, 100_000] {
-            let text = render(&map, budget).unwrap();
+            let text = render(&map, budget, "").unwrap();
             assert!(
                 text.len() <= budget,
                 "budget {} produced {} characters",
@@ -993,7 +1038,7 @@ fn real() {}
         }
 
         let map = build(dir.path(), &MapCache::default());
-        let text = render(&map, 100_000).unwrap();
+        let text = render(&map, 100_000, "").unwrap();
         assert!(!text.contains("by name only"), "trimmed when it had room");
         for i in 0..30 {
             assert!(text.contains(&format!("fn alpha{i}:1")), "lost alpha{i}");
@@ -1005,7 +1050,7 @@ fn real() {}
     fn an_empty_project_renders_nothing_rather_than_an_empty_heading() {
         let dir = TempDir::new("empty");
         let map = build(dir.path(), &MapCache::default());
-        assert!(render(&map, 1000).is_none());
+        assert!(render(&map, 1000, "").is_none());
     }
 
     #[test]

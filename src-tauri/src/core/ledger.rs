@@ -151,6 +151,14 @@ pub fn set_message_sources(db: &Database, message_id: &str, json: &str) -> Ledge
     Ok(())
 }
 
+/// How many citations or quotations in a run's answer could not be found.
+pub fn set_unfound_sources(db: &Database, run_id: &str, count: usize) -> LedgerResult<()> {
+    let conn = db.conn.lock().map_err(|e| e.to_string())?;
+    conn.execute("UPDATE runs SET unfound_sources = ?2 WHERE id = ?1", params![run_id, count as i64])
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 /// Append a message and return its id.
 ///
 /// This duplicates the insert in `commands::messages::create_message` rather
@@ -244,15 +252,19 @@ pub fn project_for_session(db: &Database, session_id: &str) -> Option<String> {
     .filter(|p| !p.is_empty())
 }
 
-/// The persona prompt for a session's project, falling back to the global
-/// default the first migration installs.
+/// The persona prompt for a session: its project's own, else the default one
+/// chosen in Settings. The default was shown and could be picked, but nothing
+/// ever read it, so it changed nothing (found with T9.40).
 pub fn persona_for_session(db: &Database, session_id: &str) -> Option<String> {
     let conn = db.conn.lock().ok()?;
     conn.query_row(
         "SELECT pe.prompt
          FROM sessions s
-         JOIN projects p ON p.id = s.project_id
-         JOIN personas pe ON pe.id = p.persona_id
+         LEFT JOIN projects p ON p.id = s.project_id
+         JOIN personas pe ON pe.id = COALESCE(
+             NULLIF(p.persona_id, ''),
+             (SELECT value FROM settings WHERE key = 'default_persona_id'),
+             'default-assistant')
          WHERE s.id = ?1",
         params![session_id],
         |row| row.get::<_, String>(0),
@@ -421,6 +433,24 @@ pub fn setting(db: &Database, key: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_chat_gets_its_projects_persona_or_the_default_one() {
+        let db = Database::new(":memory:").unwrap();
+        db.conn
+            .lock()
+            .unwrap()
+            .execute_batch(
+                "INSERT INTO personas (id, name, prompt, created_at, updated_at) VALUES ('a', 'A', 'Be A.', '', ''), ('b', 'B', 'Be B.', '', '');
+                 UPDATE settings SET value = 'a' WHERE key = 'default_persona_id';
+                 INSERT INTO projects (id, name, persona_id, created_at, updated_at) VALUES ('p', 'P', 'b', '', ''), ('q', 'Q', NULL, '', '');
+                 INSERT INTO sessions (id, project_id, created_at, updated_at) VALUES ('own', 'p', '', ''), ('none', 'q', '', ''), ('loose', NULL, '', '');",
+            )
+            .unwrap();
+        assert_eq!(persona_for_session(&db, "own").as_deref(), Some("Be B."));
+        assert_eq!(persona_for_session(&db, "none").as_deref(), Some("Be A."));
+        assert_eq!(persona_for_session(&db, "loose").as_deref(), Some("Be A."));
+    }
 
     #[test]
     fn files_go_in_the_way_the_user_chose() {

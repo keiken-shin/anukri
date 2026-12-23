@@ -46,7 +46,7 @@ export function ProjectWorkspaceHeader({ project, filesCount }: { project: Proje
   const remove = async () => {
     const yes = await useConfirmStore.getState().confirm({
       title: `Delete ${project.name}?`,
-      message: 'The project, its files and its settings are deleted. Its chats are kept and move to Recent.',
+      message: 'The project, its files and its settings are deleted. Its chats are kept, outside any project.',
       kind: 'warning',
     });
     if (!yes) return;
@@ -55,7 +55,8 @@ export function ProjectWorkspaceHeader({ project, filesCount }: { project: Proje
   };
 
   return (
-    <div className="border-b px-10 pt-6">
+    <div className="border-b">
+      <div className="mx-auto w-full max-w-3xl px-10 pt-6">
       <Breadcrumb className="mb-3">
         <BreadcrumbList>
           <BreadcrumbItem>
@@ -124,6 +125,7 @@ export function ProjectWorkspaceHeader({ project, filesCount }: { project: Proje
           );
         })}
       </TabsList>
+      </div>
     </div>
   );
 }

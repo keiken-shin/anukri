@@ -176,6 +176,14 @@ impl Database {
             )?;
         }
 
+        if version < 18 {
+            conn.execute_batch(include_str!("../migrations/018_chat_tools.sql"))?;
+            conn.execute(
+                "INSERT INTO schema_version (version, applied_at) VALUES (18, datetime('now'))",
+                [],
+            )?;
+        }
+
         Ok(())
     }
 }

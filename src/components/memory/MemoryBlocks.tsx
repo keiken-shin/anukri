@@ -1,15 +1,18 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { Brain, Check, Undo2 } from 'lucide-react';
+import { Brain, Undo2 } from 'lucide-react';
+import { toast } from 'sonner';
 import { cn } from '@/utils';
+import { useSavedText } from '@/hooks/useSavedText';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldSeparator } from '@/components/ui/field';
+import { Field, FieldDescription, FieldGroup, FieldLabel, FieldSeparator } from '@/components/ui/field';
+import { SaveState } from './SaveState';
 
 /**
- * The three memory blocks, shown and editable.
+ * The memory blocks, shown and editable.
  *
  * A block is a small, fixed slot of text that is always in the prompt. The
  * agent writes to it with `memory_append` and `memory_replace`, and the person
@@ -27,85 +30,88 @@ export interface Block {
   history: number;
 }
 
-const WHAT_IT_IS_FOR: Record<string, string> = {
-  persona: 'How the model should behave here.',
-  user_facts: 'Things about you worth keeping. Shared by every chat, in a project or not.',
-  task_state: 'Where the work stands, so the next chat knows.',
+const NAMES: Record<string, { title: string; help: string }> = {
+  user_facts: { title: 'About you', help: 'Things about you worth keeping. Shared by every chat, in a project or not.' },
+  task_state: { title: 'Where the work stands', help: 'What is done and what is next, so the next chat knows.' },
+  // Retired: only a note from before is still shown, so it can be moved.
+  persona: {
+    title: 'How the model behaves (old note)',
+    help: 'Still sent to the model. Instructions and personas now do this job: move the text there, then empty this.',
+  },
 };
 
-export function MemoryBlocks({
-  sessionId,
-  projectId,
-}: {
-  sessionId?: string | null;
-  /** Given on a project screen, where there is no chat to ask. */
-  projectId?: string | null;
-}) {
-  const [blocks, setBlocks] = useState<Block[]>([]);
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [saving, setSaving] = useState<string | null>(null);
-  const [saved, setSaved] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+type Where = { sessionId: string | null; projectId: string | null };
 
-  const load = useCallback(async () => {
+function BlockField({ block, where, onChange }: { block: Block; where: Where; onChange: (b: Block) => void }) {
+  const { title, help } = NAMES[block.label] ?? { title: block.label, help: '' };
+  const id = `memory-${block.label}`;
+  const { value, change, state, error } = useSavedText(`memory:${block.id}`, block.content, async (content) => {
+    if ([...content].length > block.char_cap) throw new Error('it is too long. Make it shorter.');
+    onChange(await invoke<Block>('set_memory_block', { ...where, label: block.label, content }));
+  });
+  const used = [...value].length;
+  const over = used > block.char_cap;
+
+  const restore = async () => {
     try {
-      const rows = await invoke<Block[]>('get_memory_blocks', {
-        sessionId: sessionId ?? null,
-        projectId: projectId ?? null,
-      });
-      setBlocks(rows);
-      setDrafts(Object.fromEntries(rows.map((b) => [b.label, b.content])));
+      onChange(await invoke<Block>('undo_memory_block', { ...where, label: block.label }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setLoading(false);
+      toast.error('Could not restore the note', { description: String(e) });
     }
-  }, [sessionId, projectId]);
+  };
+
+  return (
+    <Field data-invalid={over || undefined}>
+      <div className="flex items-baseline justify-between">
+        <FieldLabel htmlFor={id}>{title}</FieldLabel>
+        <span className={cn('text-xs tabular-nums', over ? 'text-destructive' : 'text-muted-foreground')}>
+          {used} / {block.char_cap}
+        </span>
+      </div>
+      <FieldDescription>{help}</FieldDescription>
+      <Textarea
+        id={id}
+        value={value}
+        onChange={(e) => change(e.target.value)}
+        rows={4}
+        spellCheck={false}
+        aria-invalid={over || undefined}
+        placeholder="Empty. Nothing from this note goes to the model."
+        className="resize-y"
+      />
+      <div className="flex min-h-8 items-center gap-3">
+        <SaveState state={state} error={error} />
+        {block.history > 0 && (
+          <Button variant="link" size="sm" onClick={restore} className="px-0 text-muted-foreground">
+            <Undo2 />
+            Restore previous version
+          </Button>
+        )}
+      </div>
+    </Field>
+  );
+}
+
+export function MemoryBlocks({ projectId = null }: { projectId?: string | null }) {
+  const [blocks, setBlocks] = useState<Block[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const where: Where = { sessionId: null, projectId };
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    invoke<Block[]>('get_memory_blocks', { sessionId: null, projectId })
+      // The retired note shows only while it still holds text.
+      .then((all) => setBlocks(all.filter((b) => b.label !== 'persona' || b.content)))
+      .catch((e) => setError(String(e)));
+  }, [projectId]);
 
-  const save = async (label: string) => {
-    setSaving(label);
-    setError(null);
-    try {
-      const updated = await invoke<Block>('set_memory_block', {
-        sessionId: sessionId ?? null,
-        projectId: projectId ?? null,
-        label,
-        content: drafts[label] ?? '',
-      });
-      setBlocks((bs) => bs.map((b) => (b.label === label ? updated : b)));
-      setSaved(label);
-      setTimeout(() => setSaved((s) => (s === label ? null : s)), 1600);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setSaving(null);
-    }
-  };
-
-  const restore = async (label: string) => {
-    setSaving(label);
-    setError(null);
-    try {
-      const updated = await invoke<Block>('undo_memory_block', {
-        sessionId: sessionId ?? null,
-        projectId: projectId ?? null,
-        label,
-      });
-      setBlocks((bs) => bs.map((b) => (b.label === label ? updated : b)));
-      setDrafts((d) => ({ ...d, [label]: updated.content }));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setSaving(null);
-    }
-  };
-
-  if (loading) {
+  if (error) {
+    return (
+      <Alert variant="destructive">
+        <AlertDescription>{error}</AlertDescription>
+      </Alert>
+    );
+  }
+  if (!blocks) {
     return (
       <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
         <Spinner />
@@ -125,65 +131,17 @@ export function MemoryBlocks({
         </AlertDescription>
       </Alert>
 
-      {error && (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-
       <FieldGroup>
-        {blocks.map((b, i) => {
-          const draft = drafts[b.label] ?? '';
-          const used = [...draft].length;
-          const over = used > b.char_cap;
-          const dirty = draft !== b.content;
-          const id = `memory-${b.label}`;
-
-          return (
-            <div key={b.id} className="contents">
-              {i > 0 && <FieldSeparator />}
-              <Field data-invalid={over || undefined}>
-                <div className="flex items-baseline justify-between">
-                  <FieldLabel htmlFor={id} className="font-mono">
-                    {b.label}
-                  </FieldLabel>
-                  <span className={cn('text-xs tabular-nums', over ? 'text-destructive' : 'text-muted-foreground')}>
-                    {used} / {b.char_cap}
-                  </span>
-                </div>
-                <FieldDescription>{WHAT_IT_IS_FOR[b.label] ?? ''}</FieldDescription>
-                <Textarea
-                  id={id}
-                  value={draft}
-                  onChange={(e) => setDrafts((d) => ({ ...d, [b.label]: e.target.value }))}
-                  rows={4}
-                  spellCheck={false}
-                  aria-invalid={over || undefined}
-                  placeholder="Empty. Nothing from this note goes into the prompt."
-                  className="resize-y"
-                />
-                <div className="flex h-8 items-center gap-3">
-                  <Button variant="outline" size="sm" onClick={() => save(b.label)} disabled={!dirty || over || saving === b.label}>
-                    {saving === b.label && <Spinner />}
-                    Save
-                  </Button>
-                  {saved === b.label && (
-                    <span className="flex items-center gap-1 text-xs text-success">
-                      <Check className="size-3" /> Saved
-                    </span>
-                  )}
-                  {b.history > 0 && (
-                    <Button variant="link" size="sm" onClick={() => restore(b.label)} disabled={saving === b.label} className="px-0 text-muted-foreground">
-                      <Undo2 />
-                      Restore previous version
-                    </Button>
-                  )}
-                  {over && <FieldError>Too long to save.</FieldError>}
-                </div>
-              </Field>
-            </div>
-          );
-        })}
+        {blocks.map((b, i) => (
+          <div key={b.id} className="contents">
+            {i > 0 && <FieldSeparator />}
+            <BlockField
+              block={b}
+              where={where}
+              onChange={(next) => setBlocks((all) => all && all.map((x) => (x.id === next.id ? next : x)))}
+            />
+          </div>
+        ))}
       </FieldGroup>
     </div>
   );

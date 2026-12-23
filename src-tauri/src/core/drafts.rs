@@ -196,16 +196,17 @@ pub fn get(db: &Database, draft_id: &str) -> Result<Draft, String> {
     get_in(&conn, draft_id)
 }
 
-/// Every draft, newest change first, filtered for the library.
-pub fn list(db: &Database, project_id: Option<&str>, kind: Option<&str>, title_query: Option<&str>) -> Result<Vec<Draft>, String> {
+/// Every draft, newest change first, filtered for the library. `text` is
+/// looked for in the title and in the latest version.
+pub fn list(db: &Database, project_id: Option<&str>, kind: Option<&str>, text: Option<&str>) -> Result<Vec<Draft>, String> {
     let conn = db.conn.lock().map_err(err)?;
-    let like = title_query.map(str::trim).filter(|q| !q.is_empty()).map(|q| format!("%{}%", q.replace('%', "\\%").replace('_', "\\_")));
+    let like = text.map(str::trim).filter(|q| !q.is_empty()).map(|q| format!("%{}%", q.replace('%', "\\%").replace('_', "\\_")));
     let mut stmt = conn
         .prepare(&format!(
             "{DRAFT_SELECT}
              WHERE (?1 IS NULL OR d.project_id = ?1)
                AND (?2 IS NULL OR d.kind = ?2)
-               AND (?3 IS NULL OR d.title LIKE ?3 ESCAPE '\\')
+               AND (?3 IS NULL OR d.title LIKE ?3 ESCAPE '\\' OR v.content LIKE ?3 ESCAPE '\\')
              ORDER BY d.updated_at DESC, d.rowid DESC"
         ))
         .map_err(err)?;
@@ -277,6 +278,31 @@ pub fn revert(db: &Database, draft_id: &str, n: i64, session_id: Option<&str>) -
         &conn,
         draft_id,
         &NewVersion { content: &content, change: &change, made_by: "you", session_id, message_id: None, sources: None },
+    )
+}
+
+/// Save what the person typed into a draft (T7.11). The same text again makes
+/// no version: a save that changed nothing is not a change.
+pub fn save_by_hand(db: &Database, draft_id: &str, content: &str, session_id: Option<&str>) -> Result<Version, String> {
+    let before = latest(db, draft_id)?;
+    if before.content == content {
+        return Ok(before);
+    }
+    if content.trim().is_empty() {
+        return Err("A draft cannot be empty. Delete it on the Drafts page instead.".into());
+    }
+    add_version(
+        db,
+        draft_id,
+        NewVersion {
+            content,
+            change: "Edited by hand",
+            made_by: "you",
+            session_id,
+            message_id: None,
+            // The numbers in the text still mean the same passages.
+            sources: before.sources.as_deref(),
+        },
     )
 }
 
@@ -390,6 +416,16 @@ pub async fn revert_draft(
 }
 
 #[tauri::command]
+pub async fn save_draft(
+    draft_id: String,
+    content: String,
+    session_id: Option<String>,
+    db: State<'_, Database>,
+) -> Result<Version, String> {
+    save_by_hand(&db, &draft_id, &content, session_id.as_deref())
+}
+
+#[tauri::command]
 pub async fn delete_draft(id: String, db: State<'_, Database>) -> Result<(), String> {
     delete(&db, &id)
 }
@@ -461,6 +497,20 @@ mod tests {
         assert_eq!(back.change, "Went back to version 1");
         assert_eq!(versions(&db, &d.id).unwrap().len(), 3);
         assert!(revert(&db, &d.id, 9, None).is_err());
+    }
+
+    #[test]
+    fn a_hand_edit_is_a_version_by_the_person_and_can_be_searched() {
+        let db = db();
+        let mut first = v("old text", "one");
+        first.sources = Some("[]");
+        let (d, _) = create(&db, "s", "document", "Plan", None, first).unwrap();
+        let ver = save_by_hand(&db, &d.id, "a relief valve", Some("s")).unwrap();
+        assert_eq!((ver.n, ver.made_by.as_str(), ver.sources.as_deref()), (2, "you", Some("[]")));
+        assert_eq!(save_by_hand(&db, &d.id, "a relief valve", None).unwrap().n, 2, "no change, no version");
+        assert!(save_by_hand(&db, &d.id, "  ", None).is_err());
+        assert_eq!(list(&db, None, None, Some("relief")).unwrap().len(), 1);
+        assert!(list(&db, None, None, Some("old text")).unwrap().is_empty(), "only the latest version is searched");
     }
 
     #[test]

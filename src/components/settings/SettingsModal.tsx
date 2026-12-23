@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Check,
@@ -15,12 +15,11 @@ import {
   Users,
 } from 'lucide-react';
 import { useSettingsStore } from '@/stores/settingsStore';
-import { useProviderStore } from '@/stores/providerStore';
+import { useModels } from '@/hooks/useModels';
 import { useUiStore } from '@/stores/uiStore';
 import { useConfirmStore } from '@/stores/confirmStore';
 import { usePersonaStore } from '@/stores/personaStore';
-import { providerRegistry } from '@/providers/registry';
-import type { AccentSetting, ModelInfo, Persona, ThemeSetting } from '@/types';
+import type { AccentSetting, Persona, ThemeSetting } from '@/types';
 import { cn } from '@/utils';
 import { PERSONA_AVATARS, PersonaAvatar, personaAvatarSrc } from '@/components/personas/PersonaAvatar';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
@@ -67,7 +66,6 @@ const TABS = [
   { value: 'personas', label: 'Personas', icon: Users },
   { value: 'privacy', label: 'Privacy', icon: Shield },
 ] as const;
-type TabType = (typeof TABS)[number]['value'];
 
 // Swatches show the light-theme accent, the color people know each one by.
 const ACCENTS: { value: AccentSetting; label: string; swatch: string }[] = [
@@ -189,42 +187,21 @@ function GeneralPanel() {
 
 function ModelsPanel({ open }: { open: boolean }) {
   const { settings, updateSetting } = useSettingsStore();
-  const { providers, activeModelId, setActiveModel, setIsConnected } = useProviderStore();
-  const [status, setStatus] = useState<'checking' | 'connected' | 'disconnected'>('checking');
-  const [error, setError] = useState<string | null>(null);
-  const [models, setModels] = useState<ModelInfo[]>([]);
+  const { models, modelsLoading, modelsError, setActiveModel, reload } = useModels();
+  const status = modelsLoading ? 'checking' : modelsError ? 'disconnected' : 'connected';
   const [host, setHost] = useState(settings.ollama_host);
 
   useEffect(() => setHost(settings.ollama_host), [settings.ollama_host]);
 
-  const load = useCallback(async () => {
-    const provider = providers.find((p) => p.is_default) || providers[0];
-    if (!provider) return;
-    const ollama = providerRegistry.createOllama(provider.id, settings.ollama_host || provider.endpoint);
-    setStatus('checking');
-    setError(null);
-    try {
-      const health = await ollama.healthCheck();
-      setIsConnected(health.connected);
-      if (!health.connected) {
-        setStatus('disconnected');
-        setError(health.error || 'No answer from the server.');
-        setModels([]);
-        return;
-      }
-      const list = await ollama.listModels();
-      setModels(list);
-      setStatus('connected');
-      if (!activeModelId && list.length > 0) setActiveModel(list[0].id);
-    } catch (e) {
-      setStatus('disconnected');
-      setError(String(e));
-    }
-  }, [providers, settings.ollama_host, activeModelId, setActiveModel, setIsConnected]);
-
   useEffect(() => {
-    if (open) load();
-  }, [open, load]);
+    if (open) void reload();
+  }, [open, reload]);
+
+  const defaultId = models.find((m) => m.id === settings.default_model)?.id ?? models[0]?.id;
+  const makeDefault = (id: string) => {
+    void updateSetting('default_model', id);
+    setActiveModel(id);
+  };
 
   const saveHost = () => {
     const h = host.trim();
@@ -235,15 +212,11 @@ function ModelsPanel({ open }: { open: boolean }) {
   const ctxIndex = nearestStop(ctx);
 
   // Keep a saved extraction model in the list even when the server lacks it.
-  const extraction = [...models];
+  const extraction: { id: string; name: string }[] = [...models];
   if (settings.extraction_model && !models.some((m) => m.id === settings.extraction_model)) {
     extraction.push({
       id: settings.extraction_model,
-      name: settings.extraction_model,
-      displayName: settings.extraction_model,
-      provider: 'Ollama',
-      providerId: 'custom',
-      isLocal: true,
+      name: `${settings.extraction_model} (not installed)`,
     });
   }
 
@@ -265,7 +238,7 @@ function ModelsPanel({ open }: { open: boolean }) {
                 spellCheck={false}
                 className="font-mono"
               />
-              <Button variant="outline" onClick={load} disabled={status === 'checking'}>
+              <Button variant="outline" onClick={() => void reload()} disabled={status === 'checking'}>
                 {status === 'checking' ? <Spinner /> : <RefreshCw />}
                 Check
               </Button>
@@ -280,7 +253,7 @@ function ModelsPanel({ open }: { open: boolean }) {
               <AlertTitle>Anukri cannot reach Ollama</AlertTitle>
               <AlertDescription>
                 <p>Make sure Ollama is running at this address, then select Check.</p>
-                {error && <p className="font-mono text-xs break-all">{error}</p>}
+                {modelsError && <p className="font-mono text-xs break-all">{modelsError}</p>}
               </AlertDescription>
             </Alert>
           )}
@@ -291,7 +264,10 @@ function ModelsPanel({ open }: { open: boolean }) {
 
       <FieldSet>
         <FieldLegend variant="label">Installed models</FieldLegend>
-        <FieldDescription>The default model starts every new chat. You can change it in any chat.</FieldDescription>
+        <FieldDescription>
+          Anukri starts with the default model. You can change it in any chat. Context is how much the model reads at
+          once: what it uses now, of the most it can. Change it below.
+        </FieldDescription>
         {status === 'connected' && models.length === 0 ? (
           <Empty className="border border-dashed">
             <EmptyHeader>
@@ -325,7 +301,7 @@ function ModelsPanel({ open }: { open: boolean }) {
                   </TableRow>
                 )}
                 {models.map((m) => {
-                  const isDefault = m.id === activeModelId;
+                  const isDefault = m.id === defaultId;
                   return (
                     <TableRow key={m.id} data-state={isDefault ? 'selected' : undefined}>
                       <TableCell className="pl-4">
@@ -336,7 +312,13 @@ function ModelsPanel({ open }: { open: boolean }) {
                         {m.size || '-'}
                       </TableCell>
                       <TableCell className="text-right font-mono text-muted-foreground tabular-nums">
-                        {m.contextLength ? kTokens(m.contextLength) : '-'}
+                        {/* What this app gives it, then what it could take. One
+                            number alone read as the room it really has (T9.46). */}
+                        {m.contextLength
+                          ? m.contextLength > ctx
+                            ? `${kTokens(ctx)} of ${kTokens(m.contextLength)}`
+                            : kTokens(m.contextLength)
+                          : '-'}
                       </TableCell>
                       <TableCell className="pr-4 text-right">
                         {isDefault ? (
@@ -345,7 +327,7 @@ function ModelsPanel({ open }: { open: boolean }) {
                             Default
                           </Badge>
                         ) : (
-                          <Button variant="ghost" size="sm" onClick={() => setActiveModel(m.id)}>
+                          <Button variant="ghost" size="sm" onClick={() => makeDefault(m.id)}>
                             Make default
                           </Button>
                         )}
@@ -647,7 +629,7 @@ function PrivacyPanel() {
 export function SettingsModal() {
   const { settingsOpen, closeSettings } = useUiStore();
   const { personas, fetchPersonas } = usePersonaStore();
-  const [activeTab, setActiveTab] = useState<TabType>('general');
+  const activeTab = useUiStore((s) => s.settingsTab);
 
   useEffect(() => {
     if (settingsOpen && personas.length === 0) fetchPersonas();
@@ -659,7 +641,7 @@ export function SettingsModal() {
         <DialogDescription className="sr-only">Application settings</DialogDescription>
         <Tabs
           value={activeTab}
-          onValueChange={(v) => setActiveTab(v as TabType)}
+          onValueChange={(v) => useUiStore.setState({ settingsTab: v })}
           orientation="vertical"
           className="flex w-full flex-row gap-0"
         >

@@ -78,11 +78,12 @@ export function ContextIndicator({ sessionId }: { sessionId?: string | null }) {
           type="button"
           variant="ghost"
           size="sm"
-          className={cn('h-7 gap-2 px-2 text-xs font-normal text-muted-foreground', r.nearlyFull && 'text-warning')}
+          className={cn('h-7 gap-2 px-2 text-xs font-normal text-muted-foreground @max-2xs:hidden', r.nearlyFull && 'text-warning')}
           title="See what the model was given"
         >
           <RoomBar parts={r.parts} of={r.windowTokens} thin />
-          <span className="tabular-nums">
+          {/* In a narrow chat box this gives way, so Send stays on screen. */}
+          <span className="tabular-nums @max-sm:hidden">
             {r.pagesLeft} {r.pagesLeft === 1 ? 'page' : 'pages'} left
           </span>
         </Button>

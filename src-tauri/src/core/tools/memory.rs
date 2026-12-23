@@ -17,8 +17,7 @@ pub const NAMES: &[&str] = &[APPEND, REPLACE];
 
 pub fn definitions() -> Vec<Value> {
     let labels = blocks::labels().join(", ");
-    let purposes = blocks::BLOCKS
-        .iter()
+    let purposes = blocks::offered()
         .map(|b| format!("{} ({})", b.label, b.purpose))
         .collect::<Vec<_>>()
         .join(" ");
@@ -81,7 +80,7 @@ pub async fn run(name: &str, args: &Value, ctx: &ToolContext, db: &Database) -> 
     let Some(label) = arg_str(args, "block") else {
         return json!({ "error": format!("Say which block, one of: {}.", blocks::labels().join(", ")) });
     };
-    if blocks::spec(label).is_none() {
+    if !blocks::labels().contains(&label) {
         return json!({
             "error": format!("There is no block called \"{}\". Use one of: {}.", label, blocks::labels().join(", "))
         });
@@ -171,10 +170,10 @@ mod tests {
     #[tokio::test]
     async fn replace_edits_in_place() {
         let (db, ctx) = setup();
-        run(APPEND, &json!({"block": "persona", "text": "You are terse."}), &ctx, &db).await;
+        run(APPEND, &json!({"block": "task_state", "text": "You are terse."}), &ctx, &db).await;
         let out = run(
             REPLACE,
-            &json!({"block": "persona", "old": "terse", "new": "warm"}),
+            &json!({"block": "task_state", "old": "terse", "new": "warm"}),
             &ctx,
             &db,
         )
@@ -185,8 +184,8 @@ mod tests {
     #[tokio::test]
     async fn replace_with_new_missing_means_delete() {
         let (db, ctx) = setup();
-        run(APPEND, &json!({"block": "persona", "text": "Keep. Drop."}), &ctx, &db).await;
-        let out = run(REPLACE, &json!({"block": "persona", "old": " Drop."}), &ctx, &db).await;
+        run(APPEND, &json!({"block": "task_state", "text": "Keep. Drop."}), &ctx, &db).await;
+        let out = run(REPLACE, &json!({"block": "task_state", "old": " Drop."}), &ctx, &db).await;
         assert_eq!(out["content"], "Keep.");
     }
 
@@ -197,6 +196,13 @@ mod tests {
         let msg = out["error"].as_str().unwrap();
         assert!(msg.contains("no block called"));
         assert!(msg.contains("user_facts"), "the error must list the real blocks: {}", msg);
+    }
+
+    #[tokio::test]
+    async fn the_retired_block_is_refused() {
+        let (db, ctx) = setup();
+        let out = run(APPEND, &json!({"block": "persona", "text": "x"}), &ctx, &db).await;
+        assert!(out["error"].as_str().unwrap().contains("no block called"));
     }
 
     #[tokio::test]
@@ -217,19 +223,19 @@ mod tests {
         // With no endpoint there is nothing to compact with. The refusal must
         // still be a readable error, and nothing may be lost or cut.
         let (db, ctx) = setup();
-        let cap = blocks::spec("persona").unwrap().cap;
-        run(APPEND, &json!({"block": "persona", "text": "a".repeat(cap - 5)}), &ctx, &db).await;
-        let out = run(APPEND, &json!({"block": "persona", "text": "b".repeat(50)}), &ctx, &db).await;
+        let cap = blocks::spec("task_state").unwrap().cap;
+        run(APPEND, &json!({"block": "task_state", "text": "a".repeat(cap - 5)}), &ctx, &db).await;
+        let out = run(APPEND, &json!({"block": "task_state", "text": "b".repeat(50)}), &ctx, &db).await;
         assert!(out["error"].as_str().unwrap().contains("does not fit"));
-        assert_eq!(blocks::get(&db, "", "persona").unwrap().used(), cap - 5);
+        assert_eq!(blocks::get(&db, "", "task_state").unwrap().used(), cap - 5);
     }
 
     #[tokio::test]
     async fn missing_arguments_are_reported() {
         let (db, ctx) = setup();
         assert!(run(APPEND, &json!({}), &ctx, &db).await["error"].is_string());
-        assert!(run(APPEND, &json!({"block": "persona"}), &ctx, &db).await["error"].is_string());
-        assert!(run(REPLACE, &json!({"block": "persona"}), &ctx, &db).await["error"].is_string());
+        assert!(run(APPEND, &json!({"block": "task_state"}), &ctx, &db).await["error"].is_string());
+        assert!(run(REPLACE, &json!({"block": "task_state"}), &ctx, &db).await["error"].is_string());
     }
 
     #[tokio::test]

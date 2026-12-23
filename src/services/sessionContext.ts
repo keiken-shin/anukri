@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { ChatMessage, LLMProvider, Session, Message } from '@/types';
 import { parseThinking } from '@/utils';
+import { useMessageStore } from '@/stores/messageStore';
 
 const SUMMARY_PROMPT = `You summarize a chat conversation for future reference.
 Write 2-4 sentences capturing the key topics, questions, decisions, and conclusions.
@@ -111,6 +112,8 @@ export async function summarizeFile(
   return parseThinking(response.content).content.trim();
 }
 
+let refreshing = false;
+
 /**
  * Write a summary for any chat in this project whose cached one is stale.
  *
@@ -120,36 +123,32 @@ export async function summarizeFile(
  * knowledge-base files and the memory blocks, and fits them to a real token
  * budget.
  *
- * Summarising stays here because it needs another model call, and a call that
- * can take thirty seconds belongs where the user can see it, not inside a run
- * that is already waiting on the model.
+ * Runs in the background when a project is opened and after each answer. It
+ * used to run before the question was sent, so the person waited for it. It
+ * stops as soon as an answer starts: that needs the same model server.
  */
 export async function refreshSiblingSummaries(opts: {
   projectId: string;
   currentSessionId: string | null;
   provider: LLMProvider;
   modelId: string;
-}): Promise<number> {
+}): Promise<void> {
   const { projectId, currentSessionId, provider, modelId } = opts;
-
-  const stale = (await invoke<Session[]>('get_project_sessions', { projectId }))
-    .filter((s) => s.id !== currentSessionId)
-    .filter(isStale);
-
-  let written = 0;
-  for (const s of stale) {
-    try {
+  if (refreshing) return;
+  refreshing = true;
+  try {
+    const sessions = await invoke<Session[]>('get_project_sessions', { projectId });
+    for (const s of sessions.filter((x) => x.id !== currentSessionId && isStale(x))) {
+      if (useMessageStore.getState().isStreaming) return;
       const msgs = await invoke<Message[]>('get_messages', { sessionId: s.id });
       if (msgs.length === 0) continue;
-      const chatMsgs: ChatMessage[] = msgs.map((m) => ({ role: m.role, content: m.content }));
-      const summary = await summarizeSession(chatMsgs, provider, modelId);
-      if (summary) {
-        await invoke('set_session_summary', { id: s.id, summary });
-        written += 1;
-      }
-    } catch (e) {
-      console.error(`Could not summarise the chat "${s.title}":`, e);
+      const summary = await summarizeSession(msgs.map((m) => ({ role: m.role, content: m.content })), provider, modelId);
+      if (summary) await invoke('set_session_summary', { id: s.id, summary });
     }
+  } catch (e) {
+    // The next answer tries again; the prompt goes without until then.
+    console.error('Could not summarize the other chats:', e);
+  } finally {
+    refreshing = false;
   }
-  return written;
 }

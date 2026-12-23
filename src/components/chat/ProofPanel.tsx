@@ -1,10 +1,13 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { ChevronDown, ChevronUp, Quote, X } from 'lucide-react';
+import { invoke } from '@tauri-apps/api/core';
+import { toast } from 'sonner';
+import { ChevronDown, ChevronUp, ExternalLink, Quote, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useUiStore } from '@/stores/uiStore';
-import { placeOf } from './Citations';
+import { chipFor, claimAt, placeOf } from './Citations';
+import { provingPart } from './proof';
 
 /**
  * T7.4 `ProofPair`, which answers need 1 of the design brief: the reader
@@ -52,10 +55,30 @@ export function ProofPanel() {
   // long answer, which is the very thing this panel exists to prevent.
   useEffect(() => {
     if (!proof) return;
-    document
-      .querySelector(`[data-cite="${CSS.escape(`${proof.messageId}-${proof.n}`)}"]`)
-      ?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    const chip = chipFor(proof.messageId, proof.n);
+    // A clicked mark is already in view, and may be the second one for its
+    // source: only a step goes looking for it.
+    if (proof.claim === undefined) chip?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    setClaim(proof.claim ?? (chip ? claimAt(chip) : ''));
   }, [proof]);
+
+  // The sentence that proves the claim, marked and brought into view, so the
+  // reader does not have to look for it in a page of text (T9.39).
+  const [claim, setClaim] = useState('');
+  const mark = useRef<HTMLElement>(null);
+  const part = source ? provingPart(source.text, claim) : null;
+  useEffect(() => {
+    // Braces: newer engines return a promise here, and an effect may not.
+    mark.current?.scrollIntoView({ block: 'center' });
+  }, [source, part?.[0]]);
+
+  const openSource = async () => {
+    try {
+      await invoke('open_source', { objectId: source!.object_id, page: source!.page });
+    } catch (e) {
+      toast.error('Could not open the file', { description: String(e) });
+    }
+  };
 
   if (!proof || !source) return null;
 
@@ -100,20 +123,35 @@ export function ProofPanel() {
         </div>
       </div>
 
-      <p className="shrink-0 border-b px-3 py-2 text-xs leading-snug break-words text-muted-foreground">{placeOf(source)}</p>
+      <div className="flex shrink-0 items-start justify-between gap-2 border-b py-1.5 pr-1.5 pl-3">
+        <p className="min-w-0 py-1 text-xs leading-snug break-words text-muted-foreground">{placeOf(source)}</p>
+        <Button variant="ghost" size="icon" className="size-7 shrink-0" onClick={openSource} title="Open the file" aria-label="Open the file">
+          <ExternalLink />
+        </Button>
+      </div>
 
       <ScrollArea className="min-h-0 flex-1">
         {/* Paper, not the sheet: a passage lifted out of a document must read
             as a quotation, in both light and dark. */}
         <div className="p-3">
           <p className="rounded-md border border-black/5 bg-paper p-3 font-document text-sm leading-relaxed whitespace-pre-wrap text-paper-foreground">
-            {source.text}
+            {part ? (
+              <>
+                {source.text.slice(0, part[0])}
+                <mark ref={mark} className="rounded-xs bg-marker text-marker-foreground">
+                  {source.text.slice(...part)}
+                </mark>
+                {source.text.slice(part[1])}
+              </>
+            ) : (
+              source.text
+            )}
           </p>
         </div>
       </ScrollArea>
 
       <p className="shrink-0 border-t px-3 py-2 text-[11px] text-muted-foreground">
-        J and K step between claims. Esc closes.
+        {part ? 'The marked words are the closest match. ' : ''}J and K step between claims. Esc closes.
       </p>
     </div>
   );

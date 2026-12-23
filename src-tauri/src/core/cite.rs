@@ -1,0 +1,122 @@
+//! Does an answer's `[n]` lead anywhere, and is what it quotes really there?
+//!
+//! T9.22. Mechanical on purpose: no model, no I/O. It counts what cannot be
+//! found and reports it; it never changes or refuses an answer.
+//!
+//! Only quoted spans are looked up in a passage. People paraphrase, and a
+//! check on every sentence would cry wolf until somebody turned it off.
+
+use crate::core::docs::Hit;
+
+/// How many characters of a quotation are compared at a time. A quotation is
+/// found when at least half of these windows occur in the passage, so a line
+/// break or one changed word does not count against it.
+const WINDOW: usize = 12;
+
+/// Source numbers no passage carries, plus quotations their passage does not
+/// contain.
+pub fn unfound(answer: &str, sources: &[Hit]) -> usize {
+    let mut count = 0;
+    let mut in_code = false;
+    for line in answer.lines() {
+        if line.trim_start().starts_with("```") {
+            in_code = !in_code;
+            continue;
+        }
+        if in_code {
+            continue;
+        }
+        for sentence in sentences(line) {
+            let cited = numbers(sentence);
+            count += cited.iter().filter(|n| !sources.iter().any(|s| s.n == **n)).count();
+            let passages: Vec<String> =
+                sources.iter().filter(|s| cited.contains(&s.n)).map(|s| plain(&s.text)).collect();
+            if !passages.is_empty() {
+                count += quotes(sentence).iter().filter(|q| !passages.iter().any(|p| contains(p, q))).count();
+            }
+        }
+    }
+    count
+}
+
+/// Split after `. `, but keep a `[n]` written after the full stop with the
+/// sentence it belongs to.
+fn sentences(line: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    for (i, _) in line.match_indices(". ") {
+        let rest = &line[i + 2..];
+        if !rest.starts_with('[') {
+            out.push(&line[start..i + 1]);
+            start = i + 2;
+        }
+    }
+    out.push(&line[start..]);
+    out
+}
+
+fn numbers(text: &str) -> Vec<usize> {
+    let mut out: Vec<usize> = text
+        .split('[')
+        .skip(1)
+        .filter_map(|p| p.split_once(']'))
+        .filter(|(n, rest)| (1..=3).contains(&n.len()) && !rest.starts_with('('))
+        .filter_map(|(n, _)| n.parse().ok())
+        .collect();
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
+/// The quoted spans long enough to look up.
+fn quotes(text: &str) -> Vec<String> {
+    let straight = text.replace(['\u{201c}', '\u{201d}'], "\"");
+    straight
+        .split('"')
+        .skip(1)
+        .step_by(2)
+        .map(plain)
+        .filter(|q| q.chars().count() >= WINDOW)
+        .collect()
+}
+
+/// Lower case letters and digits with single spaces, so punctuation, Markdown
+/// and line breaks do not matter.
+fn plain(text: &str) -> String {
+    text.to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn contains(passage: &str, quote: &str) -> bool {
+    let q: Vec<char> = quote.chars().collect();
+    let windows: Vec<String> = q.windows(WINDOW).map(|w| w.iter().collect()).collect();
+    let found = windows.iter().filter(|w| passage.contains(w.as_str())).count();
+    found * 2 >= windows.len()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn hit(n: usize, text: &str) -> Hit {
+        Hit { n, object_id: "o".into(), file: "m.pdf".into(), page: 1, heading: None, text: text.into() }
+    }
+
+    #[test]
+    fn counts_numbers_and_quotations_nobody_can_find() {
+        let s = [hit(1, "Tighten the coupling bolts\nto 85 Nm in a cross pattern.")];
+        // Right number, right words.
+        assert_eq!(unfound("Use 85 Nm [1]. It says \"tighten the coupling bolts to 85 Nm\" [1].", &s), 0);
+        // A source that was never given.
+        assert_eq!(unfound("Use 85 Nm [1]. Then wait [4].", &s), 1);
+        // A quotation the passage does not hold.
+        assert_eq!(unfound("It says \"replace the filter every 500 hours\" [1].", &s), 1);
+        // The number may stand after the full stop.
+        assert_eq!(unfound("It says \"replace the filter every 500 hours\". [1]", &s), 1);
+        // Paraphrase is never counted, and neither is code or a link.
+        assert_eq!(unfound("Do the bolts up firmly [1].\n```\nx[9]\n```\nSee [2](http://a).", &s), 0);
+    }
+}

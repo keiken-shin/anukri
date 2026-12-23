@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { FileText, Plus, Trash2, Sparkles, ChevronRight } from 'lucide-react';
 import { toast } from 'sonner';
 import { open } from '@tauri-apps/plugin-dialog';
@@ -9,6 +9,7 @@ import { useSettingsStore } from '@/stores/settingsStore';
 import { useProviderStore } from '@/stores/providerStore';
 import { providerRegistry } from '@/providers/registry';
 import { summarizeFile } from '@/services/sessionContext';
+import { helperModel } from '@/services/helperModel';
 import {
   DOC_EXTS, INLINE_MAX_CHARS, getDocuments, indexDocument, type DocumentInfo,
 } from '@/services/documents';
@@ -18,7 +19,6 @@ import { LinkedFolder } from './LinkedFolder';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Spinner } from '@/components/ui/spinner';
-import { Textarea } from '@/components/ui/textarea';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field';
@@ -49,20 +49,15 @@ interface ProjectFilesTabProps {
 }
 
 export function ProjectFilesTab({ project, files }: ProjectFilesTabProps) {
-  const { updateProject, addProjectFile, deleteProjectFile, updateProjectFileMode, updateProjectFileSummary } = useProjectStore();
+  const { addProjectFile, deleteProjectFile, updateProjectFileMode, updateProjectFileSummary } = useProjectStore();
   const { settings } = useSettingsStore();
-  const { providers, activeModelId } = useProviderStore();
-  
-  const [instructions, setInstructions] = useState('');
+  const { providers } = useProviderStore();
+
   const [autoSummarize, setAutoSummarize] = useState(false);
   const [summarizing, setSummarizing] = useState<Record<string, boolean>>({});
   const [expandedSummary, setExpandedSummary] = useState<Record<string, boolean>>({});
   // What the document reader made of each file, by object id.
   const [docs, setDocs] = useState<Record<string, DocumentInfo>>({});
-
-  useEffect(() => {
-    setInstructions(project.instructions || '');
-  }, [project.instructions]);
 
   useEffect(() => {
     getDocuments(project.id)
@@ -83,12 +78,6 @@ export function ProjectFilesTab({ project, files }: ProjectFilesTabProps) {
     }
   };
 
-  const handleSaveInstructions = async () => {
-    if (instructions !== (project.instructions || '')) {
-      await updateProject(project.id, { instructions });
-    }
-  };
-
   const handleSummarize = async (file: ProjectFile) => {
     if (summarizing[file.id]) return;
     
@@ -104,7 +93,7 @@ export function ProjectFilesTab({ project, files }: ProjectFilesTabProps) {
     // machine, and a localhost fallback would miss it.
     const ollamaProvider = providerRegistry.createOllama(defaultProvider.id, settings.ollama_host || defaultProvider.endpoint);
     
-    const model = settings.extraction_model || activeModelId;
+    const model = helperModel();
     if (!model) {
       toast.error('No model chosen', { description: 'Choose a default model in Settings, under Models.' });
       return;
@@ -157,20 +146,6 @@ export function ProjectFilesTab({ project, files }: ProjectFilesTabProps) {
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-10 px-10 py-8">
-      <Field>
-        <FieldLabel htmlFor="project-instructions">Instructions</FieldLabel>
-        <FieldDescription>The goal, voice and limits of this project. They go into every chat here.</FieldDescription>
-        <Textarea
-          id="project-instructions"
-          value={instructions}
-          onChange={(e) => setInstructions(e.target.value)}
-          onBlur={handleSaveInstructions}
-          placeholder="Answer from the HP-400 manuals. Cite the page for every value."
-          rows={4}
-          className="resize-y"
-        />
-      </Field>
-
       <LinkedFolder project={project} />
 
       <FieldSet>

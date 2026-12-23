@@ -1,9 +1,14 @@
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { invoke } from '@tauri-apps/api/core';
 import { MessageSquare } from 'lucide-react';
 import { ChatInput } from '@/components/chat/ChatInput';
+import { DraftRow } from '@/components/drafts/DraftRow';
+import type { Draft } from '@/stores/draftStore';
 import { useSessionStore } from '@/stores/sessionStore';
+import { useUiStore } from '@/stores/uiStore';
 import { useModels } from '@/hooks/useModels';
-import { formatRelativeTime } from '@/utils';
+import { autoTitle, formatRelativeTime } from '@/utils';
 import type { Session } from '@/types';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { Item, ItemContent, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item';
@@ -16,12 +21,22 @@ interface ProjectChatTabProps {
 export function ProjectChatTab({ projectId, projectSessions }: ProjectChatTabProps) {
   const navigate = useNavigate();
   const { createSession } = useSessionStore();
-  const { models, modelsLoading, activeModelId, setActiveModel } = useModels();
+  const { models, modelsLoading, activeModelId, setActiveModel, reload } = useModels();
+
+  const [drafts, setDrafts] = useState<Draft[]>([]);
+  useEffect(() => {
+    let live = true;
+    invoke<Draft[]>('list_drafts', { projectId, kind: null, query: null })
+      .then((d) => live && setDrafts(d))
+      .catch((e) => console.error("Could not read the project's drafts:", e));
+    return () => {
+      live = false;
+    };
+  }, [projectId]);
 
   // Attachments go along with the prompt. They used to be dropped here.
   const handleStart = async (prompt: string, attachments?: string) => {
-    const title = prompt.slice(0, 50).trim() || (attachments ? 'Document chat' : 'Untitled');
-    const session = await createSession(title, activeModelId || undefined, projectId);
+    const session = await createSession(autoTitle(prompt), activeModelId || undefined, projectId);
     navigate(`/chat/${session.id}`, { state: { initialPrompt: prompt, initialAttachments: attachments } });
   };
 
@@ -30,13 +45,16 @@ export function ProjectChatTab({ projectId, projectSessions }: ProjectChatTabPro
       <div>
         <ChatInput
           sessionId=""
+          projectId={projectId}
           onSend={handleStart}
           models={models}
           selectedModelId={activeModelId}
           onModelChange={setActiveModel}
+          onReloadModels={reload}
           modelsLoading={modelsLoading}
           placeholder="Ask about this project's documents"
-          dropdownDirection="down"        />
+          dropdownDirection="down"
+        />
       </div>
 
       <div>
@@ -69,6 +87,17 @@ export function ProjectChatTab({ projectId, projectSessions }: ProjectChatTabPro
           </ItemGroup>
         )}
       </div>
+
+      {drafts.length > 0 && (
+        <div>
+          <h2 className="section-label mb-2">Drafts</h2>
+          <ItemGroup className="gap-1">
+            {drafts.map((d) => (
+              <DraftRow key={d.id} draft={d} onOpen={() => useUiStore.getState().openDraft({ id: d.id })} />
+            ))}
+          </ItemGroup>
+        </div>
+      )}
     </div>
   );
 }

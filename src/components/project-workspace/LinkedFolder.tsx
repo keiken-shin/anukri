@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { Folder, FolderOpen, RefreshCw, X } from 'lucide-react';
 import { open } from '@tauri-apps/plugin-dialog';
 import { useProjectStore } from '@/stores/projectStore';
-import { useToolStore } from '@/stores/toolStore';
 import { getDocuments, indexDocument, syncFolder, type DocumentInfo, type SyncReport } from '@/services/documents';
 import { ReadState } from '@/components/documents/ReadState';
 import type { Project } from '@/types';
@@ -58,13 +57,10 @@ export function LinkedFolder({ project }: { project: Project }) {
     const picked = await open({ directory: true, defaultPath: root || undefined });
     if (typeof picked !== 'string' || picked === root) return;
     await updateProject(project.id, { workspace_root: picked });
-    // The file tools depend on the folder, so the tool menu must ask again.
-    useToolStore.setState({ loadedFor: null });
   };
 
   const unlink = async () => {
     await updateProject(project.id, { workspace_root: '' });
-    useToolStore.setState({ loadedFor: null });
   };
 
   const failed = docs.filter((d) => d.status === 'failed');
@@ -73,7 +69,7 @@ export function LinkedFolder({ project }: { project: Project }) {
   return (
     <FieldSet>
       <FieldLegend variant="label">Folder</FieldLegend>
-      <FieldDescription>Read in place and never changed. Every PDF, Word, Excel and text file in it, and in its subfolders, becomes searchable.</FieldDescription>
+      <FieldDescription>Read in place. Nothing in it changes unless you apply a change yourself. Every PDF, Word, Excel and text file in it, and in its subfolders, becomes searchable.</FieldDescription>
       {!root ? (
         <div>
           <Button variant="outline" onClick={choose}>

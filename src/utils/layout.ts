@@ -1,9 +1,7 @@
-import { forceSimulation, forceLink, forceManyBody, forceCenter, forceCollide } from 'd3-force';
+import { forceSimulation, forceLink, forceManyBody, forceCollide, forceX, forceY } from 'd3-force';
 import type { Node as FlowNode, Edge as FlowEdge } from '@xyflow/react';
 
 export interface LayoutOptions {
-  width?: number;
-  height?: number;
   nodeRadius?: number;
   linkDistance?: number;
   strength?: number;
@@ -17,8 +15,6 @@ export function applyForceLayout(
   if (nodes.length === 0) return nodes;
 
   const {
-    width = 600,
-    height = 600,
     nodeRadius = 60, // approximate size of a node
     linkDistance = 150,
     strength = -600,
@@ -27,8 +23,8 @@ export function applyForceLayout(
   // We need to copy nodes because d3-force mutates the objects directly
   const simulationNodes = nodes.map(n => ({
     id: n.id,
-    x: n.position.x || width / 2 + (Math.random() - 0.5) * 100,
-    y: n.position.y || height / 2 + (Math.random() - 0.5) * 100,
+    x: n.position.x || (Math.random() - 0.5) * 100,
+    y: n.position.y || (Math.random() - 0.5) * 100,
     flowNode: n
   }));
 
@@ -46,7 +42,12 @@ export function applyForceLayout(
     )
     .force('charge', forceManyBody().strength(strength))
     .force('collide', forceCollide().radius(nodeRadius).iterations(3))
-    .force('center', forceCenter(width / 2, height / 2))
+    // A pull to the middle, not a centering of the whole: ideas from different
+    // chats have no link between them, and pushed each other so far apart that
+    // nothing could be read on one screen. Stronger up and down, because the
+    // window is wide and so are the nodes.
+    .force('x', forceX(0).strength(0.05))
+    .force('y', forceY(0).strength(0.12))
     .stop();
 
   // Run synchronously for a fixed number of ticks to settle the layout immediately

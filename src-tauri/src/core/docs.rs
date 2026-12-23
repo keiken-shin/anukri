@@ -63,8 +63,7 @@ pub fn extract(name: &str, bytes: &[u8]) -> Result<Vec<Page>, String> {
     if pages.is_empty() {
         return Err(if ext_of(name) == "pdf" {
             format!(
-                "\"{}\" has no text layer. It is probably a scanned PDF, and scanned PDFs \
-                 cannot be read yet.",
+                "\"{}\" has no text in it, and no scanned page the app can read.",
                 name
             )
         } else {
@@ -112,6 +111,53 @@ fn pdf(bytes: &[u8]) -> Result<Vec<Page>, String> {
         .enumerate()
         .map(|(i, text)| Page { number: i + 1, text })
         .collect())
+}
+
+/// The scanned pages of a PDF, as (page number, picture of it): the largest
+/// JPEG on each page.
+///
+/// ponytail: JPEG only, which is what scanners write in color and gray. Black
+/// and white fax scans (CCITT, JBIG2) need a PDF renderer.
+fn scanned_pages(bytes: &[u8]) -> Vec<(usize, Vec<u8>)> {
+    std::panic::catch_unwind(|| {
+        let Ok(doc) = pdf_extract::Document::load_mem(bytes) else { return vec![] };
+        doc.get_pages()
+            .into_iter()
+            .filter_map(|(n, id)| {
+                let images = doc.get_page_images(id).unwrap_or_default();
+                let page = images
+                    .iter()
+                    .filter(|i| i.filters.as_deref().is_some_and(|f| f == ["DCTDecode"]))
+                    .max_by_key(|i| i.width * i.height)?;
+                Some((n as usize, page.content.to_vec()))
+            })
+            .collect()
+    })
+    .unwrap_or_default()
+}
+
+/// Read a scanned PDF page by page with the OCR model.
+async fn read_scan(ep: &str, name: &str, scans: Vec<(usize, Vec<u8>)>) -> Result<Vec<Page>, String> {
+    use base64::Engine;
+    use crate::core::ollama::{has_model, read_picture, OCR_MODEL};
+    if !has_model(ep, OCR_MODEL).await {
+        return Err(format!(
+            "\"{}\" is a scanned PDF. To read it, the model server needs the model that reads \
+             pictures of text: run `ollama pull {}` there, then try again.",
+            name, OCR_MODEL
+        ));
+    }
+    let mut pages = Vec::with_capacity(scans.len());
+    for (number, jpeg) in scans {
+        let picture = base64::engine::general_purpose::STANDARD.encode(jpeg);
+        let text = read_picture(ep, &picture).await.map_err(|e| format!("Page {} could not be read: {}", number, e))?;
+        pages.push(Page { number, text: tidy(&text) });
+    }
+    pages.retain(|p| !p.text.is_empty());
+    if pages.is_empty() {
+        return Err(format!("No text was found on the scanned pages of \"{}\".", name));
+    }
+    Ok(pages)
 }
 
 /// Word: the text of `word/document.xml`, one line per paragraph. Headings
@@ -515,7 +561,7 @@ pub fn place(h: &Hit) -> String {
 /// The passages one answer was given, numbered in the order the model saw
 /// them. Shared by the automatic search and every document tool of a run, so
 /// a number means the same passage everywhere in that answer. Saved with the
-/// answer, where the app checks each [n] the model wrote against it.
+/// answer, and `core::cite` checks each [n] the model wrote against it.
 #[derive(Debug, Clone, Default)]
 pub struct Sources(std::sync::Arc<std::sync::Mutex<Vec<Hit>>>);
 
@@ -539,6 +585,10 @@ impl Sources {
     /// for room, so a number the model never saw cannot pass the check.
     pub fn truncate(&self, len: usize) {
         self.list().truncate(len);
+    }
+
+    pub fn all(&self) -> Vec<Hit> {
+        self.list().clone()
     }
 
     pub fn to_json(&self) -> Option<String> {
@@ -797,19 +847,19 @@ pub async fn retrieve(
     question: &str,
     automatic: bool,
     k: usize,
-) -> Result<Vec<Hit>, String> {
+) -> Result<Option<Vec<Hit>>, String> {
     if question.trim().is_empty() {
-        return Ok(vec![]);
+        return Ok(None);
     }
     let owners = owners_for_session(db, session_id);
     let model = embed_model(db);
     let cands = candidates(db, &Scope { owners: &owners, embed_model: &model, automatic });
     if cands.is_empty() {
-        return Ok(vec![]);
+        return Ok(None);
     }
     let q = crate::core::ollama::embed(endpoint, &model, &[query_text(question)]).await?;
     let q = q.into_iter().next().ok_or("The embedding model returned nothing.")?;
-    Ok(rank(cands, &q, question, k, k.div_ceil(2).max(1), MIN_SCORE))
+    Ok(Some(rank(cands, &q, question, k, k.div_ceil(2).max(1), MIN_SCORE)))
 }
 
 /// What a chat attachment contributes to its message: the whole text when it
@@ -860,7 +910,7 @@ fn read_object_bytes(app: &tauri::AppHandle, id: &str) -> Result<Vec<u8>, String
 }
 
 /// The project's linked folder, when it has one that exists.
-fn folder_of(db: &Database, project_id: &str) -> Option<std::path::PathBuf> {
+pub fn folder_of(db: &Database, project_id: &str) -> Option<std::path::PathBuf> {
     let conn = db.conn.lock().ok()?;
     let root: String = conn
         .query_row("SELECT workspace_root FROM projects WHERE id = ?1", params![project_id], |r| r.get(0))
@@ -883,15 +933,88 @@ fn source_bytes(app: &tauri::AppHandle, db: &Database, object_id: &str) -> Resul
     std::fs::read(full).map_err(|e| format!("Could not open \"{}\": {}", rel, e))
 }
 
+/// The kinds of source the app opens in their own program. Anything else is
+/// shown in its folder instead: opening a script would run it.
+const VIEWABLE: [&str; 6] = ["pdf", "docx", "xlsx", "md", "txt", "csv"];
+
+fn viewable(path: &std::path::Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| VIEWABLE.iter().any(|k| e.eq_ignore_ascii_case(k)))
+}
+
+/// `file:///C:/a%20b.pdf#page=12`, which a browser opens at that page.
+fn page_url(path: &std::path::Path, page: usize) -> Option<String> {
+    let mut url = tauri::Url::from_file_path(path).ok()?;
+    url.set_fragment(Some(&format!("page={}", page.max(1))));
+    Some(url.into())
+}
+
+/// Open the file behind a source, a PDF at the page the passage is on (R1.26).
+#[tauri::command]
+pub async fn open_source(
+    object_id: String,
+    page: usize,
+    app: tauri::AppHandle,
+    db: tauri::State<'_, Database>,
+) -> Result<(), String> {
+    use tauri::Manager;
+    use tauri_plugin_opener::OpenerExt;
+    let d = document(&db, &object_id).ok_or("This document is not in Anukri any more.")?;
+    // Reading it first is the check: it refuses a file outside the folder.
+    let bytes = source_bytes(&app, &db, &object_id)?;
+    let path = match (&d.path, folder_of(&db, &d.owner)) {
+        (Some(rel), Some(root)) => std::fs::canonicalize(root.join(rel)).map_err(|e| e.to_string())?,
+        // A stored file has no name of its own, so its program gets a copy
+        // that has one. A copy, so an edit there cannot change what was read.
+        _ => {
+            let name = std::path::Path::new(&d.name).file_name().ok_or("This document has no file name.")?;
+            let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("opened").join(&object_id);
+            std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+            let copy = dir.join(name);
+            // Still open in its program: that copy is the same file.
+            if let Err(e) = std::fs::write(&copy, &bytes) {
+                if !copy.is_file() {
+                    return Err(format!("Could not open the file: {}", e));
+                }
+            }
+            copy
+        }
+    };
+    // Windows writes a canonical path as \\?\C:\..., which other programs refuse.
+    let plain = path.to_string_lossy().trim_start_matches(r"\\?\").to_string();
+    let plain = std::path::Path::new(&plain);
+
+    if !viewable(plain) {
+        return app.opener().reveal_item_in_dir(plain).map_err(|e| e.to_string());
+    }
+    #[cfg(windows)]
+    if d.name.to_lowercase().ends_with(".pdf") {
+        // Edge is on every Windows 11 computer and is the one that takes a page.
+        if let Some(url) = page_url(plain, page) {
+            if app.opener().open_url(url, Some("msedge")).is_ok() {
+                return Ok(());
+            }
+        }
+    }
+    app.opener().open_path(plain.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())
+}
+
 async fn read_and_embed(app: &tauri::AppHandle, db: &Database, object_id: &str, name: &str) -> Result<(), String> {
     let bytes = source_bytes(app, db, object_id)?;
     let n = name.to_string();
-    let pages = tauri::async_runtime::spawn_blocking(move || extract(&n, &bytes))
-        .await
-        .map_err(|e| e.to_string())??;
+    let ep = endpoint(db);
+    // No text in a PDF: its pages may be pictures of text.
+    let (read, scans) = tauri::async_runtime::spawn_blocking(move || {
+        let read = extract(&n, &bytes);
+        let scans = if read.is_err() && ext_of(&n) == "pdf" { scanned_pages(&bytes) } else { vec![] };
+        (read, scans)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    let pages = if scans.is_empty() { read? } else { read_scan(&ep, name, scans).await? };
     let pieces = chunk(&pages);
     let model = embed_model(db);
-    let ep = endpoint(db);
     let mut vectors = Vec::with_capacity(pieces.len());
     for batch in pieces.chunks(EMBED_BATCH) {
         let texts: Vec<String> = batch.iter().map(|c| embed_text(name, c)).collect();
@@ -1340,6 +1463,19 @@ mod tests {
 
     fn page(n: usize, t: &str) -> Page {
         Page { number: n, text: t.into() }
+    }
+
+    #[test]
+    fn only_documents_are_opened_and_a_pdf_at_its_page() {
+        use std::path::Path;
+        for ok in ["a.pdf", "a.DOCX", "notes.md"] {
+            assert!(viewable(Path::new(ok)), "{ok}");
+        }
+        for script in ["a.py", "a.js", "a.bat", "a.pdf.exe", "a"] {
+            assert!(!viewable(Path::new(script)), "{script} would run");
+        }
+        #[cfg(windows)]
+        assert_eq!(page_url(Path::new(r"C:\my docs\a#1.pdf"), 12).unwrap(), "file:///C:/my%20docs/a%231.pdf#page=12");
     }
 
     #[test]

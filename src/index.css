@@ -623,6 +623,8 @@
    code with the page's own colors, which are light in dark mode and vanish on
    the light sheet. Inside, those colors become the paper's. */
 @utility on-paper {
+  /* Without this, dark mode draws an empty checkbox as a solid black square. */
+  color-scheme: light;
   --foreground: var(--paper-foreground);
   --muted: color-mix(in oklch, var(--paper-foreground) 8%, var(--paper));
   --muted-foreground: color-mix(in oklch, var(--paper-foreground) 70%, var(--paper));

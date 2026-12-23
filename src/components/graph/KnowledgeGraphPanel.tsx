@@ -9,13 +9,13 @@ import {
   type Edge as FlowEdge,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { Network, PanelRightClose, PanelRightOpen, Sparkles, Wand2 } from 'lucide-react';
+import { Network, PanelRightClose, Sparkles, Wand2 } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
-import { cn } from '@/utils';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
+import { FitView } from './FitView';
 import { KnowledgeGraphNode } from './KnowledgeGraphNode';
 import { useGraphStore } from '@/stores/graphStore';
 import { useUiStore } from '@/stores/uiStore';
@@ -25,6 +25,7 @@ import { useSettingsStore } from '@/stores/settingsStore';
 import { useProviderStore } from '@/stores/providerStore';
 import { providerRegistry } from '@/providers/registry';
 import { extractGraphFromConversation } from '@/services/graphExtraction';
+import { helperModel } from '@/services/helperModel';
 import { invoke } from '@tauri-apps/api/core';
 import { NODE_CATEGORY_COLORS } from '@/types';
 import type { NodeCategory, GraphNode } from '@/types';
@@ -63,11 +64,12 @@ export function KnowledgeGraphPanel() {
   const { messagesBySession } = useMessageStore();
   const { sessions } = useSessionStore();
   const { settings } = useSettingsStore();
-  const { providers, activeModelId } = useProviderStore();
+  const { providers } = useProviderStore();
   const location = useLocation();
 
   const [flowNodes, setFlowNodes] = useNodesState<FlowNode>([]);
   const [flowEdges, setFlowEdges] = useEdgesState<FlowEdge>([]);
+  const [arranged, setArranged] = useState(0);
   const [extracting, setExtracting] = useState(false);
   const [lastIntent, setLastIntent] = useState<string | undefined>();
 
@@ -107,14 +109,13 @@ export function KnowledgeGraphPanel() {
   const handleAutoLayout = async () => {
     if (flowNodes.length === 0) return;
     const positionedNodes = applyForceLayout(flowNodes, flowEdges, {
-      width: width,
-      height: 600,
-      nodeRadius: 80,
+      nodeRadius: 105,
       linkDistance: 120,
       strength: -400
     });
     
     setFlowNodes(positionedNodes);
+    setArranged((n) => n + 1);
 
     const positions = positionedNodes.map(n => ({
       id: n.id,
@@ -137,7 +138,7 @@ export function KnowledgeGraphPanel() {
       const ollamaEndpoint = settings.ollama_host || defaultProvider.endpoint;
       const provider = providerRegistry.createOllama(defaultProvider.id, ollamaEndpoint);
 
-      const modelId = settings.extraction_model || activeModelId;
+      const modelId = helperModel();
       if (!modelId) throw new Error('No model active or configured for extraction');
 
       const chatMessages = sessionMessages.map((m) => ({
@@ -239,7 +240,7 @@ export function KnowledgeGraphPanel() {
     } finally {
       setExtracting(false);
     }
-  }, [sessionId, sessionMessages, providers, settings, activeModelId, storeNodes, storeEdges, projectId, addNode, addEdge, fetchGraph]);
+  }, [sessionId, sessionMessages, providers, settings, storeNodes, storeEdges, projectId, addNode, addEdge, fetchGraph]);
 
   // ─── Display nodes: session-scoped ────────────────────────────────────────
 
@@ -377,8 +378,6 @@ export function KnowledgeGraphPanel() {
               nodes={flowNodes}
               edges={flowEdges}
               nodeTypes={nodeTypes}
-              fitView
-              fitViewOptions={{ padding: 0.25 }}
               nodesDraggable={false}
               nodesConnectable={false}
               elementsSelectable={false}
@@ -389,6 +388,7 @@ export function KnowledgeGraphPanel() {
               proOptions={{ hideAttribution: true }}
             >
               <Background variant={BackgroundVariant.Dots} color="var(--border)" size={1} gap={12} />
+              <FitView of={`${sessionId}-${displayNodes.length}-${arranged}`} />
             </ReactFlow>
           )}
       </div>

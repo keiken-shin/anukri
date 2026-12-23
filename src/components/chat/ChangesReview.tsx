@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { ChevronDown, ChevronRight, FileDiff, TriangleAlert } from 'lucide-react';
+import { ChevronDown, ChevronRight, CircleCheck, FileDiff, TriangleAlert, X } from 'lucide-react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { CheckResults, type CheckResult } from './CheckResults';
+import { DiffView } from './DiffView';
 
 interface FileChange {
   path: string;
@@ -44,13 +47,18 @@ function countsInWords(f: FileChange): string {
  * "Apply" is only offered when the patch still fits. If the person edited the
  * same lines in the meantime, the button would half-apply a change and leave
  * the project in a state nobody chose, so it is replaced by the reason.
+ *
+ * After "Apply" the project's own checks run (T9.18), and the card stays to
+ * say what they found.
  */
-export function ChangesReview({ runId }: { runId: string }) {
+export function ChangesReview({ runId, onChecked }: { runId: string; onChecked: () => void }) {
   const [set, setSet] = useState<ChangeSet | null>(null);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<'apply' | 'discard' | null>(null);
   const [gone, setGone] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  // Null until the changes are applied; 'running' while the checks work.
+  const [checks, setChecks] = useState<CheckResult[] | 'running' | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -75,7 +83,15 @@ export function ChangesReview({ runId }: { runId: string }) {
     setFailure(null);
     try {
       await invoke(what === 'apply' ? 'approve_run_changes' : 'discard_run_changes', { runId });
-      setGone(true);
+      if (what === 'discard') {
+        setGone(true);
+        toast('Changes thrown away', { description: 'Your project is as it was.' });
+        return;
+      }
+      setChecks('running');
+      const results = await invoke<CheckResult[]>('run_project_checks', { runId }).catch(() => []);
+      setChecks(results);
+      onChecked();
     } catch (e) {
       setFailure(String(e));
     } finally {
@@ -84,6 +100,35 @@ export function ChangesReview({ runId }: { runId: string }) {
   };
 
   const files = set.files;
+  const names = files.length === 1 ? files[0].path : `${files.length} files`;
+
+  if (checks !== null) {
+    return (
+      <div className="mx-auto w-full max-w-3xl px-8 pt-3 pb-3">
+        <div className="flex items-start gap-3 rounded-lg border border-border bg-card p-4 shadow-sm">
+          <CircleCheck className="mt-0.5 size-4 shrink-0 text-success" />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium">Applied to your project: {names}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground" role="status">
+              {checks === 'running'
+                ? "Running the project's own checks..."
+                : checks.length === 0
+                  ? 'Nothing is committed. This project has no checks to run.'
+                  : "Nothing is committed. The project's own checks said:"}
+            </p>
+            {checks !== 'running' && checks.length > 0 && (
+              <div className="mt-2">
+                <CheckResults checks={checks} />
+              </div>
+            )}
+          </div>
+          <Button variant="ghost" size="icon-sm" onClick={() => setGone(true)} aria-label="Close" title="Close">
+            <X />
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto w-full max-w-3xl px-8 pt-3 pb-3">
@@ -95,7 +140,7 @@ export function ChangesReview({ runId }: { runId: string }) {
               {files.length === 1 ? '1 file changed' : `${files.length} files changed`}
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              In a scratch copy. Your project is untouched until you apply this.
+              In a copy. Your project is untouched until you apply this. Unanswered changes are kept for 30 days.
             </p>
 
             <ul className="mt-3 space-y-0.5">
@@ -117,9 +162,7 @@ export function ChangesReview({ runId }: { runId: string }) {
             </button>
 
             {open && (
-              <pre className="mt-2 max-h-96 overflow-auto rounded-md bg-muted/60 px-3 py-2 font-mono text-xs whitespace-pre">
-                {set.diff}
-              </pre>
+              <DiffView patch={set.diff} />
             )}
 
             {!set.applies && set.blocked_reason && (
@@ -134,7 +177,7 @@ export function ChangesReview({ runId }: { runId: string }) {
             <div className="mt-3 flex items-center gap-2">
               {set.applies && (
                 <Button size="sm" disabled={busy !== null} onClick={() => void act('apply')}>
-                  {busy === 'apply' ? 'Applying…' : 'Apply to my project'}
+                  {busy === 'apply' ? 'Applying...' : 'Apply to my project'}
                 </Button>
               )}
               <Button
@@ -143,7 +186,7 @@ export function ChangesReview({ runId }: { runId: string }) {
                 disabled={busy !== null}
                 onClick={() => void act('discard')}
               >
-                {busy === 'discard' ? 'Throwing away…' : 'Throw away'}
+                {busy === 'discard' ? 'Throwing away...' : 'Throw away'}
               </Button>
             </div>
           </div>

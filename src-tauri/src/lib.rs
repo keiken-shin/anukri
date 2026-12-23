@@ -92,6 +92,17 @@ pub fn run() {
             app.manage(core::approval::ApprovalDesk::default());
             // Symbols already read, so a rebuilt map only parses what changed.
             app.manage(core::map::MapCache::default());
+            // Scratch copies nobody will answer any more. Only with the list
+            // of runs in hand: without it every copy would look forgotten.
+            let runs = {
+                let db = app.state::<Database>();
+                let conn = db.conn.lock().map_err(|e| e.to_string())?;
+                let mut stmt = conn.prepare("SELECT id FROM runs")?;
+                let ids = stmt.query_map([], |r| r.get::<_, String>(0))?;
+                ids.collect::<Result<std::collections::HashSet<_>, _>>()?
+            };
+            let copies = app_dir.join("worktrees");
+            tauri::async_runtime::spawn(async move { core::worktree::sweep(&copies, &runs).await });
             // Files added to a linked folder while the app was closed.
             core::docs::sync_all_folders(app.handle());
             Ok(())
@@ -176,6 +187,9 @@ pub fn run() {
             core::drafts::link_draft,
             core::drafts::revert_draft,
             core::drafts::delete_draft,
+            core::drafts::save_draft,
+            core::checks::run_project_checks,
+            core::worktree::pending_changes,
             core::worktree::get_run_changes,
             core::worktree::approve_run_changes,
             core::worktree::discard_run_changes,
@@ -186,6 +200,7 @@ pub fn run() {
             core::docs::index_document,
             core::docs::get_documents,
             core::docs::sync_folder,
+            core::docs::open_source,
             core::docs::claim_documents,
             core::docs::document_for_prompt,
             core::docs::get_document_text,

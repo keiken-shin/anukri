@@ -1,30 +1,40 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { ContextIndicator } from './ContextIndicator';
-import { Paperclip, ArrowUp, Square, FileText, Image as ImageIcon, X, AlertCircle } from 'lucide-react';
+import { Paperclip, ArrowUp, Square, Globe, X, AlertCircle } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import { readFile } from '@tauri-apps/plugin-fs';
 import { cn } from '@/utils';
 import { ModelSelector } from './ModelSelector';
 import { ActionMenu } from './ActionMenu';
+import { EDIT_TOOLS, FileAccess } from './FileAccess';
 import { AttachmentThumbnail } from './AttachmentThumbnail';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from '@/components/ui/input-group';
 import { useSettingsStore } from '@/stores/settingsStore';
-import { useSessionStore } from '@/stores/sessionStore';
+import { useShallow } from 'zustand/react/shallow';
+import { toolsOf, useSessionStore } from '@/stores/sessionStore';
+import { boxKey, useBox, useComposerStore } from '@/stores/composerStore';
+import { useProjectStore } from '@/stores/projectStore';
+import { useProviderStore } from '@/stores/providerStore';
+import { useUiStore } from '@/stores/uiStore';
 import { DOC_EXTS, IMAGE_EXTS, indexDocument } from '@/services/documents';
 import type { ModelInfo, Attachment } from '@/types';
 
 interface ChatInputProps {
+  /** The chat, or '' when the first message makes it. */
   sessionId: string;
+  /** The project, on a page that has one. */
+  projectId?: string;
   onSend: (content: string, attachments?: string) => void;
   onStop?: () => void;
   isStreaming?: boolean;
   models: ModelInfo[];
   selectedModelId: string | null;
   onModelChange: (modelId: string) => void;
+  onReloadModels: () => void;
   modelsLoading?: boolean;
   disabled?: boolean;
   placeholder?: string;
@@ -36,29 +46,34 @@ const CHARS_PER_TOKEN = 3.22;
 
 export function ChatInput({
   sessionId,
+  projectId,
   onSend,
   onStop,
   isStreaming,
   models,
   selectedModelId,
   onModelChange,
+  onReloadModels,
   modelsLoading,
   disabled,
   placeholder = 'Ask, think aloud, or paste a passage...',
   dropdownDirection = 'up',
 }: ChatInputProps) {
   const { settings } = useSettingsStore();
-  const { activeToolsBySession, toggleTool } = useSessionStore();
-  const [value, setValue] = useState('');
-  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const setTools = useSessionStore((s) => s.setTools);
+  const key = boxKey(sessionId, projectId);
+  const { value, attachments, reading } = useBox(key);
+  const update = useComposerStore((s) => s.update);
+  const ask = useComposerStore((s) => s.ask);
   const [isDragging, setIsDragging] = useState(false);
-  // Documents still being read, by attachment id: null while reading, the
-  // reason when reading failed. Sending waits until this is empty.
-  const [reading, setReading] = useState<Record<string, string | null>>({});
   const [attachError, setAttachError] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  const selectedTools = activeToolsBySession[sessionId] || [];
+  const selectedTools = useSessionStore(useShallow((s) => toolsOf(s, key)));
+  const webSearch = selectedTools.includes('web_search');
+  const chatProject = useSessionStore((s) => s.sessions.find((x) => x.id === sessionId)?.project_id);
+  const hasFolder = useProjectStore((s) => !!s.projects.find((p) => p.id === (projectId ?? chatProject))?.workspace_root?.trim());
+  const modelsError = useProviderStore((s) => s.modelsError);
 
   const activeModelInfo = models.find((m) => m.id === selectedModelId);
   // Default to true if capabilities are unknown, to be safe/permissive
@@ -78,7 +93,8 @@ export function ChatInput({
   const isContextCritical = contextRatio > 1.0;
 
   const stillReading = Object.keys(reading).length > 0;
-  const reallyPreventSubmit = preventSubmit || isContextCritical || stillReading;
+  // Without a model the message would leave the box and go nowhere.
+  const reallyPreventSubmit = preventSubmit || isContextCritical || stillReading || !selectedModelId || !!modelsError;
 
   const handleSubmit = () => {
     const trimmed = value.trim();
@@ -87,8 +103,7 @@ export function ChatInput({
     const attStr = attachments.length > 0 ? JSON.stringify(attachments) : undefined;
     onSend(trimmed, attStr);
 
-    setValue('');
-    setAttachments([]);
+    useComposerStore.getState().clear(key);
     setAttachError(null);
     // Reset textarea height
     if (textareaRef.current) {
@@ -110,12 +125,16 @@ export function ChatInput({
     try {
       const objectId = await invoke<string>('store_object', { data: Array.from(bytes) });
       const att: Attachment = { id: crypto.randomUUID(), type: isImage ? 'image' : 'document', name, objectId };
-      setAttachments((prev) => [...prev, att]);
+      update(key, (b) => ({
+        attachments: [...b.attachments, att],
+        reading: isImage ? b.reading : { ...b.reading, [att.id]: null },
+      }));
       if (isImage) return;
-      setReading((r) => ({ ...r, [att.id]: null }));
       indexDocument(objectId, name)
-        .then(() => setReading(({ [att.id]: _, ...rest }) => rest))
-        .catch((e) => setReading((r) => ({ ...r, [att.id]: e instanceof Error ? e.message : String(e) })));
+        .then(() => update(key, ({ reading: { [att.id]: _, ...rest } }) => ({ reading: rest })))
+        .catch((e) =>
+          update(key, (b) => ({ reading: { ...b.reading, [att.id]: e instanceof Error ? e.message : String(e) } })),
+        );
     } catch (e) {
       setAttachError(`"${name}" could not be attached: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -148,8 +167,10 @@ export function ChatInput({
     } else if (att?.type === 'image') {
       invoke('delete_object', { id: att.objectId }).catch((e) => console.error('Could not discard', e));
     }
-    setAttachments((prev) => prev.filter((a) => a.id !== id));
-    setReading(({ [id]: _, ...rest }) => rest);
+    update(key, ({ attachments: all, reading: { [id]: _, ...rest } }) => ({
+      attachments: all.filter((a) => a.id !== id),
+      reading: rest,
+    }));
   };
 
   const processDomFiles = async (files: File[]) => {
@@ -215,20 +236,34 @@ export function ChatInput({
     }
   };
 
+  // Opening a chat puts the cursor in its box, and so does Ctrl N (T9.48).
+  useEffect(() => {
+    textareaRef.current?.focus();
+  }, [key]);
+  useEffect(() => {
+    if (!ask) return;
+    useComposerStore.setState({ ask: null });
+    const el = textareaRef.current;
+    el?.focus();
+    el?.setSelectionRange(el.value.length, el.value.length);
+    if (ask.attach) void handleAttach();
+    // `ask` is cleared as soon as it is read, so this runs once for each.
+  }, [ask]);
+
   // Auto-resize textarea
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = 'auto';
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
-  }, [value]);
+  }, [value, key]);
 
   const canSend = (value.trim() || attachments.length > 0) && !reallyPreventSubmit;
   const readErrors = Object.entries(reading).filter(([, e]) => e);
 
   return (
     <div
-      className="relative mx-auto flex w-full max-w-2xl flex-col gap-2"
+      className="@container relative flex w-full flex-col gap-2"
       onDragEnter={handleDragEnter}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
@@ -241,6 +276,25 @@ export function ChatInput({
             <span className="text-sm font-medium">Drop files to attach</span>
           </div>
         </div>
+      )}
+      {modelsError && (
+        <Alert variant="destructive" className="py-2.5">
+          <AlertCircle />
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <span>
+              Anukri cannot reach Ollama, the program that runs the models. Start it, then select Try again. What you
+              typed stays here.
+            </span>
+            <span className="flex gap-2">
+              <Button size="sm" variant="outline" onClick={onReloadModels} disabled={modelsLoading}>
+                {modelsLoading ? 'Trying...' : 'Try again'}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => useUiStore.getState().openSettings('models')}>
+                Change the address
+              </Button>
+            </span>
+          </AlertDescription>
+        </Alert>
       )}
       {isContextWarning && (
         <Alert variant={isContextCritical ? 'destructive' : 'default'} className="py-2 text-xs">
@@ -309,7 +363,7 @@ export function ChatInput({
         <InputGroupTextarea
           ref={textareaRef}
           value={value}
-          onChange={(e) => setValue(e.target.value)}
+          onChange={(e) => update(key, () => ({ value: e.target.value }))}
           onKeyDown={handleKeyDown}
           onPaste={handlePaste}
           placeholder={placeholder}
@@ -324,10 +378,34 @@ export function ChatInput({
             <ActionMenu
               sessionId={sessionId}
               onAttach={handleAttach}
-              selectedTools={selectedTools}
-              onToggleTool={(tool) => toggleTool(sessionId, tool)}
+              webSearch={webSearch}
+              onWebSearch={(on) => void setTools(key, ['web_search'], on)}
               direction={dropdownDirection}
             />
+            {/* On screen while it is on: it is the one thing that leaves this
+                computer, so it must not be forgotten in a menu. */}
+            {webSearch && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 gap-1 px-2 text-xs font-normal text-primary"
+                onClick={() => void setTools(key, ['web_search'], false)}
+                title="Web search is on. Click to turn it off."
+                aria-label="Turn web search off"
+              >
+                <Globe className="size-3.5" />
+                <span className="@max-md:hidden">Web</span>
+              </Button>
+            )}
+            {hasFolder && (
+              <FileAccess
+                sessionId={sessionId}
+                projectId={projectId}
+                canEdit={EDIT_TOOLS.some((t) => selectedTools.includes(t))}
+                onChange={(on) => void setTools(key, EDIT_TOOLS, on)}
+                direction={dropdownDirection}
+              />
+            )}
             <ModelSelector
               models={models}
               selectedModelId={selectedModelId}

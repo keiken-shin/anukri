@@ -98,6 +98,10 @@ pub struct RunRow {
     pub error: Option<String>,
     pub started_at: String,
     pub ended_at: Option<String>,
+    /// Source numbers and quotations in the answer that lead nowhere.
+    pub unfound_sources: Option<i64>,
+    /// What the project's checks said after the changes were applied, as JSON.
+    pub checks: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -120,8 +124,8 @@ pub struct StepRow {
 
 /// The cancel flags of every run currently in flight.
 ///
-/// A plain `AtomicBool` per run is enough: the loop checks it between streamed
-/// chunks and between steps, so the worst case is one chunk of extra work.
+/// A plain `AtomicBool` per run is enough: the loop checks it between steps,
+/// and [`or_cancelled`] watches it while the loop waits on the model.
 #[derive(Default)]
 pub struct RunRegistry {
     inner: Mutex<HashMap<String, Arc<AtomicBool>>>,
@@ -160,6 +164,26 @@ impl RunRegistry {
             .lock()
             .map(|m| m.keys().cloned().collect())
             .unwrap_or_default()
+    }
+}
+
+/// Wait for something, but give up as soon as the run is cancelled.
+///
+/// The model can be silent for a minute: while it loads, while it reads a long
+/// prompt, and while it writes the arguments of a tool call such as a draft.
+/// Checking the flag only between chunks left the stop button dead all that
+/// time. `None` means the run was cancelled; dropping the request that was
+/// being waited on is also what tells Ollama to stop working.
+async fn or_cancelled<F: std::future::Future>(cancel: &AtomicBool, wait: F) -> Option<F::Output> {
+    tokio::pin!(wait);
+    loop {
+        if cancel.load(Ordering::SeqCst) {
+            return None;
+        }
+        tokio::select! {
+            out = &mut wait => return Some(out),
+            _ = tokio::time::sleep(std::time::Duration::from_millis(100)) => {}
+        }
     }
 }
 
@@ -302,12 +326,14 @@ async fn stream_model_call(
         .build()
         .map_err(|e| format!("Could not build the HTTP client: {}", e))?;
 
-    let res = client
+    let request = client
         .post(format!("{}/api/chat", endpoint.trim_end_matches('/')))
         .json(&body)
-        .send()
-        .await
-        .map_err(|e| format!("Could not reach the model at {}: {}", endpoint, e))?;
+        .send();
+    let Some(sent) = or_cancelled(cancel, request).await else {
+        return Ok(ModelReply { cancelled: true, ..Default::default() });
+    };
+    let res = sent.map_err(|e| format!("Could not reach the model at {}: {}", endpoint, e))?;
 
     if !res.status().is_success() {
         let status = res.status();
@@ -324,13 +350,13 @@ async fn stream_model_call(
     let mut res = res;
 
     loop {
-        if cancel.load(Ordering::SeqCst) {
+        let Some(next) = or_cancelled(cancel, res.chunk()).await else {
             let mut reply = acc.finish();
             reply.cancelled = true;
             return Ok(reply);
-        }
+        };
 
-        let chunk = match res.chunk().await {
+        let chunk = match next {
             Ok(Some(c)) => c,
             Ok(None) => break,
             Err(e) => return Err(format!("The model stream broke: {}", e)),
@@ -501,10 +527,10 @@ async fn drive(
     // cause is passing: Ollama still starting, or busy loading a model (R1.29).
     let query = search_query(&history);
     let mut attempt = 0;
-    let (documents, documents_error) = loop {
+    let (found, documents_error) = loop {
         match crate::core::docs::retrieve(db, &input.endpoint, &input.session_id, &query, true, AUTO_PASSAGES).await {
             Ok(hits) => break (hits, None),
-            Err(e) if attempt == 2 => break (vec![], Some(e)),
+            Err(e) if attempt == 2 => break (None, Some(e)),
             Err(e) => {
                 eprintln!("[docs] search failed, trying again: {}", e);
                 attempt += 1;
@@ -512,6 +538,8 @@ async fn drive(
             }
         }
     };
+    let documents_no_match = found.as_ref().is_some_and(Vec::is_empty);
+    let documents = found.unwrap_or_default();
     // Files still being read are not searchable yet. With nothing else found,
     // the model must say that, not that it cannot see the files.
     let documents_error = documents_error.or_else(|| {
@@ -587,7 +615,9 @@ async fn drive(
                 .map(|root| {
                     crate::core::map::build(root, &app.state::<crate::core::map::MapCache>())
                 }),
+            question: query,
             documents,
+            documents_no_match: documents_no_match && documents_error.is_none(),
             documents_error,
             files: project_files.clone(),
             earlier_sessions: ledger::sibling_summaries(db, &input.session_id),
@@ -669,6 +699,8 @@ async fn drive(
                 open_drafts(db, &input).as_ref(),
             )
         };
+
+        context::fit_tool_results(&mut history, assembled.chat_room, assembled.report.chars_per_token);
 
         let reply = stream_model_call(
             &app,
@@ -796,6 +828,12 @@ async fn drive(
 
         match after_reply(reply.cancelled, truncated, !reply.tool_calls.is_empty()) {
             AfterReply::Stop(status) => {
+                // T9.22. Counted, not acted on: the answer is still shown.
+                let sources = ctx.sources.all();
+                if !sources.is_empty() {
+                    let answer = reply.display.rsplit("</think>").next().unwrap_or_default();
+                    let _ = ledger::set_unfound_sources(db, &run_id, crate::core::cite::unfound(answer, &sources));
+                }
                 return RunOutcome {
                     status,
                     steps_used: steps,
@@ -881,7 +919,7 @@ async fn drive(
                 // makes no progress while it waits, which is the point: an
                 // approval the loop does not actually wait for is theatre.
                 match permission::judge_tool(&name, &args) {
-                    permission::Decision::Allow => tools::execute(&name, &args, &ctx, db).await,
+                    permission::Decision::Allow => run_tool(&cancel, &name, &args, &ctx, db).await,
                     permission::Decision::Refuse(why) => json!({ "error": why }),
                     permission::Decision::Ask => {
                         let req = approval::describe(&name, &args);
@@ -917,7 +955,7 @@ async fn drive(
                         );
 
                         if allowed {
-                            tools::execute(&name, &args, &ctx, db).await
+                            run_tool(&cancel, &name, &args, &ctx, db).await
                         } else {
                             json!({
                                 "error": format!(
@@ -999,6 +1037,14 @@ async fn drive(
     }
 }
 
+/// Run one tool, and let go of it when the person presses Stop. A test run
+/// can take minutes, and the button must work for all of them.
+async fn run_tool(cancel: &AtomicBool, name: &str, args: &Value, ctx: &ToolContext, db: &Database) -> Value {
+    or_cancelled(cancel, tools::execute(name, args, ctx, db))
+        .await
+        .unwrap_or_else(|| json!({ "error": "Stopped by the person before it finished." }))
+}
+
 /// The chat's drafts and the one to show whole: the draft open beside the
 /// chat if it is linked to this chat, else the one written to most recently.
 fn open_drafts(db: &Database, input: &StartRunInput) -> Option<crate::core::drafts::ChatDrafts> {
@@ -1074,6 +1120,36 @@ fn normalise_arguments(call: &Value) -> Value {
     }
 }
 
+/// Add the tools that need no switch, and take out the ones that cannot work.
+///
+/// Only two things are the person's to switch: searching the web, which leaves
+/// this computer, and changing files. Everything else is why the chat has a
+/// folder, documents or a memory at all. File reading used to be a switch too,
+/// off and out of sight, so a project with a folder could not see it (T9.36).
+fn add_standing_tools(names: &mut Vec<String>, ctx: &ToolContext, remember: bool) {
+    let mut standing: Vec<&str> = tools::drafts::NAMES.to_vec();
+    // A plan changes nothing outside the chat, and keeps a weak model on course.
+    standing.push(tools::tasks::NAME);
+    if remember {
+        standing.extend(tools::memory::NAMES);
+    }
+    if !ctx.documents.is_empty() {
+        standing.extend(tools::documents::NAMES);
+    }
+    if ctx.root.is_some() {
+        standing.extend(tools::files::NAMES);
+    } else {
+        // The switch is not shown without a folder, so one left on from when
+        // the project had a folder must not stop the chat.
+        names.retain(|n| !tools::edit::NAMES.contains(&n.as_str()));
+    }
+    for name in standing {
+        if !names.iter().any(|n| n == name) {
+            names.push(name.to_string());
+        }
+    }
+}
+
 // ── commands ──────────────────────────────────────────────────────────────────
 
 /// Start a run and return its id straight away.
@@ -1118,33 +1194,22 @@ pub async fn start_run(app: AppHandle, input: StartRunInput) -> Result<String, S
 
     let mut ctx = ToolContext::with_root(root).in_scope(scope);
     ctx.endpoint = input.endpoint.clone();
-    ctx.helper_model = helper_model;
+    // A helper model that was removed from the server must not break the small
+    // jobs without a word; the chat's own model can do them.
+    ctx.helper_model = if helper_model == input.model_id
+        || crate::core::ollama::has_model(&input.endpoint, &helper_model).await
+    {
+        helper_model
+    } else {
+        input.model_id.clone()
+    };
     ctx.session_id = input.session_id.clone();
     ctx.documents = crate::core::docs::names_for_session(&app.state::<Database>(), &input.session_id);
 
-    // Searching the chat's own documents is why they were added, so it needs
-    // no switch: with documents present, the document tools are on.
     let mut input = input;
-    // Writing a draft needs no switch either: it is how anything longer than
-    // a short answer reaches the person.
-    for name in tools::drafts::NAMES {
-        if !input.tool_names.iter().any(|n| n == name) {
-            input.tool_names.push(name.to_string());
-        }
-    }
-    // Planning needs no switch either. The list changes nothing outside the
-    // chat, and a plan is what keeps a weak model on course. Without this the
-    // tool is defined, never offered, and the task list stays empty for ever.
-    if !input.tool_names.iter().any(|n| n == tools::tasks::NAME) {
-        input.tool_names.push(tools::tasks::NAME.to_string());
-    }
-    if !ctx.documents.is_empty() {
-        for name in tools::documents::NAMES {
-            if !input.tool_names.iter().any(|n| n == name) {
-                input.tool_names.push(name.to_string());
-            }
-        }
-    }
+    let remember =
+        ledger::setting(&app.state::<Database>(), "auto_remember").as_deref() != Some("false");
+    add_standing_tools(&mut input.tool_names, &ctx, remember);
 
     // If the person switched on a tool that writes, cut a scratch copy of the
     // project for this run. Everything the run reads and writes then happens
@@ -1158,20 +1223,16 @@ pub async fn start_run(app: AppHandle, input: StartRunInput) -> Result<String, S
         .tool_names
         .iter()
         .any(|n| tools::edit::NAMES.contains(&n.as_str()));
+    let mut scratch: Option<worktree::Worktree> = None;
     if wants_writes {
         match ctx.root.clone() {
-            None => {
-                return Err("This chat has no project folder, so there is nothing to change. \
-                            Pick a project folder, or switch the editing tools off."
-                    .into())
-            }
+            None => unreachable!("add_standing_tools takes the writing tools out when there is no folder"),
             Some(project) => {
                 let parent = worktree::parent_dir(&app)?;
-                let wt = worktree::prepare(&project, &parent, &run_id).await?;
-                // Once, here, not once per step: it costs a `git status`.
-                let note = worktree::uncommitted_note(&project).await;
-                ctx = ctx.in_worktree(&wt.path);
-                ctx.worktree_note = note;
+                let made = worktree::prepare(&project, &parent, &run_id).await?;
+                ctx = ctx.in_worktree(&made.root);
+                ctx.worktree_note = worktree::left_out_note(&made.left_out);
+                scratch = Some(made.worktree);
             }
         }
     }
@@ -1213,9 +1274,6 @@ pub async fn start_run(app: AppHandle, input: StartRunInput) -> Result<String, S
     let spawn_run_id = run_id.clone();
     // Kept so the run can tidy up after itself. A worktree is only worth
     // holding on to while there is a diff waiting to be approved.
-    let spawn_worktree = ctx.worktree.clone();
-    let spawn_project = ledger::workspace_root_for_session(&app.state::<Database>(), &input.session_id)
-        .and_then(|r| std::fs::canonicalize(r).ok());
     tauri::async_runtime::spawn(async move {
         let outcome = drive(
             spawn_app.clone(),
@@ -1252,8 +1310,7 @@ pub async fn start_run(app: AppHandle, input: StartRunInput) -> Result<String, S
         // own `git worktree list` for a run they will never be asked about.
         // One that *did* change something is left alone, because its diff is
         // waiting for an answer.
-        if let (Some(path), Some(project)) = (spawn_worktree, spawn_project) {
-            let wt = worktree::Worktree { project, path };
+        if let Some(wt) = scratch {
             let empty = wt.diff().await.map(|d| d.trim().is_empty()).unwrap_or(false);
             if empty {
                 let _ = wt.discard().await;
@@ -1319,10 +1376,17 @@ pub async fn active_runs(registry: State<'_, RunRegistry>) -> Result<Vec<String>
 /// context left the editing switches out of the menu altogether, which no
 /// test caught: every test built a context by hand.
 #[tauri::command]
-pub async fn list_tools(session_id: Option<String>, db: State<'_, Database>) -> Result<Value, String> {
-    let root = session_id
-        .as_deref()
-        .and_then(|s| ledger::workspace_root_for_session(&db, s));
+pub async fn list_tools(
+    session_id: Option<String>,
+    project_id: Option<String>,
+    db: State<'_, Database>,
+) -> Result<Value, String> {
+    // A project page has no chat yet, but the project is known (T9.36).
+    let root = match (session_id.as_deref(), project_id.as_deref()) {
+        (Some(s), _) => ledger::workspace_root_for_session(&db, s),
+        (None, Some(p)) => crate::core::docs::folder_of(&db, p).map(|f| f.to_string_lossy().into_owned()),
+        (None, None) => None,
+    };
     let mut ctx = ToolContext::with_root(root);
 
     // Can a scratch copy actually be made? If not, the editing switches are
@@ -1471,7 +1535,8 @@ pub async fn get_session_runs(
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let mut stmt = conn
         .prepare(
-            "SELECT id, session_id, model_id, status, step_cap, steps_used, error, started_at, ended_at
+            "SELECT id, session_id, model_id, status, step_cap, steps_used, error, started_at, ended_at,
+                    unfound_sources, checks
              FROM runs WHERE session_id = ?1 ORDER BY started_at DESC",
         )
         .map_err(|e| e.to_string())?;
@@ -1523,12 +1588,29 @@ fn map_run(row: &rusqlite::Row) -> rusqlite::Result<RunRow> {
         error: row.get(6)?,
         started_at: row.get(7)?,
         ended_at: row.get(8)?,
+        unfound_sources: row.get(9)?,
+        checks: row.get(10)?,
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_folder_brings_its_reading_tools_and_no_folder_drops_the_writing_ones() {
+        let dir = std::env::temp_dir().to_string_lossy().into_owned();
+        let has = |names: &[String], t: &str| names.iter().any(|n| n == t);
+
+        let mut names = vec!["edit_file".to_string()];
+        add_standing_tools(&mut names, &ToolContext::with_root(Some(dir)), true);
+        assert!(has(&names, "read_file") && has(&names, "edit_file") && has(&names, "memory_append"));
+
+        let mut names = vec!["edit_file".to_string(), "web_search".to_string()];
+        add_standing_tools(&mut names, &ToolContext::with_root(None), false);
+        assert!(!has(&names, "edit_file") && !has(&names, "read_file") && !has(&names, "memory_append"));
+        assert!(has(&names, "web_search") && has(&names, "write_draft"));
+    }
 
     fn lines(acc: &mut StreamAccumulator, raw: &[&str]) -> String {
         let mut out = String::new();
@@ -1655,6 +1737,23 @@ mod tests {
         assert_eq!(normalise_arguments(&call), json!({}));
         let call = json!({"function":{"name":"read_file"}});
         assert_eq!(normalise_arguments(&call), json!({}));
+    }
+
+    #[tokio::test]
+    async fn a_silent_model_can_still_be_stopped() {
+        // The model says nothing at all, as it does while it writes a draft.
+        let cancel = Arc::new(AtomicBool::new(false));
+        let flag = cancel.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            flag.store(true, Ordering::SeqCst);
+        });
+        let silent = std::future::pending::<()>();
+        let out = tokio::time::timeout(std::time::Duration::from_secs(2), or_cancelled(&cancel, silent)).await;
+        assert_eq!(out, Ok(None), "stop did not get through while the model was silent");
+
+        let going = AtomicBool::new(false);
+        assert_eq!(or_cancelled(&going, async { 7 }).await, Some(7));
     }
 
     #[test]

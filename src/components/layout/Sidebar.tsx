@@ -21,6 +21,7 @@ import type { Session } from "@/types";
 import { useSessionStore } from "@/stores/sessionStore";
 import { useProjectStore } from "@/stores/projectStore";
 import { useUiStore } from "@/stores/uiStore";
+import { useComposerStore } from "@/stores/composerStore";
 import { useConfirmStore } from "@/stores/confirmStore";
 import {
   Sidebar,
@@ -194,7 +195,7 @@ export function AppSidebar() {
   const removeProject = async (id: string) => {
     const yes = await useConfirmStore.getState().confirm({
       title: "Delete project?",
-      message: "The project, its files and its settings are deleted. Its chats are kept and move to Recent.",
+      message: "The project, its files and its settings are deleted. Its chats are kept, outside any project.",
       kind: "warning",
     });
     if (!yes) return;
@@ -202,7 +203,11 @@ export function AppSidebar() {
     await deleteProject(id);
   };
 
-  const handleNewChat = useCallback(() => navigate("/chat"), [navigate]);
+  const handleNewChat = useCallback(() => {
+    navigate("/chat");
+    // Already there, nothing would happen: put the cursor in the box.
+    useComposerStore.getState().focus();
+  }, [navigate]);
 
   // Ctrl+N / Cmd+N starts a new chat.
   useEffect(() => {
@@ -424,7 +429,7 @@ export function AppSidebar() {
       <SidebarFooter className="border-t border-sidebar-border">
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton onClick={openSettings} tooltip="Settings">
+            <SidebarMenuButton onClick={() => openSettings()} tooltip="Settings">
               <Settings />
               <span>Settings</span>
             </SidebarMenuButton>

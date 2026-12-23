@@ -11,6 +11,7 @@ export function formatRelativeTime(dateStr: string): string {
     const date = parseISO(dateStr);
     return formatDistanceToNow(date, { addSuffix: false })
       .replace('about ', '')
+      .replace('less than a minute', '1min')
       .replace(' minutes', 'min')
       .replace(' minute', 'min')
       .replace(' hours', 'h')
@@ -97,3 +98,15 @@ export function parseThinking(text: string): ParsedMessage {
   }
 }
 
+
+/** The name a chat gets from its first message, until the model names it. */
+export const autoTitle = (question: string) => shortTitle(question) || 'Document chat';
+
+/** A chat's first name: the start of its first message, cut between words. */
+export function shortTitle(text: string, max = 50): string {
+  const line = text.replace(/\s+/g, ' ').trim();
+  if (line.length <= max) return line;
+  const cut = line.slice(0, max + 1);
+  const at = cut.lastIndexOf(' ');
+  return `${(at > max / 2 ? cut.slice(0, at) : line.slice(0, max)).replace(/[\s,;:.-]+$/, '')}...`;
+}

@@ -4,24 +4,24 @@ import type { Provider, ModelInfo } from '@/types';
 
 interface ProviderStore {
   providers: Provider[];
+  /** The chat models the server has. */
   models: ModelInfo[];
+  /** Why the server could not be reached, or null. */
+  modelsError: string | null;
   activeModelId: string | null;
-  isConnected: boolean;
   loading: boolean;
   modelsLoading: boolean;
 
   fetchProviders: () => Promise<void>;
   updateProvider: (id: string, data: Partial<Provider>) => Promise<void>;
-  fetchModels: () => Promise<void>;
   setActiveModel: (modelId: string) => void;
-  setIsConnected: (v: boolean) => void;
 }
 
-export const useProviderStore = create<ProviderStore>((set, get) => ({
+export const useProviderStore = create<ProviderStore>((set) => ({
   providers: [],
   models: [],
+  modelsError: null,
   activeModelId: null,
-  isConnected: false,
   loading: false,
   modelsLoading: false,
 
@@ -45,18 +45,5 @@ export const useProviderStore = create<ProviderStore>((set, get) => ({
     }));
   },
 
-  fetchModels: async () => {
-    set({ modelsLoading: true });
-    const { providers } = get();
-    const defaultProvider = providers.find((p) => p.is_default) || providers[0];
-    if (!defaultProvider) {
-      set({ modelsLoading: false });
-      return;
-    }
-    // Models are fetched via OllamaProvider in the component
-    set({ modelsLoading: false });
-  },
-
   setActiveModel: (modelId) => set({ activeModelId: modelId }),
-  setIsConnected: (v) => set({ isConnected: v }),
 }));

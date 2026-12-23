@@ -1,7 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { Copy, RotateCcw, Check, ChevronRight, GitBranch, Wrench, Clock, CheckCircle2 } from 'lucide-react';
+import { AlertCircle, Copy, RotateCcw, Check, ChevronRight, GitBranch, Wrench, Clock, CheckCircle2 } from 'lucide-react';
 import { cn, parseThinking } from '@/utils';
+import { toolDid, toolDoing } from '@/utils/toolWords';
+import { isError } from '@/services/history';
+import { useUiStore } from '@/stores/uiStore';
 import type { Message } from '@/types';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Item, ItemContent, ItemDescription, ItemFooter, ItemTitle } from '@/components/ui/item';
@@ -13,6 +17,7 @@ import { DraftCard } from '@/components/drafts/DraftCard';
 import { draftWrites } from '@/components/drafts/writes';
 import { parseSources, withSourceList } from './Citations';
 import { RunDetails, type RunRow } from './RunDetails';
+import { Working } from './Working';
 
 /** Raw text or JSON a tool returned, in a small scrolling box. */
 function RawResult({ text }: { text: string }) {
@@ -21,6 +26,23 @@ function RawResult({ text }: { text: string }) {
       <pre className="m-0 p-3 font-mono text-xs break-words whitespace-pre-wrap text-muted-foreground">{text}</pre>
     </ScrollArea>
   );
+}
+
+/**
+ * A tool's result as text a person can read: its longest piece of text when it
+ * has one (a file, the output of a command), else one line for each part.
+ */
+function resultText(v: unknown, depth = 0): string {
+  if (v === null || typeof v !== 'object') return String(v ?? '');
+  const pad = '  '.repeat(depth);
+  if (Array.isArray(v)) return v.map((x) => `${pad}${resultText(x, depth).trimStart()}`).join('\n');
+  return Object.entries(v)
+    .filter(([, x]) => x !== null && x !== '' && !(Array.isArray(x) && x.length === 0))
+    .map(([k, x]) => {
+      const text = resultText(x, depth + 1);
+      return `${pad}${k.replace(/_/g, ' ')}:${text.includes('\n') ? '\n' : ' '}${text.includes('\n') ? text : text.trimStart()}`;
+    })
+    .join('\n');
 }
 
 const ToolResultCard = ({ content, name }: { content: string; name?: string }) => {
@@ -70,24 +92,27 @@ const ToolResultCard = ({ content, name }: { content: string; name?: string }) =
       );
     }
   }
-  return <RawResult text={JSON.stringify(parsed, null, 2)} />;
+  if (typeof parsed?.error === 'string') return <p className="mt-1 text-xs text-destructive">{parsed.error}</p>;
+  return <RawResult text={resultText(parsed)} />;
 };
 
 const ToolCallNode = ({ calls, results }: { calls: any[]; results: any[] }) => {
-  const toolNames = calls.map((tc: any) => tc.function.name).join(', ');
+  const did = calls.map((tc: any) => // No result yet: it is still asking or working, so it has not done it.
+    results?.length ? toolDid(tc.function.name, tc.function.arguments) : toolDoing(tc.function.name),
+  ).join(' · ');
   return (
     <Collapsible>
       <CollapsibleTrigger asChild>
-        <Button variant="ghost" size="sm" className="group/tool h-7 gap-1.5 px-1.5 font-medium">
+        <Button variant="ghost" size="sm" className="group/tool h-7 max-w-full justify-start gap-1.5 px-1.5 font-medium">
           <ChevronRight className="transition-transform group-data-[state=open]/tool:rotate-90" />
-          Used tools: {toolNames}
+          <span className="truncate">{did}</span>
         </Button>
       </CollapsibleTrigger>
       {results?.length > 0 && (
-        <CollapsibleContent className="mt-1 ml-2 flex flex-col gap-3 border-l-2 pl-4">
+        <CollapsibleContent className="mt-1 ml-2 flex flex-col gap-3 border-l pl-4">
           {results.map((res: any, idx: number) => {
             const call = calls.find((tc: any) => tc.id === res.tool_call_id);
-            return <ToolResultCard key={idx} content={res.content} name={call?.function?.name || res.name || toolNames} />;
+            return <ToolResultCard key={idx} content={res.content} name={call?.function?.name || res.name || calls[0]?.function?.name} />;
           })}
         </CollapsibleContent>
       )}
@@ -127,21 +152,39 @@ const ThoughtNode = ({ content }: { content: string }) => {
   );
 };
 
-const Dots = ({ size }: { size: 'sm' | 'md' }) => (
-  <span className="flex items-center gap-1" aria-label="Working">
-    {[0, 150, 300].map((d) => (
-      <span
-        key={d}
-        className={cn('animate-bounce rounded-full bg-muted-foreground', size === 'sm' ? 'size-1' : 'size-1.5')}
-        style={{ animationDelay: `${d}ms` }}
-      />
-    ))}
-  </span>
-);
+/** An answer that failed: what to do, then the reason for whoever needs it. */
+function ErrorNote({ text, onRetry }: { text: string; onRetry?: () => void }) {
+  const offline = /could not reach|connection|error sending request|timed out/i.test(text);
+  return (
+    <Alert variant="destructive" className="mb-6">
+      <AlertCircle />
+      <AlertTitle>{offline ? 'Anukri cannot reach Ollama' : 'The answer could not be made'}</AlertTitle>
+      <AlertDescription>
+        {offline && <p>Ollama is the program that runs the models. Start it, then ask again.</p>}
+        <p className={offline ? 'font-mono text-xs break-all' : 'break-words'}>{text}</p>
+        <div className="mt-1 flex gap-2">
+          {onRetry && (
+            <Button size="sm" variant="outline" onClick={onRetry}>
+              <RotateCcw />
+              Ask again
+            </Button>
+          )}
+          {offline && (
+            <Button size="sm" variant="ghost" onClick={() => useUiStore.getState().openSettings('models')}>
+              Change the address
+            </Button>
+          )}
+        </div>
+      </AlertDescription>
+    </Alert>
+  );
+}
 
 interface AssistantMessageGroupProps {
   messages: Message[];
   streamingContent?: string;
+  /** What the run is doing, while it works on this answer. */
+  activity?: string;
   onCopy?: (content: string) => void;
   onRegenerate?: () => void;
   onFork?: (id: string) => void;
@@ -157,6 +200,7 @@ interface AssistantMessageGroupProps {
 export function AssistantMessageGroup({
   messages,
   streamingContent,
+  activity,
   onCopy,
   onRegenerate,
   onFork,
@@ -202,6 +246,7 @@ export function AssistantMessageGroup({
   });
 
   let isStreamThinking = false;
+  let isWriting = false;
   if (streamingContent !== undefined) {
     const { thinking: streamThink, content: streamContent, isThinking } = parseThinking(streamingContent);
     isStreamThinking = isThinking;
@@ -209,6 +254,7 @@ export function AssistantMessageGroup({
       events.push({ type: 'thought', content: streamThink + (isThinking ? ' █' : ''), id: 'stream-think' });
     }
     if (streamContent) finalContent = streamContent;
+    isWriting = !!streamContent;
   }
 
   // Open the steps while the model is thinking, so the work is visible.
@@ -219,7 +265,12 @@ export function AssistantMessageGroup({
   // After every hook, so the hooks run in the same order on every render.
   if ((!messages || messages.length === 0) && streamingContent === undefined) return null;
 
-  let timelineTitle = 'Thought process';
+  if (finalMessage && isError(finalContent)) {
+    return <ErrorNote text={finalContent.slice('Error: '.length)} onRetry={isLast ? onRegenerate : undefined} />;
+  }
+
+  const working = streamingContent !== undefined;
+  let timelineTitle = 'Steps';
   const firstThought = events.find((e) => e.type === 'thought');
   if (firstThought?.content) {
     const firstLine = firstThought.content.split('\n')[0].replace(/<[^>]*>?/gm, '').trim();
@@ -251,10 +302,9 @@ export function AssistantMessageGroup({
             >
               <ChevronRight className="transition-transform group-data-[state=open]/steps:rotate-90" />
               <span className="truncate">{timelineTitle}</span>
-              {isStreamThinking && <Dots size="sm" />}
             </Button>
           </CollapsibleTrigger>
-          <CollapsibleContent className="mt-3 ml-2 flex flex-col gap-4 border-l-2 pl-4">
+          <CollapsibleContent className="mt-3 ml-2 flex flex-col gap-4 border-l pl-4">
             {events.map((ev, idx) => (
               <div key={ev.id || idx} className="relative">
                 {ev.type !== 'tool_result' && (
@@ -270,7 +320,7 @@ export function AssistantMessageGroup({
                 </div>
               </div>
             ))}
-            {finalContent && !isStreamThinking && (
+            {finalContent && !working && (
               <div className="relative mt-2">
                 <span className="absolute top-1 -left-[25px] rounded-full bg-background p-0.5">
                   <CheckCircle2 className="size-4 text-success" />
@@ -287,17 +337,13 @@ export function AssistantMessageGroup({
           <MarkdownRenderer
             content={finalContent}
             messageId={finalMessage ? (finalMessage as Message).id : `stream-idx-${messageIndex}`}
-            messageIndex={messageIndex}
-            isStreaming={streamingContent !== undefined}
             sources={streamingContent === undefined ? sources : null}
           />
         </div>
-      ) : (
-        !isStreamThinking && (
-          <div className="mt-2 flex h-5 items-center">
-            <Dots size="md" />
-          </div>
-        )
+      ) : null}
+
+      {working && (
+        <Working activity={isWriting && activity === 'Thinking' ? 'Writing' : (activity ?? 'Working')} first={events.length === 0 && !finalContent} />
       )}
 
       {writes.map((w) => (
@@ -317,8 +363,10 @@ export function AssistantMessageGroup({
           read, so it must not be something a person has to go looking for. */}
       {run && <RunDetails run={run} />}
 
-      {finalMessage && (
-        <div className="mt-2 flex items-center justify-between opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 has-[[data-state=open]]:opacity-100">
+      {finalMessage && !working && (
+        // Always on screen: Save under an older answer was found only by
+        // people whose pointer happened to be over it (T9.29).
+        <div className="mt-2 flex items-center justify-between">
           <div className="flex items-center gap-0.5">
             <ActionButton label={copied ? 'Copied' : 'Copy'} onClick={handleCopy}>
               {copied ? <Check /> : <Copy />}

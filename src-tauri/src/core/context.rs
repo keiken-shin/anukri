@@ -149,8 +149,13 @@ pub struct Inputs {
     /// small: a real repository came through as a list of file names with no
     /// definitions, which sent the model back to searching the files.
     pub code_map: Option<crate::core::map::CodeMap>,
+    /// What was asked, so a map that must be trimmed keeps the files it is
+    /// about.
+    pub question: String,
     /// Passages from the documents, best first.
     pub documents: Vec<crate::core::docs::Hit>,
+    /// The search ran over at least one document and nothing was close.
+    pub documents_no_match: bool,
     /// Why the document search could not run, when it failed.
     pub documents_error: Option<String>,
     pub files: Vec<crate::core::ledger::ProjectFileText>,
@@ -166,6 +171,8 @@ pub struct Assembled {
     /// The room a drafts section may take on a later step: what it took
     /// here, plus what was left free.
     drafts_room: usize,
+    /// The room the conversation has, in tokens, for `fit_tool_results`.
+    pub chat_room: usize,
     pub messages: Vec<ChatMessage>,
     pub report: ContextReport,
     /// How many of the document passages made it into the prompt: the first
@@ -208,6 +215,76 @@ impl Assembled {
 
 fn tokens_for(text: &str, chars_per_token: f64) -> usize {
     (text.chars().count() as f64 / chars_per_token).ceil() as usize
+}
+
+/// What one attached picture costs. Pictures were counted as nothing, so a
+/// chat with a few of them overflowed the window without a word (T2.18).
+///
+/// Measured on `qwen3.8:27b`, 2026-12-22: a token for each 32 by 32 pixels, and
+/// never more than about 4000. 1280x800 cost 1002, 1920x1080 2042, 3000x4000 4017.
+fn image_tokens(base64_image: &str) -> usize {
+    const MOST: usize = 4096;
+    use base64::Engine;
+    base64::engine::general_purpose::STANDARD
+        .decode(base64_image)
+        .ok()
+        .and_then(|b| image_size(&b))
+        .map_or(MOST, |(w, h)| (w * h / 1024 + 32).min(MOST))
+}
+
+/// Width and height from the header of a PNG or a JPEG. Other kinds are
+/// counted at the most a picture can cost.
+fn image_size(b: &[u8]) -> Option<(usize, usize)> {
+    if b.starts_with(b"\x89PNG") {
+        let n = |at: usize| b.get(at..at + 4).map(|x| u32::from_be_bytes([x[0], x[1], x[2], x[3]]) as usize);
+        return Some((n(16)?, n(20)?));
+    }
+    if !b.starts_with(&[0xFF, 0xD8]) {
+        return None;
+    }
+    let n = |at: usize| b.get(at..at + 2).map(|x| u16::from_be_bytes([x[0], x[1]]) as usize);
+    let mut at = 2;
+    loop {
+        let marker = *b.get(at + 1)?;
+        // C0 to CF start the picture itself, but for three that are tables.
+        if (0xC0..=0xCF).contains(&marker) && ![0xC4, 0xC8, 0xCC].contains(&marker) {
+            return Some((n(at + 7)?, n(at + 5)?));
+        }
+        at += 2 + n(at + 2)?.max(2);
+    }
+}
+
+fn message_tokens(m: &ChatMessage, chars_per_token: f64) -> usize {
+    let pictures = m.images.iter().flatten().map(|i| image_tokens(i)).sum::<usize>();
+    tokens_for(&m.content, chars_per_token) + pictures
+}
+
+/// What stands in for a tool result that was taken out.
+const RESULT_LEFT_OUT: &str =
+    r#"{"note":"This earlier result was left out to make room. Call the tool again if you still need it."}"#;
+
+/// Make a run's growing history fit again (T2.15).
+///
+/// Each tool result is capped, but thirty of them are not, and past the window
+/// Ollama silently cuts from the front, where the question is. So the oldest
+/// results give way first. Those of the last batch stay: the model has not
+/// read them yet.
+pub fn fit_tool_results(history: &mut [ChatMessage], room: usize, chars_per_token: f64) -> usize {
+    let mut total: usize = history.iter().map(|m| message_tokens(m, chars_per_token)).sum();
+    let last_batch = history.iter().rposition(|m| m.role == "assistant").unwrap_or(0);
+    let mut taken = 0;
+    for m in history[..last_batch].iter_mut().filter(|m| m.role == "tool") {
+        if total <= room {
+            break;
+        }
+        let saved = message_tokens(m, chars_per_token).saturating_sub(tokens_for(RESULT_LEFT_OUT, chars_per_token));
+        if saved > 0 {
+            m.content = RESULT_LEFT_OUT.into();
+            total -= saved;
+            taken += 1;
+        }
+    }
+    taken
 }
 
 /// The project files section, with each file numbered as a source.
@@ -368,7 +445,7 @@ pub fn assemble(db: &Database, input: Inputs) -> Assembled {
         if s.kind == Kind::CodeMap {
             if let Some(m) = code_map.as_ref() {
                 let chars = (room as f64 * cpt) as usize;
-                s.text = crate::core::map::render(m, chars).unwrap_or_default();
+                s.text = crate::core::map::render(m, chars, &input.question).unwrap_or_default();
                 cost = tokens_for(&s.text, cpt);
             }
         }
@@ -461,6 +538,25 @@ pub fn assemble(db: &Database, input: Inputs) -> Assembled {
         failure_note = Some(note);
     }
 
+    // T9.25. An empty search used to leave no trace, so the model answered
+    // from what it knew and the reader could not tell.
+    if input.documents_no_match {
+        let note = "# Documents\nThe documents of this chat were searched for this message, and no passage in them \
+             is close to it. If the message asks about the documents, look once more with the document tools in \
+             other words. If nothing turns up, say plainly that the documents do not cover it, and mark anything you \
+             add from your own knowledge as not from them."
+            .to_string();
+        used += tokens_for(&note, cpt);
+        reports.push(SectionReport {
+            kind: Kind::Documents,
+            label: Kind::Documents.label().to_string(),
+            included: false,
+            tokens: 0,
+            dropped_reason: Some("nothing in the documents is close to this message".into()),
+        });
+        failure_note = Some(note);
+    }
+
     let mut parts = kept;
     if let Some(note) = failure_note {
         parts.push(Section { kind: Kind::Documents, text: note });
@@ -486,7 +582,7 @@ pub fn assemble(db: &Database, input: Inputs) -> Assembled {
         }
     }
     let (messages, dropped) = trim_messages(chat, room_for_chat, cpt);
-    let chat_tokens: usize = messages.iter().map(|m| tokens_for(&m.content, cpt)).sum();
+    let chat_tokens: usize = messages.iter().map(|m| message_tokens(m, cpt)).sum();
     used += chat_tokens;
 
     reports.push(SectionReport {
@@ -504,6 +600,7 @@ pub fn assemble(db: &Database, input: Inputs) -> Assembled {
     Assembled {
         system,
         parts,
+        chat_room: room_for_chat,
         drafts_room: drafts_chars + (budget.saturating_sub(used) as f64 * cpt) as usize,
         messages,
         documents_kept,
@@ -533,7 +630,7 @@ fn trim_messages(messages: Vec<ChatMessage>, room: usize, cpt: f64) -> (Vec<Chat
         return (messages, 0);
     }
 
-    let costs: Vec<usize> = messages.iter().map(|m| tokens_for(&m.content, cpt)).collect();
+    let costs: Vec<usize> = messages.iter().map(|m| message_tokens(m, cpt)).collect();
     let total: usize = costs.iter().sum();
     if total <= room {
         return (messages, 0);
@@ -627,12 +724,55 @@ mod tests {
             project_instructions: None,
             project_checks: None,
             code_map: None,
+            question: String::new(),
             documents: vec![],
+            documents_no_match: false,
             documents_error: None,
             files: vec![],
             earlier_sessions: vec![],
             messages: vec![msg("user", "Hello.")],
         }
+    }
+
+    #[test]
+    fn the_oldest_tool_results_give_way_and_the_last_batch_stays() {
+        let big = "x".repeat(4000);
+        let mut h = vec![
+            msg("user", "Question"),
+            msg("assistant", ""),
+            msg("tool", &big),
+            msg("assistant", ""),
+            msg("tool", &big),
+            msg("assistant", ""),
+            msg("tool", &big),
+        ];
+        assert_eq!(fit_tool_results(&mut h, 10_000, 4.0), 0, "it all fits");
+        assert_eq!(fit_tool_results(&mut h, 2_200, 4.0), 1);
+        assert!(h[2].content.contains("left out") && h[4].content == big);
+        assert_eq!(fit_tool_results(&mut h, 10, 4.0), 1);
+        assert_eq!(h[0].content, "Question");
+        assert_eq!(h[6].content, big, "the model has not read this one yet");
+    }
+
+    #[test]
+    fn a_picture_costs_room() {
+        let mut i = base(32768);
+        i.messages[0].images = Some(vec!["b64".into()]);
+        assert!(assemble(&db(), i).report.used_tokens > 4000);
+
+        // The start of a 1920x1080 PNG, and of a 1280x800 JPEG.
+        let png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x07\x80\0\0\x04\x38";
+        assert_eq!(image_size(png), Some((1920, 1080)));
+        let jpeg = b"\xFF\xD8\xFF\xE0\0\x04AB\xFF\xC0\0\x11\x08\x03\x20\x05\0";
+        assert_eq!(image_size(jpeg), Some((1280, 800)));
+        assert_eq!(image_size(b"\xFF\xD8\xFF"), None, "a cut file is not a crash");
+    }
+
+    #[test]
+    fn an_empty_search_is_said_out_loud() {
+        let mut i = base(32768);
+        i.documents_no_match = true;
+        assert!(assemble(&db(), i).system.unwrap().contains("do not cover it"));
     }
 
     #[test]

@@ -97,6 +97,9 @@ export class OllamaProvider implements LLMProvider {
       model: request.model,
       messages: request.messages,
       stream: false,
+      // Every call here is a small job. A thinking model would spend a minute
+      // on hidden reasoning to write a six-word name.
+      think: false,
       tools: request.tools,
       options: { num_ctx: useSettingsStore.getState().settings.ollama_num_ctx || 32768 },
     });

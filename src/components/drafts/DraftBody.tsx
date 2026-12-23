@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { MarkdownRenderer } from '@/components/chat/MessageBubbles';
 import { cn } from '@/utils';
-import { changes } from './changes';
+import { blockChanges, changes } from './changes';
 import { kindOf } from './kinds';
 
 /** Model-written HTML runs on its own origin with no network (core/canvas.rs). */
@@ -34,8 +34,8 @@ function Changes({ before, after, by, mono }: { before: string; after: string; b
   // Bring the first change into view: in a long draft it is often far below.
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    box.current?.querySelector('ins, del')?.scrollIntoView({ block: 'center' });
-  }, [before, after]);
+    if (mono) box.current?.querySelector('ins, del')?.scrollIntoView({ block: 'center' });
+  }, [before, after, mono]);
   return (
     <div ref={box} className={cn('whitespace-pre-wrap break-words', mono ? 'font-mono text-xs leading-relaxed' : 'font-document text-[15px] leading-relaxed')}>
       {changes(before, after, by).map((p, i) =>
@@ -54,6 +54,44 @@ function Changes({ before, after, by, mono }: { before: string; after: string; b
     </div>
   );
 }
+
+/** The same for a document, block by block, each one still formatted (T7.16). */
+function DocumentChanges({ before, after }: { before: string; after: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    box.current?.querySelector('[data-change]')?.scrollIntoView({ block: 'center' });
+  }, [before, after]);
+  return (
+    <div ref={box}>
+      {blockChanges(before, after).map((b, i) =>
+        b.kind === 'same' ? (
+          <div key={i} className={cn(PROSE, 'mb-4 last:mb-0')}>
+            <MarkdownRenderer content={b.after} />
+          </div>
+        ) : b.kind === 'edited' ? (
+          <div key={i} data-change className="mb-4 last:mb-0">
+            <Changes before={b.before} after={b.after} by="words" mono={false} />
+          </div>
+        ) : (
+          <div
+            key={i}
+            data-change
+            className={cn(
+              PROSE,
+              '-mx-3 mb-4 rounded-md px-3 py-1.5',
+              b.kind === 'added' ? 'bg-success/20' : 'bg-destructive/10 line-through decoration-destructive/60',
+            )}
+          >
+            <span className="sr-only">{b.kind === 'added' ? 'Added:' : 'Removed:'}</span>
+            <MarkdownRenderer content={b.kind === 'added' ? b.after : b.before} />
+          </div>
+        ),
+      )}
+    </div>
+  );
+}
+
+const PROSE = 'prose prose-sm max-w-none font-document text-[15px] text-paper-foreground';
 
 /**
  * The text of one version, drawn the way its kind is read: a document on
@@ -102,9 +140,9 @@ export function DraftBody({
         // Paper, as a passage is: the draft is a piece of writing, not chat.
         <article className="on-paper mx-auto max-w-[44rem] rounded-md border border-black/5 bg-paper px-6 py-5 text-paper-foreground">
           {showChanges && previous !== null ? (
-            <Changes before={previous} after={content} by={spec.compare} mono={false} />
+            <DocumentChanges before={previous} after={content} />
           ) : (
-            <div className="prose prose-sm max-w-none font-document text-[15px] text-paper-foreground">
+            <div className={PROSE}>
               <MarkdownRenderer content={content} />
             </div>
           )}

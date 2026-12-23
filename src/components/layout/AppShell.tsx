@@ -36,7 +36,7 @@ export function AppShell() {
 
   // Only show the graph panel when on a chat route (the workspace has its own graph tab)
   const showPanel = location.pathname.startsWith('/chat');
-  const showDraft = showPanel || location.pathname.startsWith('/drafts');
+  const showDraft = showPanel || /^\/(drafts|projects\/)/.test(location.pathname);
   // A draft set to fill the page takes the page's place, until it is closed
   // or set back beside it.
   const draftOpen = useUiStore((s) => s.draft !== null);
@@ -89,7 +89,7 @@ export function AppShell() {
                 same place as the graph, and the store never opens both. */}
             {showPanel && <ProofPanel />}
 
-            {/* A draft: on a chat, and in the library. Same slot again. */}
+            {/* A draft: on a chat, on a project, and in the library. Same slot again. */}
             {showDraft && draftOpen && (
               <Suspense fallback={null}>
                 <DraftPanel />

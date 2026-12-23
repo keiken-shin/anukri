@@ -15,6 +15,8 @@ pub struct Session {
     pub project_id: Option<String>,
     pub summary: Option<String>,
     pub summary_updated_at: Option<String>,
+    /// The optional tools switched on for this chat, as a JSON list of names.
+    pub tools: Option<String>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -35,6 +37,7 @@ pub struct UpdateSessionInput {
     pub is_pinned: Option<bool>,
     pub preview: Option<String>,
     pub project_id: Option<String>,
+    pub tools: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -44,7 +47,7 @@ pub struct ForkSessionInput {
 }
 
 // Shared column list + row mapper so every SELECT stays in sync with the struct.
-const SESSION_COLS: &str = "id, title, tag, model_id, provider_id, is_pinned, preview, project_id, summary, summary_updated_at, created_at, updated_at";
+const SESSION_COLS: &str = "id, title, tag, model_id, provider_id, is_pinned, preview, project_id, summary, summary_updated_at, tools, created_at, updated_at";
 
 fn map_session(row: &rusqlite::Row) -> rusqlite::Result<Session> {
     Ok(Session {
@@ -58,8 +61,9 @@ fn map_session(row: &rusqlite::Row) -> rusqlite::Result<Session> {
         project_id: row.get(7)?,
         summary: row.get(8)?,
         summary_updated_at: row.get(9)?,
-        created_at: row.get(10)?,
-        updated_at: row.get(11)?,
+        tools: row.get(10)?,
+        created_at: row.get(11)?,
+        updated_at: row.get(12)?,
     })
 }
 
@@ -121,6 +125,7 @@ pub async fn create_session(input: CreateSessionInput, db: State<'_, Database>) 
         project_id: input.project_id,
         summary: None,
         summary_updated_at: None,
+        tools: None,
         created_at: now.clone(),
         updated_at: now,
     })
@@ -154,6 +159,11 @@ pub async fn update_session(id: String, input: UpdateSessionInput, db: State<'_,
     if let Some(project_id) = input.project_id {
         conn.execute("UPDATE sessions SET project_id = ?1, updated_at = ?2 WHERE id = ?3",
             params![project_id, now, id]).map_err(|e| e.to_string())?;
+    }
+    if let Some(tools) = input.tools {
+        // Not a change to the chat itself, so it keeps its place in the list.
+        conn.execute("UPDATE sessions SET tools = ?1 WHERE id = ?2",
+            params![tools, id]).map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -210,11 +220,11 @@ pub async fn fork_session(input: ForkSessionInput, db: State<'_, Database>) -> R
     let new_title = format!("{} (Branch)", orig_session.title);
 
     conn.execute(
-        "INSERT INTO sessions (id, title, tag, model_id, provider_id, project_id, is_pinned, preview, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, ?7, ?8, ?9)",
+        "INSERT INTO sessions (id, title, tag, model_id, provider_id, project_id, is_pinned, preview, created_at, updated_at, tools)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, ?7, ?8, ?9, ?10)",
         params![
             new_session_id, new_title, orig_session.tag, orig_session.model_id, orig_session.provider_id, 
-            orig_session.project_id, orig_session.preview, now, now
+            orig_session.project_id, orig_session.preview, now, now, orig_session.tools
         ],
     ).map_err(|e| e.to_string())?;
 
@@ -284,6 +294,7 @@ pub async fn fork_session(input: ForkSessionInput, db: State<'_, Database>) -> R
         project_id: orig_session.project_id,
         summary: None,
         summary_updated_at: None,
+        tools: orig_session.tools,
         created_at: now.clone(),
         updated_at: now,
     })

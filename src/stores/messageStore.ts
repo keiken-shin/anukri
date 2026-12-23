@@ -33,10 +33,16 @@ export const useMessageStore = create<MessageStore>((set, get) => ({
   abortController: null,
 
   fetchMessages: async (sessionId) => {
+    const ids = (list: Message[] = []) => new Set(list.map((m) => m.id));
+    const before = ids(get().messagesBySession[sessionId]);
     const messages = await invoke<Message[]>('get_messages', { sessionId });
-    set((state) => ({
-      messagesBySession: { ...state.messagesBySession, [sessionId]: messages },
-    }));
+    const read = ids(messages);
+    set((state) => {
+      // A message sent while this was reading is not in the answer. Dropping
+      // it left a new project chat on its empty page for the whole first run.
+      const sent = (state.messagesBySession[sessionId] ?? []).filter((m) => !before.has(m.id) && !read.has(m.id));
+      return { messagesBySession: { ...state.messagesBySession, [sessionId]: [...messages, ...sent] } };
+    });
   },
 
   addMessage: async (sessionId, role, content, modelId, parentId, attachments, tool_calls, tool_call_id) => {

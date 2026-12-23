@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useCallback } from 'react';
+import { useEffect, useMemo, useCallback, useState } from 'react';
 import {
   ReactFlow, Background, BackgroundVariant, Panel } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
+import { FitView } from '@/components/graph/FitView';
 import { KnowledgeGraphNode } from '@/components/graph/KnowledgeGraphNode';
 import { useGraphStore } from '@/stores/graphStore';
 import type { NodeCategory } from '@/types';
@@ -18,6 +19,8 @@ interface ProjectGraphTabProps {
 
 export function ProjectGraphTab({ projectId }: ProjectGraphTabProps) {
   const { nodes: storeNodes, edges: storeEdges, fetchGraph, updateNodePositions } = useGraphStore();
+
+  const [arranged, setArranged] = useState(0);
 
   useEffect(() => {
     fetchGraph(projectId);
@@ -48,11 +51,9 @@ export function ProjectGraphTab({ projectId }: ProjectGraphTabProps) {
   const handleAutoLayout = useCallback(async () => {
     if (flowNodes.length === 0) return;
     const positionedNodes = applyForceLayout(flowNodes, flowEdges, {
-      width: 800,
-      height: 600,
-      nodeRadius: 100,
-      linkDistance: 200,
-      strength: -800
+      nodeRadius: 105,
+      linkDistance: 160,
+      strength: -600,
     });
     
     const positions = positionedNodes.map(n => ({
@@ -61,6 +62,7 @@ export function ProjectGraphTab({ projectId }: ProjectGraphTabProps) {
       y: n.position.y
     }));
     await updateNodePositions(positions);
+    setArranged((n) => n + 1);
   }, [flowNodes, flowEdges, updateNodePositions]);
 
   return (
@@ -76,8 +78,9 @@ export function ProjectGraphTab({ projectId }: ProjectGraphTabProps) {
           </EmptyHeader>
         </Empty>
       ) : (
-        <ReactFlow nodes={flowNodes} edges={flowEdges} nodeTypes={nodeTypes} fitView proOptions={{ hideAttribution: true }}>
+        <ReactFlow nodes={flowNodes} edges={flowEdges} nodeTypes={nodeTypes} minZoom={0.05} proOptions={{ hideAttribution: true }}>
           <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="var(--border)" />
+          <FitView of={`${projectId}-${arranged}`} />
           <Panel position="top-right">
             <Button variant="outline" size="sm" onClick={handleAutoLayout} className="bg-card shadow-xs">
               <Wand2 />

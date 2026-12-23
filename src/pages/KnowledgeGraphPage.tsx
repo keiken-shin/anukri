@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useCallback, useState } from 'react';
+import { useEffect, useMemo, useCallback, useState } from 'react';
 import {
   ReactFlow,
   Background,
@@ -7,16 +7,16 @@ import {
   MiniMap,
   useNodesState,
   useEdgesState,
-  addEdge,
   type Connection,
   type Node as FlowNode,
   type Edge as FlowEdge,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { Network, Plus, Trash2, Download, Wand2, FileCode } from 'lucide-react';
-import { PageHeader, SectionLabel } from '@/components/common/PageHeader';
+import { PageHeader } from '@/components/common/PageHeader';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
+import { FitView } from '@/components/graph/FitView';
 import { KnowledgeGraphNode } from '@/components/graph/KnowledgeGraphNode';
 import { useGraphStore } from '@/stores/graphStore';
 import { useProjectStore } from '@/stores/projectStore';
@@ -176,9 +176,10 @@ function AddNodeModal({ onAdd, onClose }: { onAdd: (label: string, cat: NodeCate
 }
 
 export function KnowledgeGraphPage() {
-  const { nodes: storeNodes, edges: storeEdges, fetchGraph, addNode, addEdge: storeAddEdge, updateNodePositions, deleteNode, deleteEdge } = useGraphStore();
+  const { nodes: storeNodes, edges: storeEdges, fetchGraph, addNode, addEdge: storeAddEdge, updateNodePositions, deleteNode } = useGraphStore();
   const [flowNodes, setFlowNodes, onFlowNodesChange] = useNodesState<FlowNode>([]);
   const [flowEdges, setFlowEdges, onFlowEdgesChange] = useEdgesState<FlowEdge>([]);
+  const [arranged, setArranged] = useState(0);
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
 
@@ -340,14 +341,13 @@ export function KnowledgeGraphPage() {
   const handleAutoLayout = async () => {
     if (flowNodes.length === 0) return;
     const positionedNodes = applyForceLayout(flowNodes, flowEdges, {
-      width: 800,
-      height: 600,
-      nodeRadius: 100,
-      linkDistance: 200,
-      strength: -800
+      nodeRadius: 105,
+      linkDistance: 160,
+      strength: -600,
     });
     
     setFlowNodes(positionedNodes);
+    setArranged((n) => n + 1);
 
     const positions = positionedNodes.map(n => ({
       id: n.id,
@@ -534,13 +534,12 @@ export function KnowledgeGraphPage() {
             onNodeClick={(_, node) => setSelectedNodeId(node.id)}
             onPaneClick={() => setSelectedNodeId(null)}
             nodeTypes={nodeTypes}
-            fitView
-            fitViewOptions={{ padding: 0.2 }}
             deleteKeyCode={null}
-            minZoom={0.2}
+            minZoom={0.05}
             maxZoom={2}
           >
             <Background variant={BackgroundVariant.Dots} color="var(--color-zinc-300)" size={1} gap={16} />
+            <FitView of={`${view}-${projectId}-${arranged}`} />
             <Controls />
             <MiniMap
               nodeColor={(node) => {

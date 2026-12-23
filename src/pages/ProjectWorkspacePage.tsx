@@ -66,7 +66,7 @@ export function ProjectWorkspacePage() {
           <ProjectTimelineTab projectSessions={projectSessions} />
         </TabsContent>
         <TabsContent value="Settings">
-          <ProjectSettingsTab project={project} />
+          <ProjectSettingsTab key={project.id} project={project} />
         </TabsContent>
       </div>
     </Tabs>

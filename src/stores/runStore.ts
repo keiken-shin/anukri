@@ -5,6 +5,7 @@ import { useUiStore } from '@/stores/uiStore';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { useMessageStore } from './messageStore';
+import { toolDoing } from '@/utils/toolWords';
 
 /**
  * Runs: the view of a loop that is executing in Rust.
@@ -84,12 +85,7 @@ export interface RunState {
   error: string | null;
   /** Set while the run is waiting for the person to allow or refuse a tool. */
   pending: PermissionRequest | null;
-  /** A write tool succeeded, so the run's scratch copy has a diff to review. */
-  wroteFiles: boolean;
 }
-
-/** The tools whose success means there is something to review. */
-const WRITE_TOOLS = ['edit_file', 'write_file'];
 
 type RunEvent =
   | { kind: 'run_started'; run_id: string; session_id: string; model_id: string; step_cap: number; tools: string[] }
@@ -164,7 +160,6 @@ function emptyRun(e: Extract<RunEvent, { kind: 'run_started' }>): RunState {
     context: null,
     error: null,
     pending: null,
-    wroteFiles: false,
   };
 }
 
@@ -219,7 +214,7 @@ export const useRunStore = create<RunStore>((set, get) => ({
               [event.run_id]: {
                 ...run,
                 stepsUsed: event.idx,
-                activity: event.step_kind === 'tool' ? `Running ${event.tool_name}` : 'Thinking',
+                activity: event.step_kind === 'tool' ? toolDoing(event.tool_name) : 'Thinking',
               },
             },
           };
@@ -267,12 +262,6 @@ export const useRunStore = create<RunStore>((set, get) => ({
               ...s.runs,
               [event.run_id]: {
                 ...run,
-                // Remember that something was written, so the chat knows to
-                // offer the diff when the run ends. Asking the backend after
-                // every run instead would mean an error on the great majority
-                // of runs, which never write anything.
-                wroteFiles:
-                  run.wroteFiles || (event.ok && WRITE_TOOLS.includes(event.tool_name)),
                 toolActivity: run.toolActivity.map((t) =>
                   t.idx === event.idx
                     ? { ...t, ok: event.ok, preview: event.preview, status: event.ok ? 'ok' : 'error' }
@@ -431,9 +420,6 @@ export const useRunStore = create<RunStore>((set, get) => ({
               toolActivity: [],
               // Set just after, from `pending_permissions`.
               pending: null,
-              // Not known after a reload. The review card asks the backend
-              // directly when the run ends, so nothing is lost.
-              wroteFiles: false,
               // The live report is gone after a reload. The chat header reads
               // it back with `get_context_report`.
               context: null,

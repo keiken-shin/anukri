@@ -19,6 +19,7 @@ pub mod blocks;
 pub mod calibration;
 pub mod canvas;
 pub mod checks;
+pub mod cite;
 pub mod context;
 pub mod docs;
 pub mod docx;

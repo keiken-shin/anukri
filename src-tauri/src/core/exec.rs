@@ -96,10 +96,13 @@ pub fn resolve_program(program: &str) -> Option<PathBuf> {
 
     let path = std::env::var_os("PATH")?;
     for dir in std::env::split_paths(&path) {
-        // The bare name first: on Unix that is the whole story, and on
-        // Windows it covers a program given with its extension already.
+        // The bare name is the whole story on Unix. On Windows it only counts
+        // when it already ends in a runnable extension: Node puts a Unix
+        // script called plain `npm` beside `npm.cmd`, and starting that one
+        // fails with "not a valid Win32 application".
+        let lower = program.to_ascii_lowercase();
         let direct = dir.join(program);
-        if direct.is_file() {
+        if (!cfg!(windows) || exts.iter().any(|e| lower.ends_with(e.as_str()))) && direct.is_file() {
             return Some(direct);
         }
         for ext in &exts {
@@ -132,6 +135,9 @@ pub async fn run(
     let mut cmd = Command::new(&resolved);
     cmd.args(args)
         .current_dir(cwd)
+        // A command given up on, by the timeout or the stop button, must not
+        // go on working on the files behind the person's back.
+        .kill_on_drop(true)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -207,6 +213,18 @@ mod tests {
     fn finds_a_program_that_is_installed() {
         // Cargo is running this test, so it is certainly on PATH.
         assert!(resolve_program("cargo").is_some());
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn npm_runs_although_a_unix_script_sits_beside_it() {
+        if resolve_program("npm").is_none() {
+            return; // Node is not on this machine.
+        }
+        let out = run("npm", &["--version".to_string()], Path::new("."), Duration::from_secs(60))
+            .await
+            .expect("npm should start");
+        assert!(out.ok(), "npm --version failed: {:?}", out);
     }
 
     #[test]

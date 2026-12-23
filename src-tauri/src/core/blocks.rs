@@ -59,6 +59,12 @@ pub const BLOCKS: &[BlockSpec] = &[
     },
 ];
 
+/// The old block for how the model should behave. A project has its own
+/// Instructions and Persona for that (T9.40), so the model is no longer
+/// offered it. Text already in one still goes into the prompt, and can be
+/// edited or emptied, so nobody's notes are lost.
+pub const RETIRED_LABEL: &str = "persona";
+
 /// The block that is about the person, not the work. It follows them into
 /// every chat, in a project or not (decided 2026-12-10, T2.16). The other
 /// blocks stay in their own scope, so a project's state is not shared with
@@ -74,12 +80,18 @@ fn home<'a>(scope: &'a str, label: &str) -> &'a str {
     }
 }
 
+#[cfg(test)]
 pub fn spec(label: &str) -> Option<&'static BlockSpec> {
     BLOCKS.iter().find(|b| b.label == label)
 }
 
+/// The blocks the model may write to.
+pub fn offered() -> impl Iterator<Item = &'static BlockSpec> {
+    BLOCKS.iter().filter(|b| b.label != RETIRED_LABEL)
+}
+
 pub fn labels() -> Vec<&'static str> {
-    BLOCKS.iter().map(|b| b.label).collect()
+    offered().map(|b| b.label).collect()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

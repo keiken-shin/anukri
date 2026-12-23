@@ -3,13 +3,16 @@ import type { Source } from '@/components/chat/Citations';
 
 /**
  * The passage the reader is checking a claim against (T7.4, `ProofPair`).
- * `sources` is the whole list the answer was given, so the panel can step to
- * the next claim without going back to the message.
+ * `sources` is the ones the answer cites, in reading order, so the panel can
+ * step to the next claim and its count is right.
  */
 export interface Proof {
   messageId: string;
   sources: Source[];
   n: number;
+  /** The sentence the reader clicked in. Not known after J or K, when the
+   *  panel reads it from the page. */
+  claim?: string;
 }
 
 /** The draft open beside the page; `n` is a version, else the latest. */
@@ -23,6 +26,7 @@ interface UiStore {
   graphPanelOpen: boolean;
   sidebarCollapsed: boolean;
   settingsOpen: boolean;
+  settingsTab: string;
   proof: Proof | null;
   draft: OpenDraft | null;
   /** The draft fills the page, for reading. */
@@ -41,7 +45,7 @@ interface UiStore {
   closeDraft: () => void;
   toggleDraftWide: () => void;
   toggleSidebar: () => void;
-  openSettings: () => void;
+  openSettings: (tab?: string) => void;
   closeSettings: () => void;
   toggleSettings: () => void;
 }
@@ -51,6 +55,7 @@ export const useUiStore = create<UiStore>((set) => ({
   graphPanelOpen: false,
   sidebarCollapsed: false,
   settingsOpen: false,
+  settingsTab: 'general',
   proof: null,
   draft: null,
   draftWide: false,
@@ -74,10 +79,10 @@ export const useUiStore = create<UiStore>((set) => ({
       if (!p) return {};
       const i = p.sources.findIndex((s) => s.n === p.n);
       const next = p.sources[i + by];
-      return next ? { proof: { ...p, n: next.n } } : {};
+      return next ? { proof: { ...p, n: next.n, claim: undefined } } : {};
     }),
   toggleSidebar: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
-  openSettings: () => set({ settingsOpen: true }),
+  openSettings: (tab) => set((s) => ({ settingsOpen: true, settingsTab: tab ?? s.settingsTab })),
   closeSettings: () => set({ settingsOpen: false }),
   toggleSettings: () => set((state) => ({ settingsOpen: !state.settingsOpen })),
 }));

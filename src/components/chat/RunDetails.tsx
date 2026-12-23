@@ -3,7 +3,9 @@ import { invoke } from '@tauri-apps/api/core';
 import { ChevronRight, Scissors } from 'lucide-react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Button } from '@/components/ui/button';
+import { toolDid } from '@/utils/toolWords';
 import { cn } from '@/utils';
+import { CheckResults, type CheckResult } from './CheckResults';
 
 /** One row of the `runs` table, as Rust sends it. */
 export interface RunRow {
@@ -16,6 +18,10 @@ export interface RunRow {
   error: string | null;
   started_at: string;
   ended_at: string | null;
+  /** Source numbers and quotations in the answer that lead nowhere (T9.22). */
+  unfound_sources: number | null;
+  /** What the project's checks said after the changes were applied, as JSON. */
+  checks: string | null;
 }
 
 /** One row of the `steps` table. */
@@ -32,6 +38,14 @@ interface StepRow {
   done_reason: string | null;
   started_at: string;
   ended_at: string | null;
+}
+
+function parseChecks(json: string | null): CheckResult[] {
+  try {
+    return json ? JSON.parse(json) : [];
+  } catch {
+    return [];
+  }
 }
 
 /** Seconds between two RFC 3339 stamps, or null while a step is still open. */
@@ -56,8 +70,6 @@ function showSeconds(s: number | null): string {
 function summarise(run: RunRow): { line: string; warn: boolean } {
   const steps = run.steps_used === 1 ? '1 step' : `${run.steps_used} steps`;
   switch (run.status) {
-    case 'running':
-      return { line: `Working. Step ${run.steps_used} of ${run.step_cap}.`, warn: false };
     case 'done':
       return { line: `Answered in ${steps}.`, warn: false };
     case 'capped':
@@ -91,14 +103,14 @@ export function RunDetails({ run }: { run: RunRow }) {
   const [steps, setSteps] = useState<StepRow[] | null>(null);
   const [failed, setFailed] = useState(false);
 
-  const { line, warn } = summarise(run);
-  const total = showSeconds(seconds(run.started_at, run.ended_at));
+  // While it works, the line under the answer says what it is doing.
+  if (run.status === 'running') return null;
 
-  // A plain answer in one step has nothing to report, and a grey line saying
-  // so under every message in a long chat is noise. That case fades in with
-  // the other message buttons; anything a person needs to know about - a cap,
-  // a failure, a run that took several steps - stays on screen.
-  const quiet = run.status === 'done' && run.steps_used <= 1;
+  const { line, warn } = summarise(run);
+  const unfound = run.unfound_sources ?? 0;
+  const checks = parseChecks(run.checks);
+  const failedChecks = checks.filter((c) => !c.ok).length;
+  const total = showSeconds(seconds(run.started_at, run.ended_at));
 
   const load = async (next: boolean) => {
     setOpen(next);
@@ -114,11 +126,7 @@ export function RunDetails({ run }: { run: RunRow }) {
     <Collapsible
       open={open}
       onOpenChange={load}
-      className={cn(
-        'mt-2',
-        quiet &&
-          'opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 has-[[data-state=open]]:opacity-100',
-      )}
+      className="mt-2"
     >
       <CollapsibleTrigger asChild>
         <Button
@@ -127,11 +135,28 @@ export function RunDetails({ run }: { run: RunRow }) {
         >
           <ChevronRight className="size-3.5 transition-transform group-data-[state=open]/run:rotate-90" />
           <span className={cn('truncate', warn && 'text-warning')}>{line}</span>
+          {checks.length > 0 && (
+            <span className={cn('shrink-0', failedChecks && 'text-destructive')}>
+              {failedChecks ? `${failedChecks} of ${checks.length} checks failed.` : 'Checks passed.'}
+            </span>
+          )}
           {total && <span className="shrink-0 tabular-nums opacity-60">{total}</span>}
         </Button>
       </CollapsibleTrigger>
 
-      <CollapsibleContent className="mt-1 ml-2 border-l-2 pl-4">
+      {unfound > 0 && (
+        <p className="ml-1.5 text-xs text-warning">
+          {unfound === 1 ? '1 source mark or quotation' : `${unfound} source marks or quotations`} in this answer could
+          not be found in the documents. Check {unfound === 1 ? 'it' : 'them'} yourself.
+        </p>
+      )}
+
+      <CollapsibleContent className="mt-1 ml-2 border-l pl-4">
+        {checks.length > 0 && (
+          <div className="mb-2">
+            <CheckResults checks={checks} />
+          </div>
+        )}
         {run.error && (
           <p className="mb-2 text-xs break-words text-destructive">{run.error}</p>
         )}
@@ -141,7 +166,7 @@ export function RunDetails({ run }: { run: RunRow }) {
 
         {failed && <p className="text-xs text-muted-foreground">Could not read the steps.</p>}
         {!failed && steps === null && (
-          <p className="text-xs text-muted-foreground">Reading the steps…</p>
+          <p className="text-xs text-muted-foreground">Reading the steps...</p>
         )}
         {steps !== null && steps.length === 0 && (
           <p className="text-xs text-muted-foreground">This run recorded no steps.</p>
@@ -162,7 +187,7 @@ export function RunDetails({ run }: { run: RunRow }) {
                       s.status === 'error' ? 'text-destructive' : 'text-foreground',
                     )}
                   >
-                    {s.tool_name ?? s.kind}
+                    {s.tool_name ? toolDid(s.tool_name) : 'Thought and wrote'}
                   </span>
                   {s.status !== 'ok' && (
                     <span className="text-muted-foreground">{s.status}</span>

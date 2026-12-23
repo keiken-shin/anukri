@@ -11,6 +11,8 @@ export interface Session {
   project_id?: string;
   summary?: string;
   summary_updated_at?: string;
+  /** The optional tools switched on for this chat, as a JSON list of names. */
+  tools?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -241,6 +243,8 @@ export interface AppSettings {
   theme: ThemeSetting;
   accent: AccentSetting;
   extraction_model: string;
+  /** The model every start begins with. Empty means the first one installed. */
+  default_model: string;
   default_persona_id: string;
 }
 

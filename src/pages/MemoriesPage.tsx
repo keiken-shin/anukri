@@ -5,8 +5,7 @@ import { MemoryBlocks } from '@/components/memory/MemoryBlocks';
  * The memory that goes into chats outside a project.
  *
  * `user_facts` shown here is the same block every chat sees, in a project or
- * not. A project's own `persona` and `task_state` are edited in that project's
- * settings. The old free-form list of notes was removed on 2026-12-10: it was
+ * not. A project's own `task_state` is edited in that project's settings. The old free-form list of notes was removed on 2026-12-10: it was
  * never sent to the model, so it only looked like memory.
  */
 export function MemoriesPage() {

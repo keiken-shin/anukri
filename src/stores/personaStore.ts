@@ -12,7 +12,7 @@ interface PersonaState {
   deletePersona: (id: string) => Promise<void>;
 }
 
-export const usePersonaStore = create<PersonaState>((set, get) => ({
+export const usePersonaStore = create<PersonaState>((set) => ({
   personas: [],
   loading: false,
 

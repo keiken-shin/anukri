@@ -1,23 +1,26 @@
-import React, { useEffect, useRef, useCallback, useState, useMemo } from 'react';
+import { useEffect, useRef, useCallback, useState, useMemo } from 'react';
 import { Link, useParams, useNavigate, useLocation } from 'react-router-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { useConfirmStore } from '@/stores/confirmStore';
 import { useUiStore } from '@/stores/uiStore';
-import { Pencil, Trash2, FolderKanban, ArrowDown, ChevronDown } from 'lucide-react';
+import { Pencil, Trash2, FolderKanban, ArrowDown, ChevronDown, ListPlus } from 'lucide-react';
 
 import { ChatInput } from '@/components/chat/ChatInput';
 import { UserMessage } from '@/components/chat/MessageBubbles';
 import { AssistantMessageGroup } from '@/components/chat/AssistantMessageGroup';
 import { SectionLabel } from '@/components/common/PageHeader';
-import { useSessionStore } from '@/stores/sessionStore';
+import { toolsOf, useSessionStore } from '@/stores/sessionStore';
+import { boxKey, useComposerStore } from '@/stores/composerStore';
 import { useMessageStore } from '@/stores/messageStore';
 import { startRun } from '@/services/runs';
+import { buildHistory } from '@/services/history';
+import { helperModel } from '@/services/helperModel';
 import { useRunStore } from '@/stores/runStore';
 import { PermissionPrompt } from '@/components/chat/PermissionPrompt';
 import { ChangesReview } from '@/components/chat/ChangesReview';
 import { RunDetails, type RunRow } from '@/components/chat/RunDetails';
 import { TaskList } from '@/components/chat/TaskList';
-import { SaveAsWordButton, saveDocumentAs, suggestTitle } from '@/components/chat/SaveAnswerMenu';
+import { SaveAsWordButton, onlyCode, saveDocumentAs, saveTextAs, suggestTitle } from '@/components/chat/SaveAnswerMenu';
 import { parseSources, withSourceList } from '@/components/chat/Citations';
 import { useProviderStore } from '@/stores/providerStore';
 import { useSettingsStore } from '@/stores/settingsStore';
@@ -25,26 +28,27 @@ import { useProjectStore } from '@/stores/projectStore';
 import { refreshSiblingSummaries, nameSession } from '@/services/sessionContext';
 import { useModels } from '@/hooks/useModels';
 import type { Message, ChatMessage } from '@/types';
-import { parseThinking } from '@/utils';
+import { autoTitle, parseThinking } from '@/utils';
+import { ROOT, threadOf } from '@/utils/thread';
 
 import { providerRegistry } from '@/providers/registry';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Item, ItemContent, ItemGroup, ItemTitle } from '@/components/ui/item';
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 
+/** `attach`: the prompt is about a file, so the file window opens with it. */
 const PROMPT_SUGGESTIONS = [
-  "Summarize the key decisions in a document I attach.",
-  "Draft a technical design document from my notes.",
-  "Compare two versions of a specification and list the changes.",
-  "Explain an error log in plain words.",
+  { label: 'Summarize the key decisions in a document', text: 'Summarize the key decisions in the attached document.', attach: true },
+  { label: 'Draft a technical design document from my notes', text: 'Draft a technical design document from these notes:\n', attach: false },
+  { label: 'Compare two versions of a specification', text: 'Compare the two attached versions of the specification and list the changes.', attach: true },
+  { label: 'Explain an error log in plain words', text: 'Explain this error log in plain words:\n', attach: false },
 ];
 
-function ChatWelcome({ onSuggestion }: { onSuggestion: (text: string) => void }) {
+function ChatWelcome({ onSuggestion }: { onSuggestion: (text: string, attach: boolean) => void }) {
   return (
-    <div className="flex-1 flex flex-col justify-center px-8 max-w-2xl">
+    <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center px-8 py-12">
       <SectionLabel className="mb-3">Anukri</SectionLabel>
       <h1 className="page-title mb-3">Let&apos;s get started.</h1>
       <p className="text-[15px] text-muted-foreground leading-relaxed mb-10 max-w-lg">
@@ -55,10 +59,10 @@ function ChatWelcome({ onSuggestion }: { onSuggestion: (text: string) => void })
         <SectionLabel className="mb-3 block">Begin with</SectionLabel>
         <ItemGroup className="gap-2">
           {PROMPT_SUGGESTIONS.map((s) => (
-            <Item key={s} asChild variant="outline" size="sm" className="bg-card hover:bg-accent">
-              <button type="button" onClick={() => onSuggestion(s)}>
+            <Item key={s.label} asChild variant="outline" size="sm" className="bg-card hover:bg-accent">
+              <button type="button" onClick={() => onSuggestion(s.text, s.attach)}>
                 <ItemContent>
-                  <ItemTitle className="font-normal text-foreground/80">{s}</ItemTitle>
+                  <ItemTitle className="font-normal text-foreground/80">{s.label}</ItemTitle>
                 </ItemContent>
               </button>
             </Item>
@@ -77,26 +81,27 @@ export function ChatPage() {
   const location = useLocation();
 
   const { sessions, createSession, updateSession, deleteSession } = useSessionStore();
-  const { messagesBySession, activeVariantIds, setActiveVariant, streamingContent, isStreaming, streamingSessionId, fetchMessages, addMessage, setIsStreaming, setStreamingSessionId, setStreamingContent, stopStreaming } = useMessageStore();
+  const { messagesBySession, activeVariantIds, setActiveVariant, streamingContent, isStreaming, streamingSessionId, fetchMessages, addMessage, setIsStreaming, setStreamingSessionId, stopStreaming } = useMessageStore();
   const { providers, activeModelId, setActiveModel } = useProviderStore();
   // Subscribed, not read through getState: this has to re-render the moment
   // the run stops to ask, and again the moment it is answered.
   const activeRun = useRunStore((s) => (sessionId ? s.runForSession(sessionId) : undefined));
   const pendingPermission = activeRun?.pending ?? null;
   const activeRunId = activeRun?.runId ?? null;
-  // Only once the run has stopped. Offering to apply a diff while the model
-  // is still editing would be offering a half-finished change.
-  const showChanges = !!activeRun?.wroteFiles && activeRun.status !== 'running';
+  const activity = activeRun?.activity ?? 'Starting';
   const { settings } = useSettingsStore();
   const { projects } = useProjectStore();
-  const { models, modelsLoading } = useModels();
+  const { models, modelsLoading, reload: reloadModels } = useModels();
 
-  const [streamingParentId, setStreamingParentId] = useState<string | null>(null);
+  // The answers a question already had when "Answer again" started. Only these
+  // leave the page while the new one is written.
+  const [oldAnswers, setOldAnswers] = useState<string[]>([]);
 
   // Every run of this session, in one call, so each answer can say what its
   // run did without a lookup of its own. Re-read when a run stops, because
   // that is when its step count and status become final.
   const [runRows, setRunRows] = useState<RunRow[]>([]);
+  const [runsRead, setRunsRead] = useState(0);
   const runStatus = activeRun?.status;
   useEffect(() => {
     if (!sessionId) {
@@ -114,51 +119,55 @@ export function ChatPage() {
     return () => {
       live = false;
     };
+  }, [sessionId, runStatus, runsRead]);
+
+  // Runs whose changes still wait for an answer, asked from Rust so they are
+  // offered again after a restart. A run that is still going is not in it:
+  // half a change is not something to apply.
+  const [toReview, setToReview] = useState<string[]>([]);
+  useEffect(() => {
+    setToReview([]);
+    if (!sessionId || runStatus === 'running') return;
+    let live = true;
+    invoke<string[]>('pending_changes', { sessionId })
+      .then((ids) => live && setToReview(ids))
+      .catch((e) => console.error('Could not look for waiting changes:', e));
+    return () => {
+      live = false;
+    };
   }, [sessionId, runStatus]);
 
   const runById = useMemo(() => new Map(runRows.map((r) => [r.id, r])), [runRows]);
 
-  // Name the chat once, after its first answer, on the helper model (T5.5).
-  // Until then a chat is called the first fifty characters of the first
-  // message, cut mid-word. One small-model call turns that into something a
-  // person can scan. Named chats are remembered for this page's lifetime, so
-  // a re-render cannot ask twice.
+  // The small jobs after an answer: name the chat (T5.5), and summarize the
+  // project's other chats for the next question. After, not before: they need
+  // the same model server, and nobody should wait for them.
   const namedRef = useRef<Set<string>>(new Set());
   useEffect(() => {
-    if (!sessionId || runStatus !== 'done' || namedRef.current.has(sessionId)) return;
-    const msgs = messagesBySession[sessionId] ?? [];
-    if (msgs.length !== 2) return;
-
+    if (!sessionId || runStatus !== 'done') return;
     const defaultProvider = providers.find((p) => p.is_default) || providers[0];
-    if (!defaultProvider) return;
-    namedRef.current.add(sessionId);
+    const modelId = helperModel();
+    if (!defaultProvider || !modelId) return;
+    const provider = providerRegistry.createOllama(defaultProvider.id, settings.ollama_host || defaultProvider.endpoint);
 
-    const provider = providerRegistry.createOllama(
-      defaultProvider.id,
-      settings.ollama_host || defaultProvider.endpoint,
-    );
-    nameSession(
-      msgs.map((m) => ({ role: m.role, content: m.content }) as ChatMessage),
-      provider,
-      settings.extraction_model || activeModelId || defaultProvider.id,
-    )
-      .then(async (title) => {
-        if (title) await updateSession(sessionId, { title });
-      })
-      .catch(() => {
-        // The cut-off title stays. Naming a chat is a nicety, never a failure
-        // worth telling the person about.
-      });
-  }, [
-    sessionId,
-    runStatus,
-    messagesBySession,
-    providers,
-    settings.ollama_host,
-    settings.extraction_model,
-    activeModelId,
-    updateSession,
-  ]);
+    const msgs = messagesBySession[sessionId] ?? [];
+    const asked = msgs.filter((m) => m.role === 'user');
+    const answer = [...msgs].reverse().find((m) => m.role === 'assistant' && parseThinking(m.content).content.trim());
+    const session = useSessionStore.getState().sessions.find((x) => x.id === sessionId);
+    // Only a chat that still has the name we gave it, so a name the person
+    // chose is never replaced.
+    if (answer && asked.length === 1 && session?.title === autoTitle(asked[0].content) && !namedRef.current.has(sessionId)) {
+      namedRef.current.add(sessionId);
+      nameSession([asked[0], answer].map((m) => ({ role: m.role, content: m.content }) as ChatMessage), provider, modelId)
+        .then((title) => (title ? updateSession(sessionId, { title }) : undefined))
+        // The short title stays. A name is a nicety, never a failure worth
+        // telling the person about.
+        .catch((e) => console.error('Could not name the chat:', e));
+    }
+    if (session?.project_id) {
+      void refreshSiblingSummaries({ projectId: session.project_id, currentSessionId: sessionId, provider, modelId });
+    }
+  }, [sessionId, runStatus, messagesBySession, providers, settings.ollama_host, updateSession]);
 
   // A run that failed before it wrote anything has no answer to sit under, so
   // it would otherwise vanish from the chat entirely. Those are listed at the
@@ -205,47 +214,10 @@ export function ChatPage() {
 
   // Build tree and active path
   const sessionVariants = sessionId ? (activeVariantIds[sessionId] || {}) : {};
-  const { activePath, variantsMap } = React.useMemo(() => {
-    if (!messages.length) return { activePath: [], variantsMap: {} };
-
-    const vMap: Record<string, Message[]> = {};
-    const roots: Message[] = [];
-    const sorted = [...messages].sort((a, b) => a.sort_order - b.sort_order);
-    
-    for (let i = 0; i < sorted.length; i++) {
-      const msg = sorted[i];
-      let parentId = msg.parent_id;
-      if (!parentId && i > 0) parentId = sorted[i - 1].id;
-
-      if (!parentId) {
-        roots.push(msg);
-      } else {
-        if (!vMap[parentId]) vMap[parentId] = [];
-        vMap[parentId].push(msg);
-      }
-    }
-
-    const path: Message[] = [];
-    let currentId: string | null = roots.length > 0 ? roots[roots.length - 1].id : null;
-
-    while (currentId) {
-      const currentMsg = sorted.find(m => m.id === currentId);
-      if (!currentMsg) break;
-      path.push(currentMsg);
-
-      const children = vMap[currentId];
-      if (!children || children.length === 0) break;
-
-      const selectedId = sessionVariants[currentId];
-      if (selectedId && children.some(c => c.id === selectedId)) {
-        currentId = selectedId;
-      } else {
-        currentId = children[children.length - 1].id;
-      }
-    }
-
-    return { activePath: path, variantsMap: vMap };
-  }, [messages, sessionVariants]);
+  const { path: activePath, versions: variantsMap } = useMemo(
+    () => threadOf(messages, sessionVariants),
+    [messages, sessionVariants]
+  );
 
   // Scroll to bottom when messages change
   const prevPathLengthRef = useRef(activePath.length);
@@ -257,7 +229,9 @@ export function ChatPage() {
     if (isNewMessage || !showScrollButton) {
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
-  }, [activePath.length, streamingContent, showScrollButton]);
+    // `toReview`: the card with the changes takes room, and the answer above it
+    // must not slide out of view.
+  }, [activePath.length, streamingContent, showScrollButton, toReview.length]);
 
   const handleSend = useCallback(async (content: string, attachmentsStr?: string, overrideParentId?: string) => {
     if (!activeModelId) return;
@@ -275,23 +249,8 @@ export function ChatPage() {
     let parentId = overrideParentId;
     if (!parentId) {
       const state = useMessageStore.getState();
-      const currentMsgs = state.messagesBySession[sid] || [];
-      // Re-compute active path to get the absolute latest leaf
-      let lastId: string | undefined;
-      if (currentMsgs.length > 0) {
-        const sorted = [...currentMsgs].sort((a, b) => a.sort_order - b.sort_order);
-        let curr = sorted[0].id;
-        while (curr) {
-          lastId = curr;
-          const children = sorted.filter(m => (m.parent_id || null) === curr || (!m.parent_id && sorted.indexOf(m) === sorted.findIndex(x=>x.id===curr)+1));
-          if (children.length === 0) break;
-          const variants = state.activeVariantIds[sid] || {};
-          const selectedId = variants[curr];
-          if (selectedId && children.some(c => c.id === selectedId)) curr = selectedId;
-          else curr = children[children.length - 1].id;
-        }
-      }
-      parentId = lastId;
+      const { path } = threadOf(state.messagesBySession[sid] || [], state.activeVariantIds[sid]);
+      parentId = path[path.length - 1]?.id;
     }
     // Documents are read as soon as they are attached, before the chat may
     // exist. Sending gives them to this chat, so it can search them and so
@@ -303,100 +262,35 @@ export function ChatPage() {
       if (objectIds.length > 0) await invoke('claim_documents', { owner: sid, objectIds });
     }
     const userMsg = await addMessage(sid, 'user', content, activeModelId || undefined, parentId, attachmentsStr);
+    // An edited question is shown at once, also when an older version was chosen.
+    if (overrideParentId) useMessageStore.getState().setActiveVariant(sid, overrideParentId, userMsg.id);
 
     // Get the most up-to-date messages from the store
     const currentMessages = useMessageStore.getState().messagesBySession[sid] || [];
 
     // Update session title from first message
     if (currentMessages.length === 1) {
-      const title = content.slice(0, 50).trim();
-      await updateSession(sid, { title, model_id: activeModelId });
+      await updateSession(sid, { title: autoTitle(content), model_id: activeModelId });
     }
 
-    // Recompute path up to userMsg for context
-    const sorted = [...currentMessages].sort((a, b) => a.sort_order - b.sort_order);
-    const historyPath: Message[] = [];
-    let tracer: string | null | undefined = userMsg.id;
-    while (tracer) {
-      const msg = sorted.find(m => m.id === tracer);
-      if (!msg) break;
-      historyPath.unshift(msg);
-      tracer = msg.parent_id;
-      if (!tracer && sorted.indexOf(msg) > 0) tracer = sorted[sorted.indexOf(msg) - 1].id; // legacy fallback
-    }
-
-    const history: ChatMessage[] = await Promise.all(historyPath.map(async (m) => {
-      let content = m.content;
-      let images: string[] = [];
-
-      if (m.attachments) {
-        try {
-          const parsedAttachments: import('@/types').Attachment[] = JSON.parse(m.attachments);
-          for (const att of parsedAttachments) {
-            if (att.type === 'image') {
-              const b64 = await invoke<string>('read_object_base64', { id: att.objectId });
-              images.push(b64);
-            } else if (att.type === 'document') {
-              // The whole text when it is short; otherwise a note, and the
-              // matching passages arrive through the document search.
-              const txt = await invoke<string>('document_for_prompt', { objectId: att.objectId });
-              content += `\n\n--- Attachment: ${att.name} ---\n${txt}`;
-            } else if (att.type === 'text') {
-              const txt = await invoke<string>('read_object_text', { id: att.objectId });
-              content += `\n\n--- Attachment: ${att.name} ---\n${txt}`;
-            }
-          }
-        } catch (e) {
-          console.error('Failed to parse or load attachments for message', m.id, e);
-        }
-      }
-
-      return {
-        role: m.role as 'user' | 'assistant' | 'system' | 'tool',
-        content,
-        images: images.length > 0 ? images : undefined,
-        tool_calls: m.tool_calls ? JSON.parse(m.tool_calls) : undefined,
-      };
-    }));
+    const history = await buildHistory(currentMessages, userMsg.id);
 
     // Stream response
     const defaultProvider = providers.find((p) => p.is_default) || providers[0];
     if (!defaultProvider) return;
 
     const ollamaEndpoint = settings.ollama_host || defaultProvider.endpoint;
-    const provider = providerRegistry.createOllama(defaultProvider.id, ollamaEndpoint);
 
-    // The prompt is assembled in Rust now: persona, memory blocks, project
+    // The prompt is assembled in Rust: persona, memory blocks, project
     // instructions, knowledge-base files and earlier-chat summaries are read
-    // from the database there and fitted to a real token budget. This page
-    // used to glue those together and then `slice()` the result, which cut
-    // files in half without telling anyone.
-    //
-    // The one thing Rust cannot do is write a summary, because that needs
-    // another model call. So summaries are refreshed here, and the assembler
-    // reads whatever is cached.
-    const sessionProjectId = useSessionStore.getState().sessions.find((s) => s.id === sid)?.project_id;
-    if (sessionProjectId) {
-      try {
-        await refreshSiblingSummaries({
-          projectId: sessionProjectId,
-          currentSessionId: sid,
-          provider,
-          modelId: settings.extraction_model || activeModelId || 'llama3',
-        });
-      } catch (e) {
-        console.error('Could not refresh the summaries of earlier chats:', e);
-      }
-    }
-
-    const state = useSessionStore.getState();
-    const selectedTools = state.activeToolsBySession[sid] || [];
+    // from the database there and fitted to a real token budget.
+    const selectedTools = toolsOf(useSessionStore.getState(), sid);
 
     // Hand the turn to the Rust loop and stop here. The loop owns the step cap,
     // the tool calls, saving the messages and reporting progress, so this page
     // can unmount without killing the run. `runStore` turns the events back
     // into the streaming view.
-    setStreamingParentId(userMsg.id);
+    setOldAnswers([]);
     try {
       await startRun({
         sessionId: sid,
@@ -411,7 +305,6 @@ export function ChatPage() {
     } catch (e) {
       setIsStreaming(false);
       setStreamingSessionId(null);
-      setStreamingParentId(null);
       await addMessage(
         sid,
         'assistant',
@@ -420,7 +313,7 @@ export function ChatPage() {
         userMsg.id
       );
     }
-  }, [activeModelId, sessionId, providers, settings.ollama_host, settings.ollama_num_ctx, settings.extraction_model, createSession, updateSession, addMessage, setIsStreaming, setStreamingContent, navigate, setStreamingSessionId, setStreamingParentId]);
+  }, [activeModelId, sessionId, providers, settings.ollama_host, settings.ollama_num_ctx, createSession, updateSession, addMessage, setIsStreaming, navigate, setStreamingSessionId]);
 
   // Auto-send an initial prompt passed from the project workspace (one-shot).
   // Gated on activeModelId: on a cold start models may still be loading, and
@@ -452,55 +345,17 @@ export function ChatPage() {
     }
 
     if (parentMsg && parentMsg.role === 'user') {
-      // Instead of sending a new prompt, we re-run the stream with the same history up to the parentMsg.
-      // But handleSend currently adds a new user message. We need a way to just generate an assistant response for an existing user message.
-      
-      // Let's refactor handleSend slightly or just replicate the stream logic here for regenerating.
-      // For now, let's call a new internal helper or inline the regenerate stream logic.
-      
-      // We know `handleSend` adds a user message. We don't want that.
-      setStreamingParentId(parentMsg.id);
+      setOldAnswers(messages.filter((m) => m.parent_id === parentMsg.id).map((m) => m.id));
+      // Back to "the newest one", or the page would stay on the old answer.
+      setActiveVariant(sessionId, parentMsg.id, '');
 
       try {
-        const sorted = [...messages].sort((a, b) => a.sort_order - b.sort_order);
-        const historyPath: Message[] = [];
-        let tracer: string | null | undefined = parentMsg.id;
-        while (tracer) {
-          const msg = sorted.find(m => m.id === tracer);
-          if (!msg) break;
-          historyPath.unshift(msg);
-          tracer = msg.parent_id;
-          if (!tracer && sorted.indexOf(msg) > 0) tracer = sorted[sorted.indexOf(msg) - 1].id;
-        }
-
-        const history = historyPath.map((m) => ({
-          role: m.role as 'user' | 'assistant' | 'system',
-          content: m.content,
-        }));
+        const history = await buildHistory(messages, parentMsg.id);
 
         const defaultProvider = providers.find((p) => p.is_default) || providers[0];
         if (!defaultProvider) throw new Error('No provider');
         const ollamaEndpoint = settings.ollama_host || defaultProvider.endpoint;
-        const provider = providerRegistry.createOllama(defaultProvider.id, ollamaEndpoint);
-
-        // Same as a normal turn: Rust assembles the prompt, this only keeps
-        // the cached summaries current.
-        const currentSession = useSessionStore.getState().sessions.find(s => s.id === sessionId);
-        if (currentSession?.project_id) {
-          try {
-            await refreshSiblingSummaries({
-              projectId: currentSession.project_id,
-              currentSessionId: sessionId,
-              provider,
-              modelId: settings.extraction_model || activeModelId || 'llama3',
-            });
-          } catch (e) {
-            console.error('Could not refresh the summaries of earlier chats:', e);
-          }
-        }
-
-        const state = useSessionStore.getState();
-        const selectedTools = state.activeToolsBySession[sessionId] || [];
+        const selectedTools = toolsOf(useSessionStore.getState(), sessionId);
 
         // Same loop as a normal turn. Regenerating used to duplicate the whole
         // streaming block here, which is why it silently did nothing after a
@@ -518,7 +373,7 @@ export function ChatPage() {
       } catch (e: unknown) {
         setIsStreaming(false);
         setStreamingSessionId(null);
-        setStreamingParentId(null);
+        setOldAnswers([]);
         await addMessage(
           sessionId,
           'assistant',
@@ -528,7 +383,7 @@ export function ChatPage() {
         );
       }
     }
-  }, [sessionId, activePath, messages, providers, settings.ollama_host, settings.ollama_num_ctx, settings.extraction_model, activeModelId, setIsStreaming, setStreamingContent, setStreamingSessionId, setStreamingParentId, addMessage]);
+  }, [sessionId, activePath, messages, providers, settings.ollama_host, settings.ollama_num_ctx, activeModelId, setIsStreaming, setStreamingSessionId, setActiveVariant, addMessage]);
 
   /**
    * Stop the current run.
@@ -552,16 +407,12 @@ export function ChatPage() {
     const msg = messages.find(m => m.id === id);
     if (!msg) return;
 
-    let parentId = msg.parent_id;
-    if (!parentId) {
-      // Fallback for legacy linear messages: the parent is the preceding message
-      const sorted = [...messages].sort((a, b) => a.sort_order - b.sort_order);
-      const idx = sorted.findIndex(m => m.id === id);
-      if (idx > 0) parentId = sorted[idx - 1].id;
-    }
+    // A message without a parent follows the one before it, or is the first.
+    const sorted = [...messages].sort((a, b) => a.sort_order - b.sort_order);
+    const parentId = msg.parent_id || sorted[sorted.indexOf(msg) - 1]?.id || ROOT;
 
-    // Instead of overwriting, we branch out by sending a new prompt with the same parent
-    await handleSend(content, undefined, parentId);
+    // The old wording stays as a version, and the files go with the new one.
+    await handleSend(content, msg.attachments || undefined, parentId);
   }, [messages, handleSend]);
 
   const handleFork = useCallback(async (messageId: string) => {
@@ -643,11 +494,23 @@ export function ChatPage() {
       if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 's') return;
       if (useUiStore.getState().draft) return;
       e.preventDefault();
-      if (latestAnswer && !answerBusy) saveDocumentAs(latestAnswer, suggestTitle(latestAnswer, currentSession?.title), 'docx');
+      if (!latestAnswer || answerBusy) return;
+      const code = onlyCode(latestAnswer);
+      if (code) saveTextAs(code.code, currentSession?.title ?? 'Answer', code.ext);
+      else saveDocumentAs(latestAnswer, suggestTitle(latestAnswer, currentSession?.title), 'docx');
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [latestAnswer, answerBusy, currentSession?.title]);
+
+  // What is on the page: the answer being replaced is left out until the new
+  // one is there.
+  const oldAt = answerBusy ? activePath.findIndex((m) => oldAnswers.includes(m.id)) : -1;
+  const filteredPath = oldAt < 0 ? activePath : activePath.slice(0, oldAt);
+
+  const [addingStep, setAddingStep] = useState(false);
+  const stepChosen = useRef(false);
+  useEffect(() => setAddingStep(false), [sessionId]);
 
   const hasMessages = messages.length > 0;
 
@@ -666,7 +529,6 @@ export function ChatPage() {
       return null;
     }
   };
-  const modelName = activeModelId?.split(':')[0] || 'model';
 
   return (
     <div className="flex w-full h-full bg-card relative overflow-hidden">
@@ -717,7 +579,19 @@ export function ChatPage() {
                   <ChevronDown />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-44">
+              <DropdownMenuContent
+                align="start"
+                className="w-44"
+                // The closing menu gives the cursor back to the message box, and
+                // the step typed next would be sent to the model. So the line
+                // for the step opens only now, and keeps the cursor.
+                onCloseAutoFocus={(e) => {
+                  if (!stepChosen.current) return;
+                  stepChosen.current = false;
+                  e.preventDefault();
+                  setAddingStep(true);
+                }}
+              >
                 <DropdownMenuItem
                   onSelect={() => {
                     setTempTitle(currentSession.title);
@@ -727,6 +601,10 @@ export function ChatPage() {
                   <Pencil />
                   Rename
                 </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => (stepChosen.current = true)}>
+                  <ListPlus />
+                  Add a plan step
+                </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem variant="destructive" onSelect={handleDeleteSession}>
                   <Trash2 />
@@ -734,11 +612,6 @@ export function ChatPage() {
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-          )}
-          {activeModelId && (
-            <Badge variant="outline" className="ml-1 shrink-0 font-mono font-normal text-muted-foreground">
-              {modelName}
-            </Badge>
           )}
         </div>
         <div className="flex shrink-0 items-center gap-3">
@@ -754,23 +627,13 @@ export function ChatPage() {
       >
         {!hasMessages ? (
           <div className="flex h-full">
-            <div className="flex-1 flex flex-col px-8 py-12">
-              <ChatWelcome onSuggestion={(text) => handleSend(text)} />
-            </div>
+            <ChatWelcome
+              onSuggestion={(text, attach) => useComposerStore.getState().suggest(boxKey(sessionId), text, attach)}
+            />
           </div>
         ) : (
           <div className="px-8 py-8 max-w-3xl mx-auto w-full">
             {(() => {
-              const filteredPath = activePath.filter(msg => {
-                if (isStreaming && streamingSessionId === sessionId && streamingParentId) {
-                  const parentId = msg.parent_id || (messages.indexOf(msg) > 0 ? messages[messages.indexOf(msg) - 1].id : null);
-                  if (parentId === streamingParentId && (msg.role === 'assistant' || msg.role === 'tool')) {
-                    return false;
-                  }
-                }
-                return true;
-              });
-
               const groupedMessages: { type: 'user' | 'assistant_group', msg?: Message, messages?: Message[], index: number }[] = [];
               let currentGroup: { type: 'assistant_group', messages: Message[], index: number } | null = null;
 
@@ -795,7 +658,7 @@ export function ChatPage() {
                 if (group.type === 'user' && group.msg) {
                   const msg = group.msg;
                   const i = group.index;
-                  const parentId = msg.parent_id || (i > 0 ? filteredPath[i - 1].id : null);
+                  const parentId = msg.parent_id || (i > 0 ? filteredPath[i - 1].id : ROOT);
                   const siblings = parentId ? variantsMap[parentId] || [] : [];
                   const variantIndex = siblings.findIndex(s => s.id === msg.id);
                   const totalVariants = siblings.length;
@@ -841,6 +704,7 @@ export function ChatPage() {
                       messages={group.messages}
                       messageIndex={activePath.findIndex(m => m.id === firstMsg.id)}
                       streamingContent={isStreamingThis ? streamingContent : undefined}
+                      activity={isStreamingThis ? activity : undefined}
                       isLast={isLastGroup && !isStreaming}
                       onRegenerate={handleRegenerate}
                       variantIndex={variantIndex >= 0 ? variantIndex : undefined}
@@ -858,8 +722,8 @@ export function ChatPage() {
                 return null;
               });
             })()}
-            {isStreaming && streamingSessionId === sessionId && (!activePath.length || activePath[activePath.length - 1].role === 'user') && (
-               <AssistantMessageGroup messages={[]} streamingContent={streamingContent} messageIndex={activePath.length} />
+            {isStreaming && streamingSessionId === sessionId && filteredPath[filteredPath.length - 1]?.role !== 'assistant' && filteredPath[filteredPath.length - 1]?.role !== 'tool' && (
+               <AssistantMessageGroup messages={[]} streamingContent={streamingContent} activity={activity} messageIndex={activePath.length} />
             )}
             {runsWithoutAnswer.length > 0 && (
               <div className="mb-6 flex flex-col gap-1">
@@ -877,7 +741,10 @@ export function ChatPage() {
           step, because the model rewrites it as it works. */}
       {sessionId && (
         <TaskList
+          key={sessionId}
           sessionId={sessionId}
+          adding={addingStep}
+          onAdding={setAddingStep}
           reloadKey={`${runStatus ?? 'idle'}-${activeRun?.stepsUsed ?? 0}`}
         />
       )}
@@ -889,10 +756,12 @@ export function ChatPage() {
       )}
 
       {/* What the finished run changed, and whether to keep it. */}
-      {activeRunId && showChanges && <ChangesReview key={activeRunId} runId={activeRunId} />}
+      {toReview.map((id) => (
+        <ChangesReview key={id} runId={id} onChecked={() => setRunsRead((n) => n + 1)} />
+      ))}
 
       {/* Chat Input */}
-      <div className={`relative px-8 pb-6 ${!hasMessages ? 'pt-4' : 'pt-4'}`}>
+      <div className="relative mx-auto w-full max-w-3xl px-8 pt-4 pb-6">
         {showScrollButton && hasMessages && (
           <Button
             variant="outline"
@@ -912,7 +781,9 @@ export function ChatPage() {
           models={models}
           selectedModelId={activeModelId}
           onModelChange={setActiveModel}
-          modelsLoading={modelsLoading}        />
+          onReloadModels={reloadModels}
+          modelsLoading={modelsLoading}
+        />
       </div>
       </div>
 

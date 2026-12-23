@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
 import type { Session } from '@/types';
+import { boxKey, useComposerStore } from '@/stores/composerStore';
 
 interface SessionStore {
   sessions: Session[];
@@ -16,15 +17,27 @@ interface SessionStore {
   searchSessions: (query: string) => Promise<Session[]>;
   forkSession: (sessionId: string, messageIds: string[]) => Promise<string>;
   
-  activeToolsBySession: Record<string, string[]>;
-  toggleTool: (sessionId: string, tool: string) => void;
+  /** Tool switches of a box that has no chat yet, by `boxKey`. */
+  pendingTools: Record<string, string[]>;
+  /** Switch tools on or off. Kept with the chat, so a restart keeps it. */
+  setTools: (key: string, tools: string[], on: boolean) => Promise<void>;
+}
+
+/** The optional tools switched on for a chat, or for a box with no chat yet. */
+export function toolsOf(state: Pick<SessionStore, 'sessions' | 'pendingTools'>, key: string): string[] {
+  const saved = state.sessions.find((s) => s.id === key)?.tools;
+  try {
+    return saved ? (JSON.parse(saved) as string[]) : (state.pendingTools[key] ?? []);
+  } catch {
+    return [];
+  }
 }
 
 export const useSessionStore = create<SessionStore>((set, get) => ({
   sessions: [],
   activeSessionId: null,
   loading: false,
-  activeToolsBySession: {},
+  pendingTools: {},
 
   fetchSessions: async () => {
     set({ loading: true });
@@ -53,16 +66,15 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
     const session = await invoke<Session>('create_session', {
       input: { title, model_id: modelId, project_id: projectId },
     });
-    // A chat box with no chat yet keeps its tool switches under ''. The first
-    // message creates the chat, so the switches move to its id here, or that
+    // A chat box with no chat yet keeps its tool switches by box. The first
+    // message creates the chat, so the switches move to it here, or that
     // message would go out without them (T9.1).
-    set((state) => {
-      const { '': pending, ...rest } = state.activeToolsBySession;
-      return {
-        sessions: [session, ...state.sessions],
-        activeToolsBySession: pending ? { ...rest, [session.id]: pending } : state.activeToolsBySession,
-      };
-    });
+    const { [boxKey('', projectId)]: pending, ...rest } = get().pendingTools;
+    if (pending?.length) {
+      session.tools = JSON.stringify(pending);
+      await invoke('update_session', { id: session.id, input: { tools: session.tools } });
+    }
+    set((state) => ({ sessions: [session, ...state.sessions], pendingTools: rest }));
     return session;
   },
 
@@ -77,6 +89,7 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
 
   deleteSession: async (id) => {
     await invoke('delete_session', { id });
+    useComposerStore.getState().clear(id);
     set((state) => ({
       sessions: state.sessions.filter((s) => s.id !== id),
       activeSessionId: state.activeSessionId === id ? null : state.activeSessionId,
@@ -96,17 +109,10 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
     return newSession.id;
   },
 
-  toggleTool: (sessionId: string, tool: string) => {
-    set((state) => {
-      const active = state.activeToolsBySession[sessionId] || [];
-      const isSelected = active.includes(tool);
-      const newActive = isSelected ? active.filter(t => t !== tool) : [...active, tool];
-      return {
-        activeToolsBySession: {
-          ...state.activeToolsBySession,
-          [sessionId]: newActive
-        }
-      };
-    });
-  }
+  setTools: async (key, tools, on) => {
+    const others = toolsOf(get(), key).filter((t) => !tools.includes(t));
+    const next = on ? [...others, ...tools] : others;
+    if (get().sessions.some((s) => s.id === key)) await get().updateSession(key, { tools: JSON.stringify(next) });
+    else set((state) => ({ pendingTools: { ...state.pendingTools, [key]: next } }));
+  },
 }));

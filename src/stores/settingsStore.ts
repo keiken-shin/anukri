@@ -11,6 +11,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   theme: 'system',
   accent: 'neel',
   extraction_model: '',
+  default_model: '',
   default_persona_id: 'default-assistant',
 };
 
@@ -22,7 +23,7 @@ interface SettingsStore {
   updateSetting: <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => Promise<void>;
 }
 
-export const useSettingsStore = create<SettingsStore>((set, get) => ({
+export const useSettingsStore = create<SettingsStore>((set) => ({
   settings: DEFAULT_SETTINGS,
   loading: false,
 

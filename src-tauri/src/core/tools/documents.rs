@@ -118,7 +118,7 @@ async fn search(args: &Value, ctx: &ToolContext, db: &Database) -> Value {
     let Some(query) = arg_str(args, "query").filter(|q| !q.trim().is_empty()) else {
         return json!({ "error": "Give a query: what to look for in the documents." });
     };
-    match docs::retrieve(db, &ctx.endpoint, &ctx.session_id, query, false, K).await {
+    match docs::retrieve(db, &ctx.endpoint, &ctx.session_id, query, false, K).await.map(Option::unwrap_or_default) {
         Ok(hits) if hits.is_empty() => json!({
             "passages": [],
             "note": "Nothing in the documents matches that. Try other words, find_in_documents for an exact term, or tell the user it is not there."

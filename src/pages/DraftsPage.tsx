@@ -101,8 +101,8 @@ export function DraftsPage() {
           <Input
             value={typed}
             onChange={(e) => setTyped(e.target.value)}
-            placeholder="Search titles..."
-            aria-label="Search titles"
+            placeholder="Search drafts"
+            aria-label="Search titles and text"
             className="pl-9"
           />
         </div>

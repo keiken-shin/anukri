@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { invoke } from '@tauri-apps/api/core';
-import { ChevronDown, Code2, Download, Maximize2, Minimize2, Play, RotateCcw, X } from 'lucide-react';
+import { ChevronDown, Code2, Download, Maximize2, MessageSquareQuote, Minimize2, Pencil, Play, RotateCcw, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -18,6 +18,7 @@ import { parseSources, withSourceList } from '@/components/chat/Citations';
 import { SaveAsWordButton, saveDocumentAs, saveTextAs } from '@/components/chat/SaveAnswerMenu';
 import { timeOf } from '@/components/chat/MessageBubbles';
 import { useDraftStore, type Draft, type DraftVersion } from '@/stores/draftStore';
+import { boxKey, useComposerStore } from '@/stores/composerStore';
 import { useUiStore } from '@/stores/uiStore';
 import { cn } from '@/utils';
 import { DraftBody } from './DraftBody';
@@ -60,6 +61,10 @@ function VersionMenu({ versions, shown, onShow }: { versions: DraftVersion[]; sh
   );
 }
 
+/** Text typed into a draft and not saved yet, by draft id: closing the panel
+ *  or opening another page must not lose it (T7.11). */
+const unsaved = new Map<string, string>();
+
 /**
  * T7.10. A draft beside the page: the longer thing the model made, with every
  * version. One panel for every kind; what differs per kind is in `kinds.ts`.
@@ -77,6 +82,10 @@ export function DraftPanel() {
   const [versions, setVersions] = useState<DraftVersion[]>([]);
   const [showChanges, setShowChanges] = useState(false);
   const [preview, setPreview] = useState(false);
+  // The text while it is edited by hand, else null.
+  const [typing, setTyping] = useState<string | null>(null);
+  // Words picked in the draft, to ask about (T7.12).
+  const [picked, setPicked] = useState('');
 
   const id = open?.id;
   useEffect(() => {
@@ -117,6 +126,8 @@ export function DraftPanel() {
   useEffect(() => {
     setShowChanges(false);
     setPreview(false);
+    setPicked('');
+    setTyping((id && unsaved.get(id)) ?? null);
   }, [id]);
 
   useEffect(() => {
@@ -136,10 +147,35 @@ export function DraftPanel() {
   const ready = !!open && !!draft && draft.id === open.id && versions.length > 0;
   const shownVersion = ready ? versions.find((v) => v.n === open!.n) ?? versions[0] : null;
 
+  const stopTyping = () => {
+    if (id) unsaved.delete(id);
+    setTyping(null);
+  };
+  const saveTyped = async () => {
+    if (!draft || typing === null) return;
+    try {
+      await invoke('save_draft', { draftId: draft.id, content: typing, sessionId: chatId });
+      stopTyping();
+      useDraftStore.getState().bump(draft.id);
+      openDraft({ id: draft.id });
+    } catch (e) {
+      toast.error('Could not save the draft', { description: String(e) });
+    }
+  };
+
+  /** Put the picked words in the message box, so the next question is about them. */
+  const askAbout = () => {
+    const quote = picked.split('\n').map((l) => `> ${l}`).join('\n');
+    useComposerStore.getState().suggest(boxKey(chatId), `About this part of the draft:\n${quote}\n\n`, false);
+    window.getSelection()?.removeAllRanges();
+    setPicked('');
+  };
+
   // Save what is on screen, as the Save button would. Ctrl+S here, so the
   // chat's own Ctrl+S (the latest answer) steps aside while a draft is open.
   const save = () => {
     if (!draft || !shownVersion) return;
+    if (typing !== null) return void saveTyped();
     if (kindOf(draft.kind).save === 'document') {
       saveDocumentAs(withSourceList(shownVersion.content, parseSources(shownVersion.sources)), draft.title, 'docx');
     } else {
@@ -155,8 +191,8 @@ export function DraftPanel() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-    // `save` reads only these two.
-  }, [draft, shownVersion]);
+    // `save` reads only these three.
+  }, [draft, shownVersion, typing]);
 
   if (!ready || !draft || !shownVersion) return null;
 
@@ -191,10 +227,26 @@ export function DraftPanel() {
         <h2 className="min-w-0 flex-1 truncate text-sm font-medium" title={draft.title}>
           {draft.title}
         </h2>
-        {spec.save === 'document' ? (
+        {typing !== null ? (
+          <>
+            <Button size="sm" variant="ghost" onClick={stopTyping}>
+              Cancel
+            </Button>
+            <Button size="sm" onClick={saveTyped} title="Save as a new version (Ctrl S)">
+              Save version
+            </Button>
+          </>
+        ) : (
+          isLatest && (
+            <Button size="icon-sm" variant="ghost" onClick={() => setTyping(shown.content)} aria-label="Edit" title="Edit this draft yourself">
+              <Pencil />
+            </Button>
+          )
+        )}
+        {typing !== null ? null : spec.save === 'document' ? (
           <SaveAsWordButton markdown={withSourceList(shown.content, parseSources(shown.sources))} title={draft.title} />
         ) : (
-          <Button size="sm" onClick={save} title="Save (Ctrl S)">
+          <Button variant="outline" size="sm" onClick={save} title="Save (Ctrl S)">
             <Download />
             Save as .{codeExtension(draft.language)}
           </Button>
@@ -215,14 +267,20 @@ export function DraftPanel() {
 
       <div className="flex min-h-10 flex-wrap items-center gap-x-4 gap-y-1 border-b px-3 py-1">
         <span className="text-xs text-muted-foreground">{spec.label}</span>
-        <VersionMenu versions={versions} shown={shown} onShow={(n) => openDraft({ id: draft.id, n })} />
-        <div className="flex items-center gap-2">
-          <Switch id="draft-changes" checked={showChanges && previous !== null} disabled={previous === null} onCheckedChange={setShowChanges} />
-          <Label htmlFor="draft-changes" className="text-xs font-normal text-muted-foreground">
-            Show what changed
-          </Label>
-        </div>
-        {isHtml && (
+        {typing !== null ? (
+          <span className="text-xs text-muted-foreground">You are editing. Ctrl S saves a new version, and the old one stays.</span>
+        ) : (
+          <>
+            <VersionMenu versions={versions} shown={shown} onShow={(n) => openDraft({ id: draft.id, n })} />
+            <div className="flex items-center gap-2">
+              <Switch id="draft-changes" checked={showChanges && previous !== null} disabled={previous === null} onCheckedChange={setShowChanges} />
+              <Label htmlFor="draft-changes" className="text-xs font-normal text-muted-foreground">
+                Show what changed
+              </Label>
+            </div>
+          </>
+        )}
+        {isHtml && typing === null && (
           <ToggleGroup
             type="single"
             variant="outline"
@@ -256,6 +314,40 @@ export function DraftPanel() {
         </div>
       )}
 
+      {typing !== null ? (
+        <textarea
+          autoFocus
+          value={typing}
+          onChange={(e) => {
+            unsaved.set(draft.id, e.target.value);
+            setTyping(e.target.value);
+          }}
+          spellCheck={spec.save === 'document'}
+          aria-label="Draft text"
+          className={cn(
+            'min-h-0 flex-1 resize-none p-5 leading-relaxed outline-none',
+            spec.save === 'document' ? 'bg-paper font-document text-[15px] text-paper-foreground' : 'bg-transparent font-mono text-xs',
+          )}
+        />
+      ) : (
+      <div
+        className="relative flex min-h-0 flex-1 flex-col"
+        onMouseUp={() => setPicked(chatId ? (window.getSelection()?.toString().trim() ?? '') : '')}
+        onKeyUp={() => setPicked(chatId ? (window.getSelection()?.toString().trim() ?? '') : '')}
+      >
+        {picked && (
+          <Button
+            size="sm"
+            // Keeps the words selected: a press would clear them, and take the
+            // button away before the click arrives.
+            onMouseDown={(e) => e.preventDefault()}
+            onMouseUp={(e) => e.stopPropagation()}
+            onClick={askAbout}
+            className="absolute bottom-4 left-1/2 z-10 -translate-x-1/2 shadow-md">
+            <MessageSquareQuote />
+            Ask about this part
+          </Button>
+        )}
       <DraftBody
         kind={draft.kind}
         language={draft.language}
@@ -264,6 +356,8 @@ export function DraftPanel() {
         showChanges={showChanges}
         preview={preview}
       />
+      </div>
+      )}
     </div>
   );
 }

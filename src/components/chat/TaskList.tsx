@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { ListChecks, X } from 'lucide-react';
+import { ListChecks, Plus, X } from 'lucide-react';
+import { toast } from 'sonner';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/utils';
@@ -26,7 +27,18 @@ export interface Task {
  * is one set of rules about what a valid list is and no second code path that
  * can disagree with it.
  */
-export function TaskList({ sessionId, reloadKey }: { sessionId: string; reloadKey?: string }) {
+export function TaskList({
+  sessionId,
+  reloadKey,
+  adding,
+  onAdding,
+}: {
+  sessionId: string;
+  reloadKey?: string;
+  /** The line for a new step is open. An empty list shows only then. */
+  adding: boolean;
+  onAdding: (open: boolean) => void;
+}) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
@@ -51,8 +63,9 @@ export function TaskList({ sessionId, reloadKey }: { sessionId: string; reloadKe
           tasks: next.map((t) => ({ text: t.text, status: t.status })),
         }),
       );
-    } catch {
+    } catch (e) {
       setTasks(before);
+      toast.error('Could not change the plan', { description: String(e) });
     }
   };
 
@@ -68,7 +81,15 @@ export function TaskList({ sessionId, reloadKey }: { sessionId: string; reloadKe
     void save(tasks.map((t) => (t.id === id ? { ...t, text } : t)));
   };
 
-  if (tasks.length === 0) return null;
+  const [newStep, setNewStep] = useState('');
+  const add = () => {
+    const text = newStep.trim();
+    if (!text) return onAdding(false);
+    setNewStep('');
+    void save([...tasks, { id: `new-${Date.now()}`, text, status: 'todo' } as Task]);
+  };
+
+  if (tasks.length === 0 && !adding) return null;
 
   const left = tasks.filter((t) => t.status === 'todo' || t.status === 'doing').length;
 
@@ -79,8 +100,14 @@ export function TaskList({ sessionId, reloadKey }: { sessionId: string; reloadKe
           <ListChecks className="size-3.5" />
           <span>Plan</span>
           <span className="tabular-nums opacity-70">
-            {left === 0 ? 'all done' : `${left} left`}
+            {tasks.length === 0 ? 'The model sees these steps too' : left === 0 ? 'all done' : `${left} left`}
           </span>
+          {!adding && (
+            <Button variant="ghost" size="sm" className="-my-1 ml-auto h-6 px-1.5 text-xs text-muted-foreground" onClick={() => onAdding(true)}>
+              <Plus />
+              Add a step
+            </Button>
+          )}
         </div>
 
         {/* A long plan must not squeeze the chat box off the screen. Eight
@@ -144,6 +171,27 @@ export function TaskList({ sessionId, reloadKey }: { sessionId: string; reloadKe
             );
           })}
         </ul>
+        {adding && (
+          <input
+            autoFocus
+            value={newStep}
+            onChange={(e) => setNewStep(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') add();
+              if (e.key === 'Escape') {
+                setNewStep('');
+                onAdding(false);
+              }
+            }}
+            onBlur={() => {
+              add();
+              onAdding(false);
+            }}
+            placeholder="Next step, then Enter"
+            aria-label="New step"
+            className="mt-1 w-full rounded-sm bg-muted/60 px-2 py-1 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          />
+        )}
       </div>
     </div>
   );

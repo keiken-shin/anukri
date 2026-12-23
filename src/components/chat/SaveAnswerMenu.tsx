@@ -10,6 +10,7 @@ import { save } from '@tauri-apps/plugin-dialog';
 import { revealItemInDir } from '@tauri-apps/plugin-opener';
 import { Check, ChevronDown, Download, FileText, FileType, FileDown } from 'lucide-react';
 import { toast } from 'sonner';
+import { codeExtension } from '@/components/drafts/kinds';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
 import {
@@ -21,6 +22,15 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+
+/**
+ * An answer that is one block of code and nothing else, or null. As a Word
+ * file it would be a page of code nobody can run, so it saves as itself (T9.28).
+ */
+export function onlyCode(markdown: string | null): { code: string; ext: string } | null {
+  const m = markdown?.trim().match(/^```([^\n`]*)\n([\s\S]*?)\n?```$/);
+  return m && !m[2].includes('\n```') ? { code: m[2], ext: codeExtension(m[1].trim()) } : null;
+}
 
 export type DocFormat = 'pdf' | 'docx' | 'md';
 
@@ -243,15 +253,24 @@ function useSave(markdown: string, fallbackTitle?: string) {
 export function SaveAsWordButton({ markdown, title, disabled }: { markdown: string | null; title?: string; disabled?: boolean }) {
   const { saved, choose } = useSave(markdown ?? '', title);
   const off = disabled || !markdown;
+  const code = onlyCode(markdown);
+  if (code) {
+    return (
+      <Button variant="outline" size="sm" disabled={off} onClick={() => saveTextAs(code.code, title ?? 'Answer', code.ext)} title="Save the latest answer (Ctrl S)">
+        <Download />
+        Save as .{code.ext}
+      </Button>
+    );
+  }
   return (
-    <ButtonGroup aria-label="Save the latest answer" className="gap-px">
-      <Button size="sm" disabled={off} onClick={() => choose('docx')} title="Save the latest answer as a Word document (Ctrl S)">
+    <ButtonGroup aria-label="Save the latest answer" >
+      <Button variant="outline" size="sm" disabled={off} onClick={() => choose('docx')} title="Save the latest answer as a Word document (Ctrl S)">
         {saved ? <Check /> : <FileText />}
         Save as Word
       </Button>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button size="icon-sm" disabled={off} aria-label="Other formats">
+          <Button variant="outline" size="icon-sm" disabled={off} aria-label="Other formats">
             <ChevronDown />
           </Button>
         </DropdownMenuTrigger>

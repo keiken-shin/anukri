@@ -2,6 +2,7 @@ import { cn } from '@/utils';
 import { Badge } from '@/components/ui/badge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useUiStore } from '@/stores/uiStore';
+import { claimIn } from './proof';
 
 /** One numbered passage an answer was given (`Hit` in core/docs.rs). */
 export interface Source {
@@ -60,6 +61,34 @@ export function remarkCitations() {
   return (tree: MdNode) => visit(tree);
 }
 
+const chipsOf = (messageId: string) =>
+  [...document.querySelectorAll<HTMLElement>(`[data-cite^="${CSS.escape(messageId)}-"]`)];
+
+/** The mark on the page for source `n` of an answer. */
+export function chipFor(messageId: string, n: number): HTMLElement | null {
+  return document.querySelector(`[data-cite="${CSS.escape(`${messageId}-${n}`)}"]`);
+}
+
+/** The words a mark stands behind: its sentence, or its whole table row. */
+export function claimAt(chip: HTMLElement): string {
+  const row = chip.closest('tr');
+  const block = row ?? chip.closest('p, li, blockquote, h1, h2, h3') ?? chip.parentElement!;
+  const range = document.createRange();
+  range.selectNodeContents(block);
+  if (!row) range.setEndBefore(chip);
+  const part = range.cloneContents();
+  // The marks themselves are numbers, and would be read as values.
+  part.querySelectorAll('[data-cite]').forEach((el) => el.remove());
+  if (row) return [...part.querySelectorAll('td, th')].map((c) => c.textContent).join(' ');
+  return claimIn(part.textContent ?? '');
+}
+
+/** The sources an answer really cites, in the order they are read. */
+function citedIn(messageId: string, sources: Source[]): Source[] {
+  const order = [...new Set(chipsOf(messageId).map((el) => Number(el.dataset.cite!.slice(messageId.length + 1))))];
+  return order.flatMap((n) => sources.find((s) => s.n === n) ?? []);
+}
+
 /**
  * One [n] in an answer. A known source opens its passage in the sheet beside
  * the page (T7.4), so the claim stays in view while the reader checks it; the
@@ -106,7 +135,9 @@ export function CitationChip({ n, sources, messageId }: { n: number; sources: So
         aria-label={`Source ${n}: ${placeOf(source)}`}
         aria-pressed={open}
         title={placeOf(source)}
-        onClick={() => openProof({ messageId, sources, n })}
+        onClick={(e) =>
+          openProof({ messageId, sources: citedIn(messageId, sources), n, claim: claimAt(e.currentTarget) })
+        }
       >
         {n}
       </button>
