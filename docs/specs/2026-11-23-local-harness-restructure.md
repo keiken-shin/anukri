@@ -1307,6 +1307,7 @@ Design approved 2026-12-23 and built the same day on the branch `feat/workspaces
   Round 2 told it with detailed prints, which the user liked but found too busy. They were cut down to three marks of two or three shapes, in `docs/design/logo/round-2/`: a wren that stayed and sits on the line you read, a cat on your book with one eye open, and a snail as one line that becomes a house.
   The user leans to the cat. The bird is out, because another app of the user already has a bird too.
   The cat was then tested with the brush animation in two ways: painted (`cat.svg`), and as one line that is the book and becomes the cat (`cat-line.svg`). Both work.
+  The user asked for eyes that are brush marks too, so they are now two presses of the brush. The animation has six parts: the book, the back, the ears, asleep, one eye opens, the name; then it blinks while the app waits.
   The current mark stays until one is picked.
   The proposal of round 1 was "Alongside": a full round, and a line that bends to its shape and stands beside it, which together make the letter a.
   Still to do before a public release with a new mark: a proper trademark search, and asking about ten people what they see.
