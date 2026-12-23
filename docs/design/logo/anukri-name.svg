@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 93 27" fill="none" stroke="currentColor" stroke-width="3.7" stroke-linecap="round" stroke-linejoin="round">
+  <title>anukri</title>
+  <path d="M16 17C16 13 13.2 10 9.4 10C5.6 10 2.8 13 2.8 17C2.8 21 5.6 24 9.4 24C13.2 24 16 21 16 17"/>
+  <path d="M16 10.2V23.8"/>
+  <path d="M23.4 10.2V23.8"/>
+  <path d="M23.4 16.4C23.4 12.6 25.8 10 29.1 10C32.5 10 34.7 12.4 34.7 16V23.8"/>
+  <path d="M42 10.2V17.8C42 21.6 44.2 24 47.5 24C50.9 24 53.3 21.4 53.3 17.6"/>
+  <path d="M53.3 10.2V23.8"/>
+  <path d="M60.7 3.4V23.8"/>
+  <path d="M70 10.3L61.2 17.6"/>
+  <path d="M64.9 14.8L70.6 23.8"/>
+  <path d="M77.4 10.2V23.8"/>
+  <path d="M77.4 16.6C77.4 12.8 79.8 10.1 83.6 10.3"/>
+  <path d="M90 10.2V23.8"/>
+  <path d="M90 4.1V4.2" stroke-width="4.9"/>
+</svg>

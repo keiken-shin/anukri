@@ -1299,6 +1299,8 @@ Design approved 2026-12-23 and built the same day on the branch `feat/workspaces
   Third sample, 2026-12-23 (`anukri-first-start-film.html`, next to the repo): one film. The cat is the brush. It wakes from the eyes above the title, jumps down and runs to the next page, and the camera follows. Each page adds to one landscape: ground and sky, hills, shore, a small home, the sun (or the moon in dark). On "Begin" it leaps into the title bar and is the eyes logo again.
   Play: its eyes follow the pointer, a double click wakes it or calls it back, it follows, pounces, purrs when stroked, and sleeps. It never stands on the buttons.
   Tested at 866x876, 900x600, 1280x800 and 1920x1000, light and dark, with fast clicks, Back, Skip, and reduced motion. Waits for the user before it goes into the app.
+  The user liked it a lot and asked for two changes, both done in the sample: the open eye of the logo in the title bar blinks after the jump, and the name under the cat no longer uses the app font.
+  The name is a drawing in the line of the cat (`docs/design/logo/anukri-name.svg`), round like Fredoka, which the user suggested. So the app needs no extra font. When this is built, the title bar uses the drawn name and the blink too.
 - T8.24 The meaning of the name in the README and in the app. **done 2026-12-23.**
   The README has its own part for it, with the two halves of the word, our reading, and what the Monier-Williams dictionary says, "to imitate" included.
   Settings has a new page, About Anukri, with the same in short, and the version, which the app now reads from its own build.
