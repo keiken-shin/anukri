@@ -18,6 +18,10 @@ Then you write new documents from them and save the result as Word, Markdown or 
 It talks to an [Ollama](https://ollama.com) server: on your own computer, or one shared server with a GPU for a whole team.
 Your chats and documents stay in a database on your computer.
 
+The first time you open it, a cat paints your way in and asks four short things: your name, the look, the model, and how much Anukri may help.
+
+<img src="docs/screenshots/first-start.jpg" alt="The end of the first start: a painted evening with a sun, hills and a small house, and the cat of the logo that waits for you" />
+
 ## The name
 
 Anukri is Sanskrit, अनुकृ (*anukṛ*). It has two parts:
@@ -83,6 +87,7 @@ They are a dot and a dash, which is the letter A in Morse code.
 - Chats, documents and settings are stored on your computer only.
 - The model runs on the Ollama server you set in Settings.
 - Web search is off until you turn it on in a chat. When it is on, the search words go to DuckDuckGo, and a link that is read is fetched from its own site.
+- New models come from ollama.com, and only when you ask for one. Ollama downloads them, and nothing of yours is sent.
 - There is no telemetry. The fonts are bundled with the app, so they are not fetched from the internet.
 - A security policy stops the screen from loading anything from the internet. A picture link in an answer stays a link.
 - The screen runs on Microsoft WebView2. Its update checks and reports are turned off, but at start it still downloads the Windows Microsoft account's profile and picture from `substrate.office.com`. No Anukri data is sent. See [the setup guide](docs/setup-guide.md#what-leaves-the-pc).
@@ -94,8 +99,7 @@ It is being prepared for a first team that moves from Open WebUI to a local mode
 
 Known limits today:
 
-- Scanned PDFs (pictures of text) are not read yet.
-- Video files and YouTube links are not supported.
+- The voice pack works on Windows computers with an Intel or AMD processor only.
 - If the document search fails (for example while Ollama is still starting), the app tries again, and then the answer says the documents could not be searched this time. Ask again.
 
 The plan and every open task are in [`docs/specs/2026-11-23-local-harness-restructure.md`](docs/specs/2026-11-23-local-harness-restructure.md).
@@ -106,11 +110,13 @@ You need:
 
 1. [Node.js](https://nodejs.org) 20.19 or newer.
 2. [Rust](https://rustup.rs) and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your system.
-3. [Ollama](https://ollama.com), with a chat model and the search model:
+3. [Ollama](https://ollama.com).
+   When it has no model yet, Anukri offers one that fits your graphics card, and the small one that searches documents.
+   You can also get them by hand:
 
    ```bash
    ollama pull qwen3-embedding:0.6b
-   ollama pull <a chat model, for example qwen3:8b>
+   ollama pull <a chat model, for example qwen3.5:9b>
    ```
 
 Then:

@@ -1,6 +1,9 @@
 import { getVersion } from '@tauri-apps/api/app';
 import { useEffect, useState } from 'react';
+import { Play } from '@/components/icons';
 import { AnukriCat } from '@/components/brand/AnukriMark';
+import { Button } from '@/components/ui/button';
+import { useUiStore } from '@/stores/uiStore';
 import { Setting, Settings } from './Setting';
 
 export function AboutPanel() {
@@ -40,6 +43,12 @@ export function AboutPanel() {
             <p className="text-muted-foreground">When it is very small, you see only the eyes: a dot and a dash. In Morse code, that is the letter A.</p>
           </div>
         </div>
+      </Setting>
+      <Setting id="again">
+        <Button variant="outline" size="sm" onClick={() => useUiStore.setState({ settingsOpen: false, welcome: true })}>
+          <Play />
+          Play it again
+        </Button>
       </Setting>
       <Setting id="version">
         <span className="text-sm tabular-nums">{version}</span>

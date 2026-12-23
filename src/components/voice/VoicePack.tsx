@@ -5,7 +5,8 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Progress } from '@/components/ui/progress';
 import { useConfirmStore } from '@/stores/confirmStore';
-import { inSize, useVoiceStore, type VoicePack } from '@/stores/voiceStore';
+import { useVoiceStore, type VoicePack } from '@/stores/voiceStore';
+import { inSize } from '@/utils';
 import { toast } from 'sonner';
 
 function Coming({ pack }: { pack: VoicePack }) {

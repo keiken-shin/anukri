@@ -45,7 +45,8 @@ Inside one office network that is usually acceptable; across sites, put it behin
 1. Run the installer: `Anukri_0.1.0_x64-setup.exe`.
    It installs for the current user and needs no administrator rights.
    (For managed installs there is also `Anukri_0.1.0_x64_en-US.msi`.)
-2. Start Anukri and open **Settings**, then **Models**.
+2. Start Anukri. The first start asks a few things; click **Skip setup** if this PC uses a shared server.
+   Then open **Settings**, then **Models**.
 3. Set **Ollama address** to `http://<server-name>:11434` and click **Check**.
    It should say *Connected*, and the installed models appear in the list.
 4. Click **Make default** next to `qwen3.8:27b`.
@@ -55,6 +56,7 @@ That is all. Start a workspace, add documents, and ask.
 ## What leaves the PC
 
 - Questions, and the document passages that match them, go to the Ollama server set in Settings.
+- A new model, only when someone clicks "Get it": the Ollama server in Settings downloads it from `ollama.com`.
 - The voice pack, only when someone clicks "Get the voice pack": the app downloads files from `huggingface.co` and `github.com`.
   Nothing is sent, and after that recordings, and what you say into the microphone, are read on this PC only.
 - If someone turns on **web search** in a chat, the search words go to DuckDuckGo, and a link that is read is fetched from its own site (a YouTube link from YouTube). It is off by default.

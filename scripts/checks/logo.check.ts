@@ -8,4 +8,8 @@ const lines = (s: string) => [...s.matchAll(/\bd="([^"]+)"/g)].map((m) => m[1]);
 const files = [...lines(read('docs/design/logo/anukri-cat.svg')), ...lines(read('public/anukri-mark.svg'))];
 assert.equal(files.length, 4);
 assert.deepEqual(lines(read('src/components/brand/AnukriMark.tsx')), files);
+
+// The drawn name, too.
+const name = read('src/components/brand/AnukriName.tsx').match(/NAME_LINES = \[([^\]]+)\]/)![1];
+assert.deepEqual([...name.matchAll(/'([^']+)'/g)].map((m) => m[1]), lines(read('docs/design/logo/anukri-name.svg')));
 console.log('logo: ok');

@@ -23,11 +23,16 @@ const BY_HOUR: [until: number, lines: string[]][] = [
   [24, ['Still up{}?', 'Quiet hours{}. Good for thinking.']],
 ];
 
+const ofHour = (hour: number) => BY_HOUR.find(([until]) => hour < until)![1];
+
+/** The plain greeting of the hour, for the first meeting. */
+export const greetingOf = (hour: number): string => ofHour(hour)[0];
+
 let last = '';
 
 /** A greeting that fits the hour, and is not the one shown before. */
 export function nextGreeting(hour: number, random = Math.random): string {
-  const lines = [...BY_HOUR.find(([until]) => hour < until)![1], ...ANY].filter((l) => l !== last);
+  const lines = [...ofHour(hour), ...ANY].filter((l) => l !== last);
   last = lines[Math.floor(random() * lines.length)];
   return last;
 }

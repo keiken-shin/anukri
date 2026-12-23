@@ -31,6 +31,7 @@ pub mod graph;
 pub mod learn;
 pub mod ledger;
 pub mod map;
+pub mod models;
 pub mod ollama;
 pub mod open;
 pub mod permission;

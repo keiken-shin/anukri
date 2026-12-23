@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Check, Cpu, RefreshCw } from '@/components/icons';
+import { Check, RefreshCw } from '@/components/icons';
+import { GetModel } from '@/components/models/GetModel';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
@@ -98,17 +98,7 @@ export function ModelsPanel() {
 
       <Setting id="installed" below>
         {status === 'connected' && models.length === 0 ? (
-          <Empty className="border border-dashed">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <Cpu />
-              </EmptyMedia>
-              <EmptyTitle>No models yet</EmptyTitle>
-              <EmptyDescription>
-                Pull one with <code className="font-mono">ollama pull qwen3:8b</code>, then select Check.
-              </EmptyDescription>
-            </EmptyHeader>
-          </Empty>
+          <GetModel have={false} className="p-4" />
         ) : (
           <div className="overflow-hidden rounded-lg border">
             <Table>
@@ -168,6 +158,7 @@ export function ModelsPanel() {
             </Table>
           </div>
         )}
+        {models.length > 0 && <GetModel have className="mt-3" />}
       </Setting>
 
       <Setting

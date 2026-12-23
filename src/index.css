@@ -50,6 +50,30 @@
 .lit {
   animation: lit 1.8s ease-out;
 }
+/* The logo in the title bar is still the cat: its open eye blinks, sometimes
+   twice, and it winks when you point at it. */
+.awake-eye {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: blink 6.4s 0.9s infinite;
+}
+:hover > svg > .awake-eye {
+  animation: wink 0.5s;
+}
+@keyframes blink {
+  0%, 4.6%, 9%, 13.6%, 100% { scale: 1; }
+  2.3%, 11.3% { scale: 1.16 0.1; }
+}
+@keyframes wink {
+  0%, 100% { scale: 1; }
+  40%, 60% { scale: 1.16 0.1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .awake-eye, :hover > svg > .awake-eye {
+    animation: none;
+  }
+}
+
 @keyframes lit {
   from,
   35% {

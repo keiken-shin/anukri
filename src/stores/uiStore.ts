@@ -22,6 +22,8 @@ export interface OpenDraft {
 }
 
 interface UiStore {
+  /** The first start is on the screen. Null until it is known if this person is new. */
+  welcome: boolean | null;
   searchOpen: boolean;
   graphPanelOpen: boolean;
   sidebarCollapsed: boolean;
@@ -55,6 +57,7 @@ interface UiStore {
 }
 
 export const useUiStore = create<UiStore>((set) => ({
+  welcome: null,
   searchOpen: false,
   graphPanelOpen: false,
   sidebarCollapsed: false,

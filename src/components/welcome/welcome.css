@@ -1,0 +1,258 @@
+/*
+ * The first start (T8.23). Colors come from the app, but the paper is the
+ * paper of the film (PAPER in film.ts).
+ */
+.welcome {
+  --film-paper: #f8f4ea;
+  --bar: 12vh;
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  overflow: hidden;
+  background: var(--film-paper);
+  color: var(--foreground);
+  user-select: none;
+  transition: opacity 0.9s;
+}
+.dark .welcome {
+  --film-paper: #12141c;
+}
+.welcome.gone {
+  opacity: 0;
+  pointer-events: none;
+}
+.welcome > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.welcome > .actor {
+  z-index: 5;
+  pointer-events: none;
+}
+
+.welcome > .bar {
+  position: absolute;
+  inset-inline: 0;
+  z-index: 20;
+  height: var(--bar);
+  background: #0d0f1a;
+  pointer-events: none;
+  transition: height 1.1s cubic-bezier(0.7, 0, 0.2, 1);
+}
+/* The window is still a window: it can be moved, made smaller, and closed. */
+.welcome > .window {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 23;
+  display: flex;
+  height: 40px;
+  transition: color 0.6s;
+}
+.welcome > .window.on-bar {
+  --foreground: #f4f1ea;
+}
+.welcome > .skip {
+  position: absolute;
+  top: calc(max(var(--bar), 40px) + 8px);
+  right: 14px;
+  z-index: 22;
+  transition: top 1.1s cubic-bezier(0.7, 0, 0.2, 1);
+}
+
+.welcome .page {
+  position: absolute;
+  bottom: calc(100% - var(--ground) + max(26px, 5vh));
+  left: max(44px, 7vw);
+  z-index: 4;
+  width: min(450px, calc(100vw - 88px));
+  pointer-events: none;
+  will-change: transform;
+}
+.welcome .page form {
+  position: relative;
+  transition:
+    opacity 0.5s,
+    filter 0.5s,
+    translate 0.9s cubic-bezier(0.16, 1, 0.3, 1);
+}
+/* Soft paper behind the words, so a stroke of the sky never crosses them. */
+.welcome .page form::before {
+  content: '';
+  position: absolute;
+  inset: -46px -64px -30px -70px;
+  z-index: -1;
+  border-radius: 50px;
+  background: var(--film-paper);
+  filter: blur(30px);
+  opacity: 0.72;
+}
+.welcome .page .body > *,
+.welcome .page nav > * {
+  pointer-events: auto;
+}
+.welcome .page.wait form {
+  opacity: 0;
+  filter: blur(8px);
+  translate: 60px 0;
+}
+.welcome .page.wait * {
+  pointer-events: none;
+}
+.welcome .page.out form {
+  opacity: 0;
+  filter: blur(9px);
+  transition-duration: 0.38s;
+}
+.welcome h1 {
+  margin-bottom: 9px;
+  font-size: clamp(29px, 5vh, 44px);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.018em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  outline: none;
+}
+.welcome .last h1 {
+  font-size: clamp(38px, 7vh, 62px);
+}
+.welcome .lead {
+  margin-bottom: 20px;
+  color: var(--muted-foreground);
+  font-size: 16px;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+.welcome .row {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--card);
+  font-size: 15px;
+  text-align: left;
+  transition: border-color 0.2s;
+}
+.welcome .row > div {
+  min-width: 0;
+  flex: 1;
+}
+.welcome .row small {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.welcome button.row:hover:not(:disabled),
+.welcome label.row:hover {
+  border-color: var(--primary);
+}
+.welcome .row[aria-checked='true'] {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+.welcome .row:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.welcome nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 20px;
+}
+.welcome .steps {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+.welcome .steps i {
+  width: 18px;
+  height: 5px;
+  border-radius: 3px 6px 2px 5px;
+  background: var(--border);
+  transition: background 0.5s;
+}
+.welcome .steps i.on {
+  background: var(--primary);
+}
+
+.welcome > .cat {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  border-radius: 16px;
+  cursor: grab;
+  touch-action: none;
+}
+.welcome > .cat:focus-visible {
+  outline: 2px solid var(--ring);
+}
+.welcome > .hint {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 30px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.6s;
+}
+.welcome > .hint.on {
+  opacity: 1;
+}
+
+/* The cat has landed: the logo, right over the one in the title bar. */
+.welcome > .landed {
+  position: absolute;
+  z-index: 24;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.welcome > .landed > :first-child {
+  animation: land 0.45s cubic-bezier(0.2, 1.6, 0.4, 1) backwards;
+}
+.welcome > .landed > :last-child {
+  animation: say 0.5s 0.15s backwards;
+}
+@keyframes land {
+  from {
+    opacity: 0;
+    scale: 0.4;
+  }
+}
+@keyframes say {
+  from {
+    opacity: 0;
+    translate: -6px 0;
+  }
+}
+
+@media (max-height: 660px) {
+  .welcome .page {
+    bottom: calc(100% - var(--ground) + 14px);
+  }
+  .welcome .lead {
+    margin-bottom: 12px;
+  }
+  .welcome nav {
+    margin-top: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .welcome,
+  .welcome * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

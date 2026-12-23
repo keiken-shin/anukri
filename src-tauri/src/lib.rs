@@ -114,6 +114,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             core::canvas::canvas_show,
+            core::models::model_advice,
+            core::models::model_get,
+            core::models::model_stop,
             core::ollama::ollama_call,
             // Sessions
             commands::sessions::get_sessions,

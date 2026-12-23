@@ -491,8 +491,8 @@ export function ChatPage() {
                   <BreadcrumbItem>
                     <BreadcrumbLink asChild>
                       <Link to={`/workspaces/${project.id}`} className="flex items-center gap-1.5">
-                        <WorkspaceIcon className="size-3.5" />
-                        {project.name}
+                        <WorkspaceIcon className="size-3.5 shrink-0" />
+                        <span className="max-w-40 truncate">{project.name}</span>
                       </Link>
                     </BreadcrumbLink>
                   </BreadcrumbItem>

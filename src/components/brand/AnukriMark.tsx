@@ -29,13 +29,13 @@ export function AnukriCat({ className }: { className?: string }) {
 }
 
 /** The eyes on a tile. The tile follows the chosen accent (--brand-ink); the files use the darker Neel, the default. */
-export function AnukriMark({ className }: { className?: string }) {
+export function AnukriMark({ className, awake }: { className?: string; /** The open eye blinks now and then, and winks when you point at it. */ awake?: boolean }) {
   return (
     <svg viewBox="0 0 32 32" fill="none" aria-hidden="true" className={cn('size-7', className)}>
       <rect width="32" height="32" rx="7.5" fill="var(--brand-ink)" />
       {/* A faint edge, only in dark mode, so a dark tile (Graphite) does not melt into the sidebar */}
       <rect x="0.5" y="0.5" width="31" height="31" rx="7" stroke="var(--brand-edge)" />
-      <circle cx="9.2" cy="15.8" r="4.3" fill="var(--brand-paper)" />
+      <circle cx="9.2" cy="15.8" r="4.3" fill="var(--brand-paper)" className={awake ? 'awake-eye' : undefined} />
       <path d="M17.5 15.1C18.9 17.7 23.6 17.7 25 15.1" stroke="var(--brand-paper)" strokeWidth="4" strokeLinecap="round" />
     </svg>
   );

@@ -73,6 +73,7 @@ export const SETTINGS = list({
 
   meaning: { section: 'about', title: 'What the name means', words: 'anukri sanskrit word dictionary hindi' },
   logo: { section: 'about', title: 'What the logo says', words: 'cat book eyes icon mark morse' },
+  again: { section: 'about', title: 'The first start', about: 'The cat, the brush and the first questions, once more. Your chats and notes stay as they are.', words: 'welcome setup intro onboarding tour animation film replay play again' },
   version: { section: 'about', title: 'Version', about: 'Say this number when you report a problem.', words: 'number release update build' },
 });
 

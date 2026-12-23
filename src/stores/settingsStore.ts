@@ -17,6 +17,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   microphone: '',
   user_name: '',
   ask_name: true,
+  first_start_done: false,
   start_ideas: true,
   start_chats: true,
   start_drafts: true,

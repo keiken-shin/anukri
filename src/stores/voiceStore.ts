@@ -83,6 +83,7 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
         if (!get().open) answer(false);
         return;
       }
+      if (!get().open && !waiting.length) toast.error('The voice pack is not here yet', { description: String(e) });
       set((s) => ({ error: String(e), open: s.open || waiting.length > 0 }));
     }
   },
@@ -112,9 +113,4 @@ export function useListening(objectId: string): string {
   const pack = useVoiceStore((s) => (s.pack?.getting ? Math.floor((s.pack.got / s.pack.size) * 100) : null));
   if (!at) return pack === null ? 'Waiting' : `Voice pack ${pack}%`;
   return `${at.taking ? 'Taking the sound' : 'Listening'} ${Math.round(at.done * 100)}%`;
-}
-
-export function inSize(bytes: number): string {
-  const mb = bytes / 1_000_000;
-  return mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${Math.round(mb)} MB`;
 }

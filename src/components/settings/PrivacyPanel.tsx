@@ -11,6 +11,7 @@ export function PrivacyPanel() {
   const leaves: [string, string][] = [
     ['Your questions', `They go to your Ollama address, ${host}, with the passages that fit them.`],
     ['Web searches', 'Only in a chat where you turn on the web. The search words go to DuckDuckGo, and a link is read from its own site.'],
+    ['New models', 'Ollama downloads them from ollama.com, when you ask for one. Nothing of yours is sent.'],
     ['The voice pack', 'Anukri downloads it from huggingface.co and github.com, once, when you ask for it. Nothing of yours is sent.'],
   ];
   return (

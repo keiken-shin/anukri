@@ -4,6 +4,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { cn } from '@/utils';
 import { PanelIcon } from '@/components/icons';
 import { AnukriMark } from '@/components/brand/AnukriMark';
+import { AnukriName } from '@/components/brand/AnukriName';
 import { useUiStore } from '@/stores/uiStore';
 
 /**
@@ -22,24 +23,8 @@ const MOD = navigator.platform.toLowerCase().includes('mac') ? '⌘' : 'Ctrl';
  * the desk. Drag it to move the window, double-click it to maximize.
  */
 export function TitleBar({ showGraphToggle }: { showGraphToggle?: boolean }) {
-  const [maximized, setMaximized] = useState(false);
   const navigate = useNavigate();
   const { toggleSidebar, graphPanelOpen, toggleGraphPanel } = useUiStore();
-
-  useEffect(() => {
-    if (!CUSTOM_TITLE_BAR) return;
-    const win = getCurrentWindow();
-    const sync = () => {
-      win.isMaximized().then(setMaximized).catch(() => {});
-    };
-    sync();
-    const unlisten = win.onResized(sync);
-    return () => {
-      unlisten.then((off) => off());
-    };
-  }, []);
-
-  const win = () => getCurrentWindow();
 
   return (
     <div
@@ -50,10 +35,10 @@ export function TitleBar({ showGraphToggle }: { showGraphToggle?: boolean }) {
         type="button"
         onClick={() => navigate('/')}
         aria-label="Anukri home"
+        data-brand
         className="flex items-center gap-2 rounded-md px-1.5 py-1 transition-colors duration-150 hover:bg-sidebar-accent"
       >
-        <AnukriMark className="size-6 shrink-0" />
-        <span className="text-[14px] font-semibold tracking-[-0.01em] text-foreground">anukri</span>
+        <Brand />
       </button>
 
       <BarButton
@@ -78,18 +63,47 @@ export function TitleBar({ showGraphToggle }: { showGraphToggle?: boolean }) {
         </BarButton>
       )}
 
-      {CUSTOM_TITLE_BAR && (
-        <>
-          <CaptionButton label="Minimize" glyph={''} onClick={() => win().minimize()} />
-          <CaptionButton
-            label={maximized ? 'Restore' : 'Maximize'}
-            glyph={maximized ? '' : ''}
-            onClick={() => win().toggleMaximize()}
-          />
-          <CaptionButton label="Close" glyph={''} onClick={() => win().close()} close />
-        </>
-      )}
+      <WindowButtons />
     </div>
+  );
+}
+
+/** The logo and the name. The first start lands its cat on the same drawing. */
+export function Brand() {
+  return (
+    <>
+      <AnukriMark awake className="size-6 shrink-0" />
+      <AnukriName className="text-foreground" />
+    </>
+  );
+}
+
+/** Minimize, maximize and close, where the app draws its own. */
+export function WindowButtons() {
+  const [maximized, setMaximized] = useState(false);
+
+  useEffect(() => {
+    if (!CUSTOM_TITLE_BAR) return;
+    const win = getCurrentWindow();
+    const sync = () => {
+      win.isMaximized().then(setMaximized).catch(() => {});
+    };
+    sync();
+    const unlisten = win.onResized(sync);
+    return () => {
+      unlisten.then((off) => off());
+    };
+  }, []);
+
+
+  if (!CUSTOM_TITLE_BAR) return null;
+  const win = getCurrentWindow();
+  return (
+    <>
+      <CaptionButton label="Minimize" glyph={''} onClick={() => win.minimize()} />
+      <CaptionButton label={maximized ? 'Restore' : 'Maximize'} glyph={maximized ? '' : ''} onClick={() => win.toggleMaximize()} />
+      <CaptionButton label="Close" glyph={''} onClick={() => win.close()} close />
+    </>
   );
 }
 

@@ -1,4 +1,4 @@
-import { lazy, useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AppShell } from '@/components/layout/AppShell';
 import { WorkspacesPage } from '@/pages/WorkspacesPage';
@@ -11,12 +11,15 @@ const ArchivePage = lazy(() => import('@/pages/ArchivePage').then((m) => ({ defa
 const DraftsPage = lazy(() => import('@/pages/DraftsPage').then((m) => ({ default: m.DraftsPage })));
 const GraphPage = lazy(() => import('@/pages/GraphPage').then((m) => ({ default: m.GraphPage })));
 const WorkspacePage = lazy(() => import('@/pages/WorkspacePage').then((m) => ({ default: m.WorkspacePage })));
+// Seen once, so its film and its paintings are not in the start-up file.
+const Welcome = lazy(() => import('@/components/welcome/Welcome').then((m) => ({ default: m.Welcome })));
 import { useSessionStore } from '@/stores/sessionStore';
 import { useGraphStore } from '@/stores/graphStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useProviderStore } from '@/stores/providerStore';
 import { useProjectStore } from '@/stores/projectStore';
 import { useRunStore } from '@/stores/runStore';
+import { useUiStore } from '@/stores/uiStore';
 import { Toaster } from '@/components/ui/sonner';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { VoicePackDialog } from '@/components/voice/VoicePack';
@@ -27,6 +30,7 @@ function App() {
   const { fetchSettings } = useSettingsStore();
   const { fetchProviders } = useProviderStore();
   const { fetchProjects } = useProjectStore();
+  const welcome = useUiStore((s) => s.welcome);
 
   // Initialize all data on app start
   useEffect(() => {
@@ -40,32 +44,53 @@ function App() {
       await useRunStore.getState().resume();
 
       await fetchSettings();
+      const known = useSettingsStore.getState().settings.first_start_done;
+      if (known) useUiStore.setState({ welcome: false });
       await fetchProviders();
       await fetchProjects();
       await fetchSessions();
+      if (!known) {
+        // Someone with chats or workspaces was here before the first start existed.
+        const used = useSessionStore.getState().sessions.length + useProjectStore.getState().projects.length > 0;
+        useUiStore.setState({ welcome: !used });
+        if (used) await useSettingsStore.getState().updateSetting('first_start_done', true);
+      }
       await fetchGraph();
     };
-    init().catch(console.error);
+    init()
+      .catch(console.error)
+      // Whatever went wrong, the app is better than an empty sheet.
+      .finally(() => useUiStore.getState().welcome ?? useUiStore.setState({ welcome: false }));
 
     return () => unlisten?.();
   }, []);
 
   return (
     <BrowserRouter>
-      <Routes>
-        <Route element={<AppShell />}>
-          <Route index element={<WorkspacesPage />} />
-          <Route path="/workspaces" element={<WorkspacesPage />} />
-          <Route path="/workspaces/:workspaceId" element={<WorkspacePage />} />
-          <Route path="/chat" element={<ChatPage />} />
-          <Route path="/chat/:sessionId" element={<ChatPage />} />
-          <Route path="/memory" element={<MemoryPage />} />
-          <Route path="/graph" element={<GraphPage />} />
-          <Route path="/archive" element={<ArchivePage />} />
-          <Route path="/drafts" element={<DraftsPage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Route>
-      </Routes>
+      {/* `contents`: it only takes the app out of reach while the first start is on. */}
+      <div inert={welcome !== false} className="contents">
+        <Routes>
+          <Route element={<AppShell />}>
+            <Route index element={<WorkspacesPage />} />
+            <Route path="/workspaces" element={<WorkspacesPage />} />
+            <Route path="/workspaces/:workspaceId" element={<WorkspacePage />} />
+            <Route path="/chat" element={<ChatPage />} />
+            <Route path="/chat/:sessionId" element={<ChatPage />} />
+            <Route path="/memory" element={<MemoryPage />} />
+            <Route path="/graph" element={<GraphPage />} />
+            <Route path="/archive" element={<ArchivePage />} />
+            <Route path="/drafts" element={<DraftsPage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Route>
+        </Routes>
+      </div>
+      {/* Nothing of the app shows until it is known who is here, or it would flash up before the film. */}
+      {welcome !== false && <div className="fixed inset-0 z-40 bg-background" />}
+      {welcome && (
+        <Suspense fallback={null}>
+          <Welcome />
+        </Suspense>
+      )}
       <ConfirmDialog />
       <VoicePackDialog />
       {/* Under a page's own buttons, and clear of the Send button. */}

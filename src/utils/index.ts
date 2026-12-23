@@ -110,3 +110,9 @@ export function shortTitle(text: string, max = 50): string {
   const at = cut.lastIndexOf(' ');
   return `${(at > max / 2 ? cut.slice(0, at) : line.slice(0, max)).replace(/[\s,;:.-]+$/, '')}...`;
 }
+
+/** "17.7 GB", "640 MB". */
+export function inSize(bytes: number): string {
+  const mb = bytes / 1_000_000;
+  return mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${Math.round(mb)} MB`;
+}

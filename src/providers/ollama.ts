@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { useSettingsStore } from '@/stores/settingsStore';
+import { inSize } from '@/utils';
 import type { LLMProvider, ModelInfo, ChatRequest, ChatResponse, HealthCheckResult, OllamaModel } from '@/types';
 
 interface OllamaTagsResponse {
@@ -16,13 +17,6 @@ interface OllamaChatResponse {
     thinking?: string;
   };
   done: boolean;
-}
-
-function formatModelSize(bytes: number): string {
-  const gb = bytes / (1024 * 1024 * 1024);
-  if (gb >= 1) return `${gb.toFixed(1)}GB`;
-  const mb = bytes / (1024 * 1024);
-  return `${mb.toFixed(0)}MB`;
 }
 
 export class OllamaProvider implements LLMProvider {
@@ -64,7 +58,8 @@ export class OllamaProvider implements LLMProvider {
       displayName: m.name.split(':')[0],
       provider: 'Ollama',
       providerId: this.id,
-      size: m.size ? formatModelSize(m.size) : m.details.parameter_size || undefined,
+      size: m.size ? inSize(m.size) : m.details.parameter_size || undefined,
+      bytes: m.size,
       contextLength: undefined,
       vendor: m.details.family || undefined,
       pulledAt: m.modified_at,
@@ -89,7 +84,9 @@ export class OllamaProvider implements LLMProvider {
     // chat. Listed here it became the default chat model once it was the most
     // recently pulled one, and every message then failed. Models that did not
     // report their capabilities are kept.
-    return models.filter((m) => !m.capabilities?.length || m.capabilities.includes('completion'));
+    // The one that reads scanned pages (OCR_MODEL in core/ollama.rs) says it
+    // can chat, but it only copies text from a picture.
+    return models.filter((m) => m.displayName !== 'glm-ocr' && (!m.capabilities?.length || m.capabilities.includes('completion')));
   }
 
   async chat(request: ChatRequest): Promise<ChatResponse> {

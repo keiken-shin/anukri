@@ -1288,7 +1288,15 @@ Design approved 2026-12-23 and built the same day on the branch `feat/workspaces
   Workspaces are off at first, because the side bar shows them already.
   Decided by the user 2026-12-23: people do not write their own greetings. Anukri brings them.
   **Not done, on purpose:** own words for the "ways to begin" buttons, and a different order of the parts.
-- T8.23 A first start: the logo draws itself, then a short setup with painted art. **proposed 2026-12-23, waits for the user to pick a look.**
+- T8.23 A first start: the logo draws itself, then a short setup with painted art. **done 2026-12-23: the film, picked by the user, is in the app.**
+  Built as `src/components/welcome/`: `cat.ts` (the line and its poses), `film.ts` (camera, landscape, scenes), `pages.tsx` (the five pages), `Welcome.tsx` (puts them over the app).
+  Every choice is a real setting: the name, theme and accent, default model, notes, and the voice pack.
+  It shows by itself only when there are no chats and no workspaces (`first_start_done`), and Settings, About Anukri, plays it again.
+  New with it: `core/models.rs` gets a model through Ollama, with progress and stop, from a short list by graphics memory (20 GB: `qwen3.8:27b`, 8 GB: `qwen3.5:9b`, less: `qwen3.5:4b`), and the search model.
+  Settings, Models, uses the same button, so nobody needs a terminal.
+  The title bar has the drawn name, and the open eye of the logo blinks.
+  Tested as a new user, as an existing user, without Ollama, with a pretend Ollama (failed, stopped, done) and a pretend voice server, by night, at 900 x 600, and with less motion.
+  Not tested: a real model download, a real voice pack download from this page, and the two smaller models' answers.
   Asked for by the user, because a new install lands on the chat page with no help.
   Steps: name, look (theme and accent), the model (with help when Ollama or a model is missing), notes and voice, a greeting.
   Two looks were shown as a clickable sample: "Five strokes" (each step paints one brush stroke) and "The quiet dawn" (a painted horizon that moves up until the dot of the logo stands over the water).
@@ -1593,7 +1601,10 @@ The full critique is in `docs/design/2026-12-22-ux-critique.md`.
 - T9.69 **Enter in the first moment after a new chat opens sends nothing.** **fixed 2026-12-23.** The box could not send until the list of models was there. Enter now waits, says so, and the message goes by itself. The same holds while a file is still being read.
 - T9.70 **Source marks for a short attached file led nowhere.** found and **fixed 2026-12-23.** A short file goes to the model whole, but had no source number, so the model made numbers up. It now has one number, like a workspace file (T9.24), and the panel marks the sentence. Answers saved before the fix keep their dead marks.
 - T9.71 **Two chats that answered at the same time mixed their text on screen.** found and **fixed 2026-12-23.** All chats shared one place for the running text. Each run now keeps its own. The saved answers were always right.
-- T9.72 The two pictures in the README show the old logo and the old look of the app. **open, found 2026-12-23.** They need a new pair, taken with the test manuals and no private chats.
+- T9.72 The two pictures in the README show the old logo and the old look of the app. **done 2026-12-23.** A new pair with the test manuals, and one picture of the first start.
+- T9.73 With a source open beside a chat, a workspace name with a space broke into two lines. **done 2026-12-23.**
+- T9.74 The model that reads scanned pages (`glm-ocr`) stood in the list of chat models. **done 2026-12-23.**
+- T9.75 Try `qwen3.5:9b` and `qwen3.5:4b` with the document questions of the gate, because the first start offers them on smaller cards. **open, found 2026-12-23.** It needs a download of 6.6 and 3.3 GB.
 
 **Tried in the real app on 2026-12-23, after they stood as "not tested" for some days.** All of them work: attach a file with the Windows file picker, save to Word and to PDF with the Windows save window, a default persona in a new chat, the notes switch off and on, a YouTube video without captions (the answer says that it read only the description), and the last Delete button for chats and for a workspace.
 

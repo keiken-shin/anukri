@@ -171,6 +171,8 @@ export interface ModelInfo {
   provider: string;
   providerId: string;
   size?: string;
+  /** The size on the disk. */
+  bytes?: number;
   contextLength?: number;
   vendor?: string;
   pulledAt?: string;
@@ -260,6 +262,8 @@ export interface AppSettings {
   user_name: string;
   /** The start page still asks for the name. */
   ask_name: boolean;
+  /** The first start was seen, or this person was here before it existed. */
+  first_start_done: boolean;
   start_ideas: boolean;
   start_chats: boolean;
   start_drafts: boolean;
