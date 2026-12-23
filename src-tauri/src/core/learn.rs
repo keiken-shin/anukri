@@ -12,7 +12,7 @@
 
 use crate::core::events::{self, RunEvent};
 use crate::core::tools::{memory, ToolContext};
-use crate::core::{blocks, graph, ledger, ollama, run};
+use crate::core::{blocks, graph, ledger, naming, ollama, run};
 use crate::db::Database;
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
@@ -285,7 +285,11 @@ async fn read_piece(db: &Database, ctx: &ToolContext, num_ctx: usize, said: &[Sa
 pub async fn after_answer(app: &AppHandle, run_id: &str, ctx: &ToolContext, num_ctx: usize) {
     let db = app.state::<Database>();
     let db: &Database = &db;
-    if !switched_on(db) || ledger::is_incognito(db, &ctx.session_id) || busy(app) {
+    if ledger::is_incognito(db, &ctx.session_id) {
+        return;
+    }
+    naming::after_answer(app, db, run_id, ctx, num_ctx, || busy(app)).await;
+    if !switched_on(db) || busy(app) {
         return;
     }
     let mut notes = Vec::new();

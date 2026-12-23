@@ -594,7 +594,8 @@ pub fn assemble(db: &Database, input: Inputs) -> Assembled {
         // the last message is the tool's result, and the note must stay put
         // on every step of the run.
         let theirs = chat.iter_mut().rev().find(|m| m.role == "user");
-        if let (Some(note), Some(m)) = (crate::core::drafts::person_note(title, open), theirs) {
+        let mine = (open.made_by == "you").then(|| crate::core::drafts::last_by_model(db, &open.draft_id)).flatten();
+        if let (Some(note), Some(m)) = (crate::core::drafts::person_note(title, open, mine.as_deref()), theirs) {
             m.content.push_str(&note);
         }
     }
@@ -879,6 +880,7 @@ mod tests {
         let last = &out.messages[out.messages.len() - 2].content;
         assert!(last.starts_with("What does it say now?"), "{}", last);
         assert!(last.contains("the person changed the draft Plan: Went back to version 1"), "{}", last);
+        assert!(last.contains("- 20 minutes\n+ 10-15 minutes"), "{}", last);
 
         // Once the model writes the next version, there is nothing to tell.
         let mine = crate::core::drafts::add_version(&d, &draft.id, nv("25 minutes")).unwrap();

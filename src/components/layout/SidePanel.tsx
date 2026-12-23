@@ -31,7 +31,7 @@ export function SidePanel({
   return (
     <div
       ref={box}
-      className={cn('relative flex min-w-0', fill ? 'flex-1' : 'shrink-0')}
+      className={cn('arrive-right relative flex min-w-0', fill ? 'flex-1' : 'shrink-0')}
       // The window can be smaller now than when the width was chosen.
       style={fill ? undefined : { width: width ?? first, minWidth: min, maxWidth: `calc(100% - ${PAGE_MIN}px)` }}
     >

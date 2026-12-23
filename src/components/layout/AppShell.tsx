@@ -90,7 +90,9 @@ export function AppShell() {
             )}
             <main className={cn('relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm', draftFills && 'hidden')}>
               {/* Every page scrolls by itself: see `Page`. */}
-              <div className="min-h-0 flex-1">
+              {/* A new key for each section, so its page comes in softly. Going
+                  from chat to chat keeps the page. */}
+              <div key={location.pathname.split('/')[1] || 'workspaces'} className="arrive min-h-0 flex-1">
                 {/* Pages load on first visit (App.tsx). Loading is from disk and
                     takes a moment, so nothing is drawn meanwhile, not a spinner. */}
                 <Suspense fallback={null}>

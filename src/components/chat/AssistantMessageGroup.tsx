@@ -142,7 +142,7 @@ export function AssistantMessageGroup({
   const sources = parseSources([...messages].reverse().find((m) => m.sources)?.sources);
 
   return (
-    <div className="group mb-6">
+    <div role="article" aria-label="Anukri" className="group mb-6">
       {events.length > 0 && (
         <Steps
           events={events}

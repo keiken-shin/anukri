@@ -342,6 +342,104 @@
   --color-zinc-800: oklch(0.29 0.022 262);
   --color-zinc-900: oklch(0.235 0.022 262);
   --color-zinc-950: oklch(0.17 0.02 262);
+
+  /* One pace for everything that moves: it starts at once and settles softly. */
+  --ease-settle: cubic-bezier(0.32, 0.72, 0, 1);
+  --default-transition-duration: 200ms;
+  --default-transition-timing-function: var(--ease-settle);
+}
+
+/*
+ * Motion.
+ *
+ * Small and warm: things arrive from close by, and nothing bounces. Each one
+ * says what happened: a page came in, a part folded open, the mark moved from
+ * this tab to that one.
+ */
+@keyframes arrive {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+@keyframes arrive-right {
+  from {
+    opacity: 0;
+    translate: 14px 0;
+  }
+}
+/* `overflow` only while it moves, or it would cut the focus rings inside. */
+@keyframes unfold {
+  from {
+    height: 0;
+    opacity: 0;
+    overflow: hidden;
+  }
+  to {
+    height: var(--radix-collapsible-content-height);
+    overflow: hidden;
+  }
+}
+.arrive {
+  animation: arrive 260ms var(--ease-settle) backwards;
+}
+.arrive-right {
+  animation: arrive-right 280ms var(--ease-settle) backwards;
+}
+.fold[data-state="open"] {
+  animation: unfold 240ms var(--ease-settle);
+}
+.fold[data-state="closed"] {
+  animation: unfold 180ms var(--ease-settle) reverse forwards;
+}
+
+/* The mark of the open tab is one piece that glides from tab to tab. Without
+   anchor positioning each tab keeps its own mark, and it jumps. */
+@supports (anchor-scope: --open-tab) {
+  .glide {
+    position: relative;
+    anchor-scope: --open-tab;
+  }
+  .glide [role="tab"][data-state="active"] {
+    anchor-name: --open-tab;
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+  }
+  .glide [role="tab"][data-state="active"]::after {
+    opacity: 0;
+  }
+  .glide:where(:has([role="tab"][data-state="active"]))::before {
+    content: "";
+    position: absolute;
+    position-anchor: --open-tab;
+    top: anchor(top);
+    left: anchor(left);
+    width: anchor-size(width);
+    height: anchor-size(height);
+    border-radius: var(--radius-md);
+    background: var(--sidebar-accent);
+    transition: top 260ms var(--ease-settle), left 260ms var(--ease-settle), width 260ms var(--ease-settle);
+  }
+  .glide[data-variant="line"]::before {
+    top: auto;
+    bottom: -1px;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--foreground);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.arrive, .arrive-right, .fold[data-state]) {
+    animation-duration: 1ms;
+  }
+  :is([data-slot], .glide::before) {
+    transition-duration: 1ms;
+  }
+  [data-slot]:active {
+    scale: none;
+  }
 }
 
 @layer base {

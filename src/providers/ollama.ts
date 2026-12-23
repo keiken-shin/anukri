@@ -84,9 +84,9 @@ export class OllamaProvider implements LLMProvider {
     // chat. Listed here it became the default chat model once it was the most
     // recently pulled one, and every message then failed. Models that did not
     // report their capabilities are kept.
-    // The one that reads scanned pages (OCR_MODEL in core/ollama.rs) says it
-    // can chat, but it only copies text from a picture.
-    return models.filter((m) => m.displayName !== 'glm-ocr' && (!m.capabilities?.length || m.capabilities.includes('completion')));
+    // A model that only reads scanned pages (`glm-ocr`, PaddleOCR) says it can
+    // complete text, but it cannot talk. It must never be picked for a chat.
+    return models.filter((m) => !/ocr/i.test(m.id) && (!m.capabilities?.length || m.capabilities.includes('completion')));
   }
 
   async chat(request: ChatRequest): Promise<ChatResponse> {

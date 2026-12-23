@@ -27,12 +27,19 @@ git show <commit>:docs/specs/2026-11-23-local-harness-restructure.md
 
 ## Next
 
-- T9.78 Compare models that read scanned pages: `glm-ocr`, PaddleOCR-VL, DeepSeek-OCR-2 and Tesseract. **open, next.**
-  Try `qwen3.5:4b` and `qwen3.5:9b` too. They can see pictures, so a separate model may not be needed.
-  Use the same real pages for all, some with handwriting.
-  Measure the wrong words, the seconds for a page, and the memory.
 - T9.79 One interface for model servers, in Rust, with two kinds: Ollama, and any server that speaks the OpenAI format (llama.cpp, LM Studio). **open.**
   The small models are good enough for it ([model tests](model-tests.md)).
+- T9.81 Pictures of notes as a source in a workspace. **open.**
+  A photo works in a chat, and a PDF of photos works everywhere. A JPG or PNG cannot be added to a workspace yet.
+  A phone photo is large, so it must be made smaller and turned upright first.
+- T9.82 Try the app with a real screen reader (Windows Narrator, then NVDA). **open, before the release.**
+  Every control has a name, a chat says who speaks, and a finished answer is announced. Nobody has listened to it yet.
+- T9.83 Diagrams and slides as drafts. **open, not decided.**
+  Diagrams first, as Mermaid text: small models write it well, and the person can edit it. Then slides as Markdown, saved as PowerPoint.
+  Both fit the drafts of today, so versions and edits by hand come with them. No free drawing canvas.
+- T9.84 Tools from other programs through MCP. **open, not decided. After the release.**
+  Only servers that the person adds, off at first, and each call asks. Every tool costs room in the prompt, so only a few at a time.
+- T9.85 A calculator tool, for sums over numbers from documents. **open, not decided.**
 - T9.80 A model download can get very slow. **open, seen 2026-12-23.**
   It fell from 6 MB a second to under 1, and was fast again after stop and go on. Anukri could do that by itself.
 - T9.77 Delete the files that chats deleted before T9.76 left in the `objects` folder. **open, needs the person's yes.**
@@ -49,5 +56,8 @@ git show <commit>:docs/specs/2026-11-23-local-harness-restructure.md
 - T8.22 No own greetings, no own words for the "ways to begin" buttons, and no own order of the start page.
 - T9.11 The app identifier `com.anukri.app` ends in `.app`, which is a problem only on macOS. Changing it moves everyone's data folder. Decide when a macOS build is made.
 - T9.17 The code map does not list who calls what. `grep_files` answers that, and a wrong link is worse than none.
+- Computer use (the model moves the mouse). Small local models are not reliable enough for it, and a wrong click does harm.
+- A free terminal for the model. It has no shell, on purpose (`permission.rs`). In a linked folder it runs programs in a copy, and asks first.
+- Reading handwriting in Indian scripts. No model we tried can do it ([model tests](model-tests.md)).
 - Dropped for good: driving other companies' agents, choosing between them, and scoring them.
 - Dropped for good: Unlimited-SVG. It turns a picture into lines, and does not draw from words.

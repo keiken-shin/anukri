@@ -109,10 +109,37 @@ pub async fn chat_json(
     serde_json::from_str(&out).map_err(|e| format!("The model's answer was not in the asked shape: {}", e))
 }
 
-/// The model that reads text from a picture of a page.
+/// Whether a model can look at pictures.
+pub async fn can_see(endpoint: &str, model: &str) -> bool {
+    let Ok(client) = client(5) else { return false };
+    let Ok(res) = client.post(url(endpoint, "api/show")).json(&json!({ "model": model })).send().await else { return false };
+    let v: Value = res.json().await.unwrap_or_default();
+    v["capabilities"].as_array().is_some_and(|c| c.iter().any(|c| c == "vision"))
+}
+
+const READ_PAGE: &str = "Write down all the text in this picture, exactly as it stands there, in its own language. \
+Keep the lines, and write a table as a Markdown table. Do not correct, translate or explain anything. Where you cannot \
+read a word, write [?]. Reply with the text only.";
+
+/// The text on one scanned page, read by a chat model that can see. `picture`
+/// is the page as base64.
+pub async fn read_page(endpoint: &str, model: &str, num_ctx: usize, picture: &str) -> Result<String, String> {
+    let body = json!({
+        "model": model,
+        "stream": false,
+        "think": false,
+        "options": { "temperature": 0, "num_ctx": num_ctx, "num_predict": 4096 },
+        "messages": [{ "role": "user", "content": READ_PAGE, "images": [picture] }],
+    });
+    Ok(said_once(&one_reply(endpoint, body, true).await?))
+}
+
+/// The model that reads text from a picture of a page, for a chat model that
+/// cannot see. It reads print well, and gets lost in handwriting (T9.78,
+/// `docs/model-tests.md`).
 pub const OCR_MODEL: &str = "glm-ocr";
 
-/// The text on one scanned page (R1.15). `picture` is the page as base64.
+/// `read_page` with `OCR_MODEL`, which knows only this one prompt (R1.15).
 pub async fn read_picture(endpoint: &str, picture: &str) -> Result<String, String> {
     let body = json!({
         "model": OCR_MODEL,

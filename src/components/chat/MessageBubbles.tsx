@@ -285,7 +285,7 @@ export function UserMessage({ message, onEdit, variantIndex, totalVariants, onSw
   const others = attachments.filter((att) => att.type !== 'image');
 
   return (
-    <div className="mb-6 flex justify-end">
+    <div role="article" aria-label="You" className="mb-6 flex justify-end">
       <div className="group max-w-[70%]">
         {editing ? (
           <div className="w-[32rem] max-w-full space-y-2 rounded-xl border bg-card p-2">

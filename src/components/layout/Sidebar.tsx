@@ -195,7 +195,7 @@ export function AppSidebar() {
       variant="floating"
       className="top-10! h-[calc(100svh-2.5rem)]!"
     >
-      <SidebarContent data-chats className="pt-2">
+      <SidebarContent data-chats role="navigation" aria-label="Side bar" className="pt-2">
         <SidebarGroup className="pt-0">
           <SidebarMenu>
             <SidebarMenuItem>
@@ -237,14 +237,14 @@ export function AppSidebar() {
         </SidebarGroup>
 
         {!collapsed && pinned.length > 0 && (
-          <SidebarGroup>
+          <SidebarGroup className="arrive">
             <SidebarGroupLabel>Pinned</SidebarGroupLabel>
             <SidebarMenu>{pinned.map(sessionItem)}</SidebarMenu>
           </SidebarGroup>
         )}
 
         {!collapsed && projects.length > 0 && (
-          <SidebarGroup>
+          <SidebarGroup className="arrive">
             <SidebarGroupLabel>Workspaces</SidebarGroupLabel>
             <SidebarMenu>
               {projects.slice(0, PROJECTS_SHOWN).map((p) => {
@@ -346,7 +346,7 @@ export function AppSidebar() {
 
         {!collapsed &&
           recentGroups.map((g, i) => (
-            <SidebarGroup key={g.label} className={cn(i > 0 && "pt-0")}>
+            <SidebarGroup key={g.label} className={cn("arrive", i > 0 && "pt-0")}>
               <SidebarGroupLabel>{g.label}</SidebarGroupLabel>
               <SidebarMenu>{g.items.map(sessionItem)}</SidebarMenu>
             </SidebarGroup>

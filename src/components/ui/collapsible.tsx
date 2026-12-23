@@ -1,4 +1,5 @@
 import { Collapsible as CollapsiblePrimitive } from "radix-ui"
+import { cn } from "@/utils"
 
 function Collapsible({
   ...props
@@ -18,11 +19,13 @@ function CollapsibleTrigger({
 }
 
 function CollapsibleContent({
+  className,
   ...props
 }: React.ComponentProps<typeof CollapsiblePrimitive.CollapsibleContent>) {
   return (
     <CollapsiblePrimitive.CollapsibleContent
       data-slot="collapsible-content"
+      className={cn("fold", className)}
       {...props}
     />
   )

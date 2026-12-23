@@ -24,9 +24,9 @@ import { parseSources, withSourceList } from '@/components/chat/Citations';
 import { useProviderStore } from '@/stores/providerStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useProjectStore } from '@/stores/projectStore';
-import { refreshSiblingSummaries, nameSession } from '@/services/sessionContext';
+import { refreshSiblingSummaries } from '@/services/sessionContext';
 import { useModels } from '@/hooks/useModels';
-import type { Message, ChatMessage } from '@/types';
+import type { Message } from '@/types';
 import { autoTitle, cn, parseThinking } from '@/utils';
 import { toast } from 'sonner';
 import { ROOT, threadOf } from '@/utils/thread';
@@ -126,35 +126,18 @@ export function ChatPage() {
 
   const runById = useMemo(() => new Map(runRows.map((r) => [r.id, r])), [runRows]);
 
-  // The small jobs after an answer: name the chat (T5.5), and summarize the
-  // workspace's other chats for the next question. After, not before: they need
-  // the same model server, and nobody should wait for them.
-  const namedRef = useRef<Set<string>>(new Set());
+  // After an answer, summarize the workspace's other chats for the next
+  // question. After, not before: it needs the same model server, and nobody
+  // should wait for it. (Rust names the chat: `core/naming.rs`.)
   useEffect(() => {
     if (!sessionId || runStatus !== 'done') return;
     const defaultProvider = providers.find((p) => p.is_default) || providers[0];
     const modelId = helperModel();
-    if (!defaultProvider || !modelId) return;
+    const projectId = useSessionStore.getState().sessions.find((x) => x.id === sessionId)?.project_id;
+    if (!defaultProvider || !modelId || !projectId) return;
     const provider = providerRegistry.createOllama(defaultProvider.id, settings.ollama_host || defaultProvider.endpoint);
-
-    const msgs = messagesBySession[sessionId] ?? [];
-    const asked = msgs.filter((m) => m.role === 'user');
-    const answer = [...msgs].reverse().find((m) => m.role === 'assistant' && parseThinking(m.content).content.trim());
-    const session = useSessionStore.getState().sessions.find((x) => x.id === sessionId);
-    // Only a chat that still has the name we gave it, so a name the person
-    // chose is never replaced.
-    if (answer && asked.length === 1 && session?.title === autoTitle(asked[0].content) && !namedRef.current.has(sessionId)) {
-      namedRef.current.add(sessionId);
-      nameSession([asked[0], answer].map((m) => ({ role: m.role, content: m.content }) as ChatMessage), provider, modelId)
-        .then((title) => (title ? updateSession(sessionId, { title }) : undefined))
-        // The short title stays. A name is a nicety, never a failure worth
-        // telling the person about.
-        .catch((e) => console.error('Could not name the chat:', e));
-    }
-    if (session?.project_id) {
-      void refreshSiblingSummaries({ projectId: session.project_id, currentSessionId: sessionId, provider, modelId });
-    }
-  }, [sessionId, runStatus, messagesBySession, providers, settings.ollama_host, updateSession]);
+    void refreshSiblingSummaries({ projectId, currentSessionId: sessionId, provider, modelId });
+  }, [sessionId, runStatus, providers, settings.ollama_host]);
 
   // A run that failed before it wrote anything has no answer to sit under, so
   // it would otherwise vanish from the chat entirely. Those are listed at the
@@ -546,6 +529,12 @@ export function ChatPage() {
           )}
         </div>
       )}
+      {!fresh && <h1 className="sr-only">{incognito ? 'Incognito chat' : currentSession?.title}</h1>}
+      {/* A screen reader does not read the answer while it is written. It says
+          when it is there. */}
+      <p role="status" className="sr-only">
+        {runStatus === 'done' && 'Anukri has answered.'}
+      </p>
       {/* A chat that is not there yet has no name and nothing to do with it. */}
       <div className={cn('flex h-14 shrink-0 items-center justify-between gap-4 border-b px-6', (fresh || !sessionId) && 'hidden')}>
         {incognito ? (

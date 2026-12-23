@@ -116,6 +116,12 @@ pub enum RunEvent {
         ideas: usize,
         links: usize,
     },
+    /// A chat got a name that says what it is about.
+    Named {
+        run_id: String,
+        session_id: String,
+        title: String,
+    },
 }
 
 impl RunEvent {
@@ -134,6 +140,7 @@ impl RunEvent {
             RunEvent::StepFinished { .. } => "step_finished",
             RunEvent::RunFinished { .. } => "run_finished",
             RunEvent::Learned { .. } => "learned",
+            RunEvent::Named { .. } => "named",
         }
     }
 
@@ -155,7 +162,8 @@ impl RunEvent {
             | RunEvent::MessageSaved { run_id, .. }
             | RunEvent::StepFinished { run_id, .. }
             | RunEvent::RunFinished { run_id, .. }
-            | RunEvent::Learned { run_id, .. } => run_id,
+            | RunEvent::Learned { run_id, .. }
+            | RunEvent::Named { run_id, .. } => run_id,
         }
     }
 }

@@ -55,7 +55,7 @@ They are a dot and a dash, which is the letter A in Morse code.
 - Add PDF, Word, Excel, text and Markdown files to a workspace or a chat.
 - Add videos and recordings. Anukri listens to them on your computer, and a source plays from the moment the words were said. This needs a voice pack, which the app gets once when you ask for it (up to 1.3 GB).
 - Talk instead of type. The microphone in the chat box writes what you say, on your computer, with the same voice pack. You read it before you send it, and the sound is not kept.
-- Scanned PDFs are read page by page when the model server has `glm-ocr`.
+- Scanned PDFs and handwritten pages are read page by page, by the chat model itself when it can see pictures.
 - Link a folder to a workspace. The files are read in place, and only an edit that you approve changes them.
 - "Sync now" picks up new and edited ones.
 - Long documents are not sent whole. They are cut into passages, and only the passages that match each question go to the model.

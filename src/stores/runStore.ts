@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { DRAFT_TOOLS, draftIdIn } from '@/components/drafts/writes';
 import { useDraftStore } from '@/stores/draftStore';
 import { useUiStore } from '@/stores/uiStore';
+import { useSessionStore } from '@/stores/sessionStore';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type { Note } from '@/services/learn';
@@ -124,7 +125,8 @@ type RunEvent =
       done_reason: string | null;
     }
   | { kind: 'run_finished'; run_id: string; status: RunStatus; steps_used: number; error: string | null }
-  | { kind: 'learned'; run_id: string; session_id: string; notes: Note[]; ideas: number; links: number };
+  | { kind: 'learned'; run_id: string; session_id: string; notes: Note[]; ideas: number; links: number }
+  | { kind: 'named'; run_id: string; session_id: string; title: string };
 
 /** The `runs` row as Rust returns it. */
 export interface RunRow {
@@ -380,6 +382,14 @@ export const useRunStore = create<RunStore>((set, get) => ({
             },
           };
         });
+        break;
+      }
+
+      case 'named': {
+        // Rust has written it already.
+        useSessionStore.setState((s) => ({
+          sessions: s.sessions.map((x) => (x.id === event.session_id ? { ...x, title: event.title } : x)),
+        }));
         break;
       }
 

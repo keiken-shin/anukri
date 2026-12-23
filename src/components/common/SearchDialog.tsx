@@ -102,7 +102,7 @@ export function SearchDialog() {
           onValueChange={setPicked}
           className="**:data-[slot=command-input-wrapper]:h-12 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-item]]:px-2 [&_[cmdk-item]]:py-2.5"
         >
-          <CommandInput value={query} onValueChange={setQuery} placeholder="Search workspaces, chats and drafts" />
+          <CommandInput value={query} onValueChange={setQuery} placeholder="Search workspaces, chats and drafts" aria-label="Search" />
           <CommandList className="max-h-96">
             <CommandEmpty>No results for "{query}"</CommandEmpty>
             {found.projects.length > 0 && (

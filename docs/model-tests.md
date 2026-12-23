@@ -38,6 +38,32 @@ Now the prompt says that the newer version comes first (`CITE_RULE` in `docs.rs`
 **Without a graphics card it is slow.** On a fast laptop processor, `qwen3.5:4b` reads 94 tokens a second and writes 9.
 A question with 3,000 tokens of passages then waits about half a minute for the first word.
 
+## Reading scans and handwriting
+
+Eight real pages, most of them handwritten, and two printed scans. Measured 2026-12-24.
+The number is the share of wrong letters against a copy typed by hand, so lower is better. The seconds are for one page, with the model already loaded.
+
+| Page | `glm-ocr` | PaddleOCR-VL 1.8 | `qwen3.5:4b` | `qwen3.5:9b` | `qwen3.8:27b` |
+|---|---|---|---|---|---|
+| Printed scan | right, but 44 to 53 s | right, 1.5 s | right, 2 s | right, 2 s | right, 3 s |
+| English, clear pen | gets stuck | 6% | 1% | 0% | 1% |
+| English, faint pen | gets stuck | 3% | 3% | 1% | 1% |
+| English, quick pen | gets stuck | 3% | 2% | 1% | 1% |
+| Whiteboard | 13% | gets stuck | 0% | 11% | 11% |
+| Drawing with labels (missing words) | 3% | 37% | 0% | 0% | 3% |
+| Japanese | fails | 17% | 9% | 7% | 2% |
+| Sanskrit | gets stuck | 42% | 46% | wrong script | wrong script |
+
+"Gets stuck" means that it repeats itself until it runs out of room.
+The eighth page, a very messy diary, has no sure copy to count against: only the chat models gave something useful.
+
+**The chat model reads the scans now.** Even the smallest one is better than both special models, it is loaded already, and nobody must download a second model.
+Anukri uses `glm-ocr` only when the chat model cannot see pictures.
+
+**Be careful with Indian scripts.** On the Sanskrit page the bigger models wrote fluent text that is not on the page.
+
+DeepSeek-OCR-2 and Tesseract were not tried: the first is a download of several GB, and the second is made for print, which works already.
+
 ## How long the prompt can be
 
 `qwen3.8:27b` on a laptop card with 24 GB, measured 2026-11-23 with `scripts/gate/measure-context.mjs`.

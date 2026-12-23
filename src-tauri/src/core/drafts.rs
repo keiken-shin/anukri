@@ -372,14 +372,74 @@ pub fn render(linked: &[Draft], open: Option<&Version>, room_chars: usize) -> Op
 /// open draft's last change. The text in the system prompt alone was not
 /// enough: the model believed the chat above it, which described an older
 /// version. Shown only in the prompt, never saved.
-pub fn person_note(title: &str, open: &Version) -> Option<String> {
+///
+/// `mine` is the text as the model last wrote it. With it the note says which
+/// lines changed, so the model can say so and keep to them (T7.12).
+pub fn person_note(title: &str, open: &Version, mine: Option<&str>) -> Option<String> {
     (open.made_by == "you").then(|| {
+        let lines = mine.map(|m| changed_lines(m, &open.content)).filter(|l| !l.is_empty());
+        let what = lines.map(|l| format!(" The lines they took out (-) and put in (+):\n{}\n", l)).unwrap_or_default();
         format!(
             "\n\n(From the app, not the person: since you last wrote it, the person changed the draft {}: {}. \
-             It is now version {}. Its text under \"Open draft\" is the current one; trust it over the chat above.)",
-            title, open.change, open.n
+             It is now version {}.{} Its text under \"Open draft\" is the current one; trust it over the chat above. \
+             Keep their changes. If they matter for your answer, say in a few words what you saw them change.)",
+            title, open.change, open.n, what
         )
     })
+}
+
+/// The text as the model last wrote it, or as it began if the person did.
+pub fn last_by_model(db: &Database, draft_id: &str) -> Option<String> {
+    let conn = db.conn.lock().ok()?;
+    conn.query_row(
+        "SELECT content FROM draft_versions WHERE draft_id = ?1 ORDER BY made_by = 'model' DESC, \
+         CASE made_by WHEN 'model' THEN -n ELSE n END LIMIT 1",
+        params![draft_id],
+        |r| r.get(0),
+    )
+    .ok()
+}
+
+/// The most of a change the model is shown. The whole new text is in the
+/// prompt anyway.
+const CHANGE_CHARS: usize = 1_500;
+
+/// What differs between two texts, line by line: "- old" and "+ new".
+fn changed_lines(old: &str, new: &str) -> String {
+    let (a, b): (Vec<&str>, Vec<&str>) = (old.lines().collect(), new.lines().collect());
+    let start = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    let end = a[start..].iter().rev().zip(b[start..].iter().rev()).take_while(|(x, y)| x == y).count();
+    let (a, b) = (&a[start..a.len() - end], &b[start..b.len() - end]);
+    // The longest run of lines both have, counted from the end.
+    // ponytail: n * m cells; two texts that differ over more than this are
+    // shown as one block, which the limit below cuts anyway.
+    let small = a.len() * b.len() <= 1_000_000;
+    let mut same = vec![vec![0u32; b.len() + 1]; if small { a.len() + 1 } else { 0 }];
+    if small {
+        for i in (0..a.len()).rev() {
+            for j in (0..b.len()).rev() {
+                same[i][j] = if a[i] == b[j] { same[i + 1][j + 1] + 1 } else { same[i + 1][j].max(same[i][j + 1]) };
+            }
+        }
+    }
+    let (mut i, mut j, mut out) = (0, 0, Vec::new());
+    while i < a.len() || j < b.len() {
+        if small && i < a.len() && j < b.len() && a[i] == b[j] {
+            i += 1;
+            j += 1;
+        } else if i < a.len() && (!small || j == b.len() || same[i + 1][j] >= same[i][j + 1]) {
+            out.push(("- ", a[i]));
+            i += 1;
+        } else {
+            out.push(("+ ", b[j]));
+            j += 1;
+        }
+    }
+    let text = out.iter().filter(|(_, l)| !l.trim().is_empty()).map(|(s, l)| format!("{s}{l}")).collect::<Vec<_>>().join("\n");
+    match text.char_indices().nth(CHANGE_CHARS) {
+        Some((at, _)) => format!("{}\n(and more)", &text[..at]),
+        None => text,
+    }
 }
 
 // ── commands ─────────────────────────────────────────────────────────────────
@@ -613,6 +673,16 @@ mod tests {
         assert_eq!(ids, vec![d.id.clone()]);
         assert_eq!(versions(&db, &d.id).unwrap().len(), 1, "linked, not copied");
         assert_eq!(list(&db, None, None, None).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn only_the_lines_that_differ_are_told() {
+        let old = "# Plan\nFlush for 10 minutes.\nCheck the seal.\nWrite it down.";
+        let new = "# Plan\nFlush for 20 minutes.\nCheck the seal.\nWrite it down.\nCall Mira.";
+        assert_eq!(changed_lines(old, new), "- Flush for 10 minutes.\n+ Flush for 20 minutes.\n+ Call Mira.");
+        assert_eq!(changed_lines(old, old), "");
+        assert_eq!(changed_lines("a\nb", ""), "- a\n- b");
+        assert!(changed_lines("", &"word\n".repeat(900)).ends_with("(and more)"));
     }
 
     #[test]

@@ -17,7 +17,8 @@ Chats and documents stay on each PC; only the questions, and the document passag
    The first is the chat model; it also reads images.
    The second finds the passages in documents that match a question.
    Any other chat model works too; one that is too small gives weaker answers.
-   To read scanned PDFs, also run `ollama pull glm-ocr`.
+   The chat model reads scanned PDFs too, if it can see pictures.
+   If yours cannot, run `ollama pull glm-ocr` and Anukri uses that for scans.
 
 3. Let the other PCs reach it.
    Set these environment variables for Ollama, then restart it:

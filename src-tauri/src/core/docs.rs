@@ -146,21 +146,45 @@ fn scanned_pages(bytes: &[u8]) -> Vec<(usize, Vec<u8>)> {
     .unwrap_or_default()
 }
 
-/// Read a scanned PDF page by page with the OCR model.
-async fn read_scan(ep: &str, name: &str, scans: Vec<(usize, Vec<u8>)>) -> Result<Vec<Page>, String> {
+/// The chat models this person uses: the one chosen in Settings, then the one
+/// of the newest chat.
+fn chat_models(db: &Database) -> Vec<String> {
+    let last = db.conn.lock().ok().and_then(|c| {
+        c.query_row("SELECT model_id FROM sessions WHERE model_id != '' ORDER BY updated_at DESC LIMIT 1", [], |r| r.get(0)).ok()
+    });
+    [crate::core::ledger::setting(db, "default_model"), last].into_iter().flatten().filter(|m| !m.is_empty()).collect()
+}
+
+/// Read a scanned PDF page by page: with the chat model, if it can see.
+/// Else with the small model that only reads pictures of text.
+async fn read_scan(db: &Database, name: &str, scans: Vec<(usize, Vec<u8>)>) -> Result<Vec<Page>, String> {
     use base64::Engine;
-    use crate::core::ollama::{has_model, read_picture, OCR_MODEL};
-    if !has_model(ep, OCR_MODEL).await {
+    use crate::core::ollama::{can_see, has_model, read_page, read_picture, OCR_MODEL};
+    let ep = &endpoint(db);
+    let mut reader = None;
+    for model in chat_models(db) {
+        if can_see(ep, &model).await {
+            reader = Some(model);
+            break;
+        }
+    }
+    // The window of the chat, so the model is not loaded a second time.
+    let num_ctx = crate::core::run::num_ctx_setting(db);
+    if reader.is_none() && !has_model(ep, OCR_MODEL).await {
         return Err(format!(
-            "\"{}\" is a scanned PDF. To read it, the model server needs the model that reads \
-             pictures of text: run `ollama pull {}` there, then try again.",
-            name, OCR_MODEL
+            "\"{}\" is a scan: its pages are pictures. The model you chose cannot see pictures. Choose one that can in \
+             Settings, under Models, then try again.",
+            name
         ));
     }
     let mut pages = Vec::with_capacity(scans.len());
     for (number, jpeg) in scans {
         let picture = base64::engine::general_purpose::STANDARD.encode(jpeg);
-        let text = read_picture(ep, &picture).await.map_err(|e| format!("Page {} could not be read: {}", number, e))?;
+        let text = match &reader {
+            Some(model) => read_page(ep, model, num_ctx, &picture).await,
+            None => read_picture(ep, &picture).await,
+        }
+        .map_err(|e| format!("Page {} could not be read: {}", number, e))?;
         pages.push(Page { number, text: tidy(&text) });
     }
     pages.retain(|p| !p.text.is_empty());
@@ -1167,7 +1191,6 @@ async fn read_and_embed(app: &tauri::AppHandle, db: &Database, object_id: &str, 
     }
     let bytes = source_bytes(app, db, object_id)?;
     let n = name.to_string();
-    let ep = endpoint(db);
     // No text in a PDF: its pages may be pictures of text.
     let (read, scans) = tauri::async_runtime::spawn_blocking(move || {
         let read = extract(&n, &bytes);
@@ -1176,7 +1199,7 @@ async fn read_and_embed(app: &tauri::AppHandle, db: &Database, object_id: &str, 
     })
     .await
     .map_err(|e| e.to_string())?;
-    let pages = if scans.is_empty() { read? } else { read_scan(&ep, name, scans).await? };
+    let pages = if scans.is_empty() { read? } else { read_scan(db, name, scans).await? };
     embed_and_store(db, object_id, name, &pages).await
 }
 
