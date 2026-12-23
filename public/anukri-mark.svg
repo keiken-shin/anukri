@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
   <title>Anukri</title>
   <rect width="32" height="32" rx="7.5" fill="#202065"/>
-  <circle cx="8.25" cy="11" r="2.5" fill="#FAF8F3"/>
-  <path d="M13 11 H24.5 M17.75 11 V18 C17.75 22.75 21.75 24 24 21.25" stroke="#FAF8F3" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="9.2" cy="15.8" r="4.3" fill="#FAF8F3"/>
+  <path d="M17.5 15.1C18.9 17.7 23.6 17.7 25 15.1" stroke="#FAF8F3" stroke-width="4" stroke-linecap="round"/>
 </svg>

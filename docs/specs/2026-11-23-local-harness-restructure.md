@@ -1293,12 +1293,12 @@ Design approved 2026-12-23 and built the same day on the branch `feat/workspaces
   Steps: name, look (theme and accent), the model (with help when Ollama or a model is missing), notes and voice, a greeting.
   Two looks were shown as a clickable sample: "Five strokes" (each step paints one brush stroke) and "The quiet dawn" (a painted horizon that moves up until the dot of the logo stands over the water).
   The user then asked for more logo animations. Eight were shown the same day, six for the opening and two that repeat while the app waits. The user likes the one with the brush stroke.
-  The final choice waits for the logo (T8.25), because the animation draws it.
+  The animation is decided: the brush writes the one-line cat, it sleeps, opens one eye, and blinks while the app waits.
 - T8.24 The meaning of the name in the README and in the app. **done 2026-12-23.**
   The README has its own part for it, with the two halves of the word, our reading, and what the Monier-Williams dictionary says, "to imitate" included.
   Settings has a new page, About Anukri, with the same in short, and the version, which the app now reads from its own build.
-  It says nothing about the logo until T8.25 is decided.
-- T8.25 Explore the logo from the meaning of the name. **second round shown 2026-12-23, waits for the user to pick.**
+  The logo has its place there too since T8.25.
+- T8.25 Explore the logo from the meaning of the name. **done 2026-12-23: the one-line cat, picked by the user.**
   Asked for by the user: the current mark is good, but new and original ideas come first, and the brush stroke animation is not the basis for them.
   Thirty-two ideas, six of them drawn; the research and the drawings are in `docs/design/logo/`.
   The user took none of the six. They were too plain and had no soul. The user also never asked for an Indian look.
@@ -1308,7 +1308,10 @@ Design approved 2026-12-23 and built the same day on the branch `feat/workspaces
   The user leans to the cat. The bird is out, because another app of the user already has a bird too.
   The cat was then tested with the brush animation in two ways: painted (`cat.svg`), and as one line that is the book and becomes the cat (`cat-line.svg`). Both work.
   The user asked for eyes that are brush marks too, so they are now two presses of the brush. The animation has six parts: the book, the back, the ears, asleep, one eye opens, the name; then it blinks while the app waits.
-  The current mark stays until one is picked.
+  Up to 32 px only the eyes are left, an idea of the user: they stay clear where the whole cat closes up, they keep the dot and the dash of the old mark, and a dot and a dash is the letter A in Morse code.
+  Built: the eyes in the title bar and the browser tab, the cat on the About page and in the README, and all app icons.
+  `npm run logo` makes the icons from two drawings, and `logo.check.ts` keeps the drawings in the app and the files the same.
+  Still open: a trademark check before a public release.
   The proposal of round 1 was "Alongside": a full round, and a line that bends to its shape and stands beside it, which together make the letter a.
   Still to do before a public release with a new mark: a proper trademark search, and asking about ten people what they see.
   When a mark is picked: the mark in the app, the app icons, the browser tab icon, the README and its screenshots change with it.

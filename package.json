@@ -10,7 +10,8 @@
     "tauri": "tauri dev",
     "app:debug": "node scripts/e2e/app.mjs",
     "check": "node scripts/checks/run.mjs",
-    "icons": "node scripts/icons.mjs"
+    "icons": "node scripts/icons.mjs",
+    "logo": "node scripts/logo.mjs"
   },
   "dependencies": {
     "@fontsource-variable/source-serif-4": "^5.3.2",

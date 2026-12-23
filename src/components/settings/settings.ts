@@ -71,7 +71,8 @@ export const SETTINGS = list({
 
   keys: { section: 'shortcuts', title: 'Keyboard shortcuts', words: 'keys ctrl hotkey enter escape new chat search save dictate' },
 
-  meaning: { section: 'about', title: 'What the name means', words: 'anukri sanskrit word dictionary hindi logo' },
+  meaning: { section: 'about', title: 'What the name means', words: 'anukri sanskrit word dictionary hindi' },
+  logo: { section: 'about', title: 'What the logo says', words: 'cat book eyes icon mark morse' },
   version: { section: 'about', title: 'Version', about: 'Say this number when you report a problem.', words: 'number release update build' },
 });
 

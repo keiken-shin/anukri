@@ -1,5 +1,6 @@
 import { getVersion } from '@tauri-apps/api/app';
 import { useEffect, useState } from 'react';
+import { AnukriCat } from '@/components/brand/AnukriMark';
 import { Setting, Settings } from './Setting';
 
 export function AboutPanel() {
@@ -30,6 +31,15 @@ export function AboutPanel() {
         <p className="mt-4 max-w-lg text-sm leading-relaxed text-muted-foreground">
           The Sanskrit dictionary of Monier-Williams says: "to do afterwards, to follow in doing; to imitate, copy".
         </p>
+      </Setting>
+      <Setting id="logo" below>
+        <div className="flex items-center gap-7">
+          <AnukriCat className="-ml-1.5 size-24 shrink-0 text-(--brand-ink) dark:text-foreground" />
+          <div className="flex max-w-md flex-col gap-3 text-sm leading-relaxed">
+            <p>It is one line. First the line is your book, and then it becomes a cat that stays home with you. One eye sleeps, and the other is open for you.</p>
+            <p className="text-muted-foreground">When it is very small, you see only the eyes: a dot and a dash. In Morse code, that is the letter A.</p>
+          </div>
+        </div>
       </Setting>
       <Setting id="version">
         <span className="text-sm tabular-nums">{version}</span>

@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="public/anukri-mark.svg" alt="Anukri logo" width="96" height="96" />
+  <img src="docs/design/logo/anukri-cat.svg" alt="The Anukri logo: a cat on a book, drawn with one line" width="112" height="112" />
   <h1>Anukri</h1>
   <p><strong>A local, private AI workspace for reading and writing technical documents.</strong></p>
 </div>
@@ -32,7 +32,17 @@ The [Monier-Williams Sanskrit-English dictionary](https://www.sanskrit-lexicon.u
 So in everyday Sanskrit it often means "to imitate".
 Our reading goes back to its two parts, and to the first sense in the dictionary.
 
-The mark is a bindu (the point of intent) and a shirorekha (the Devanagari headline) with the writing hanging from it.
+## The logo
+
+The logo is one line.
+First the line is your book, and then it becomes a cat.
+Cats stay home, and so do your documents: Anukri works on your own computer while others moved to the cloud.
+One eye sleeps, and the other is open for you.
+
+When the logo is very small, only the eyes are left.
+They are a dot and a dash, which is the letter A in Morse code.
+
+`npm run logo` makes all app icons from the two drawings, [the cat](docs/design/logo/anukri-cat.svg) and [the eyes](public/anukri-mark.svg).
 
 ## What you can do
 
