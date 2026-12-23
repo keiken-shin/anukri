@@ -627,3 +627,46 @@
   --muted: color-mix(in oklch, var(--paper-foreground) 8%, var(--paper));
   --muted-foreground: color-mix(in oklch, var(--paper-foreground) 70%, var(--paper));
 }
+
+/*
+ * An alert: words on the left, one quiet action, and a cross to close it.
+ * sonner puts its own styles outside any layer, so these are too.
+ */
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] {
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 40px 12px 16px;
+  font-family: inherit;
+}
+[data-sonner-toast][data-styled='true'] [data-title] {
+  font-weight: 600;
+}
+[data-sonner-toast][data-styled='true'] [data-description] {
+  color: var(--muted-foreground);
+}
+[data-sonner-toast][data-styled='true'] [data-close-button] {
+  inset: 8px 8px auto auto;
+  width: 24px;
+  height: 24px;
+  transform: none;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted-foreground);
+}
+[data-sonner-toast][data-styled='true']:hover [data-close-button]:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
+[data-sonner-toast][data-styled='true'] [data-button] {
+  height: 20px;
+  padding: 0 4px;
+  background: transparent;
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: 600;
+}
+[data-sonner-toast][data-styled='true'] [data-button]:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

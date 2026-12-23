@@ -302,7 +302,6 @@ export function AssistantMessageGroup({
     onCopy?.(finalContent);
   };
 
-  const firstMsg = messages[0];
   // Old answers made files with `create_file`; new ones write drafts.
   const files = madeFiles(events);
   const writes = draftWrites(events);
@@ -397,8 +396,9 @@ export function AssistantMessageGroup({
               </ActionButton>
             )}
             {onFork && (
-              // From the first message of the group, so the new chat keeps the whole chain.
-              <ActionButton label="Branch into a new chat" onClick={() => onFork(firstMsg.id)}>
+              // Up to the last message of the answer: the first one is only a
+              // call to a tool when a tool was used, and the answer was lost.
+              <ActionButton label="Fork from here" onClick={() => onFork((finalMessage as Message).id)}>
                 <GitBranch />
               </ActionButton>
             )}

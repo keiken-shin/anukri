@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { isToday, isYesterday, differenceInCalendarDays } from "date-fns";
 import {
@@ -9,10 +9,7 @@ import {
   DraftsIcon,
   Settings,
   MoreHorizontal,
-  Pencil,
-  Pin,
-  PinOff,
-  Trash2,
+  ArchiveIcon,
   WorkspaceIcon,
   ChevronRight,
 } from "@/components/icons";
@@ -22,15 +19,15 @@ import { useSessionStore } from "@/stores/sessionStore";
 import { useProjectStore } from "@/stores/projectStore";
 import { useUiStore } from "@/stores/uiStore";
 import { useComposerStore } from "@/stores/composerStore";
-import { useConfirmStore } from "@/stores/confirmStore";
-import { deleteWorkspace } from "@/components/workspace/deleteWorkspace";
+import { ChatMenu } from "@/components/chat/ChatMenu";
+import { RenameInput } from "@/components/common/ItemMenu";
+import { WorkspaceMenu } from "@/components/workspace/WorkspaceMenu";
 import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
   SidebarGroupLabel,
-  SidebarInput,
   SidebarMenu,
   SidebarMenuAction,
   SidebarMenuButton,
@@ -40,13 +37,6 @@ import {
   SidebarMenuSubItem,
   useSidebar,
 } from "@/components/ui/sidebar";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Kbd } from "@/components/ui/kbd";
 
@@ -75,89 +65,32 @@ function groupByDate(sessions: Session[]) {
   return groups.filter((g) => g.items.length > 0);
 }
 
-/** Inline rename field used by chats and projects. */
-function RenameInput({ initial, onDone }: { initial: string; onDone: (value: string | null) => void }) {
-  const [value, setValue] = useState(initial);
-  return (
-    <SidebarInput
-      value={value}
-      onChange={(e) => setValue(e.target.value)}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") onDone(value);
-        if (e.key === "Escape") onDone(null);
-      }}
-      onBlur={() => onDone(value)}
-      autoFocus
-      aria-label="New name"
-      className="h-8"
-    />
-  );
-}
+/** A row stays marked while its menu is open. */
+const MENU_OPEN = "group-has-[>[aria-haspopup=menu][aria-expanded=true]]/menu-item:bg-sidebar-accent";
 
-function ItemActions({
-  label,
-  onRename,
-  onDelete,
-  pinned,
-  onTogglePin,
-  className,
-}: {
-  label: string;
-  onRename: () => void;
-  onDelete: () => void;
-  pinned?: boolean;
-  onTogglePin?: () => void;
-  className?: string;
-}) {
-  const renaming = useRef(false);
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <SidebarMenuAction showOnHover aria-label={label} className={className}>
-          <MoreHorizontal />
-        </SidebarMenuAction>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        side="right"
-        align="start"
-        className="w-44"
-        // Keep focus in the rename field instead of returning it to the menu button.
-        onCloseAutoFocus={(e) => {
-          if (renaming.current) e.preventDefault();
-          renaming.current = false;
-        }}
-      >
-        {onTogglePin && (
-          <DropdownMenuItem onSelect={onTogglePin}>
-            {pinned ? <PinOff /> : <Pin />}
-            {pinned ? "Unpin" : "Pin"}
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuItem
-          onSelect={() => {
-            renaming.current = true;
-            onRename();
-          }}
-        >
-          <Pencil />
-          Rename
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onSelect={onDelete}>
-          <Trash2 />
-          Delete
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
+/** The three dots at the end of a row, shown while the pointer is on it. */
+const dots = (label: string, className?: string) => (
+  <SidebarMenuAction showOnHover aria-label={label} className={className}>
+    <MoreHorizontal />
+  </SidebarMenuAction>
+);
 
 export function AppSidebar() {
   const location = useLocation();
   const navigate = useNavigate();
   const { openSearch, openSettings } = useUiStore();
-  const { sessions, updateSession, deleteSession } = useSessionStore();
-  const { projects, touchProject, updateProject } = useProjectStore();
+  const { sessions: allSessions, updateSession } = useSessionStore();
+  const { projects: allProjects, touchProject, updateProject } = useProjectStore();
+  const projects = useMemo(
+    () => allProjects.filter((p) => !p.archived).sort((a, b) => Number(b.is_pinned) - Number(a.is_pinned)),
+    [allProjects]
+  );
+  // A chat of a workspace that was put away is put away with it.
+  const sessions = useMemo(() => {
+    const away = new Set(allProjects.filter((p) => p.archived).map((p) => p.id));
+    return allSessions.filter((s) => !s.archived && !(s.project_id && away.has(s.project_id)));
+  }, [allSessions, allProjects]);
+  const anyArchived = allProjects.some((p) => p.archived) || allSessions.some((s) => s.archived);
   const { state } = useSidebar();
   const collapsed = state === "collapsed";
   const path = location.pathname;
@@ -166,36 +99,13 @@ export function AppSidebar() {
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
   const [openProjects, setOpenProjects] = useState<Record<string, boolean>>({});
 
-  const renameSession = async (id: string, value: string | null) => {
-    const title = value?.trim();
-    if (title && title !== sessions.find((s) => s.id === id)?.title) {
-      await updateSession(id, { title });
-    }
+  const renameSession = (id: string, title: string | null) => {
     setEditingSessionId(null);
+    if (title) void updateSession(id, { title });
   };
-
-  const removeSession = async (id: string) => {
-    const yes = await useConfirmStore.getState().confirm({
-      title: "Delete chat?",
-      message: "The chat and all its messages are deleted. You cannot undo this.",
-      kind: "warning",
-    });
-    if (!yes) return;
-    await deleteSession(id);
-    if (path === `/chat/${id}`) navigate("/");
-  };
-
-  const renameProject = async (id: string, value: string | null) => {
-    const name = value?.trim();
-    if (name && name !== projects.find((p) => p.id === id)?.name) {
-      await updateProject(id, { name });
-    }
+  const renameProject = (id: string, name: string | null) => {
     setEditingProjectId(null);
-  };
-
-  const removeProject = async (id: string) => {
-    const w = projects.find((p) => p.id === id);
-    if (w) await deleteWorkspace(w, () => path.startsWith(`/workspaces/${id}`) && navigate("/workspaces"));
+    if (name) void updateProject(id, { name });
   };
 
   const handleNewChat = useCallback(() => {
@@ -244,16 +154,10 @@ export function AppSidebar() {
         <RenameInput initial={s.title} onDone={(v) => renameSession(s.id, v)} />
       ) : (
         <>
-          <SidebarMenuButton onClick={() => navigate(`/chat/${s.id}`)} isActive={path === `/chat/${s.id}`}>
+          <SidebarMenuButton onClick={() => navigate(`/chat/${s.id}`)} isActive={path === `/chat/${s.id}`} className={MENU_OPEN}>
             <span className="truncate">{s.title}</span>
           </SidebarMenuButton>
-          <ItemActions
-            label="Chat actions"
-            pinned={s.is_pinned}
-            onTogglePin={() => updateSession(s.id, { is_pinned: !s.is_pinned })}
-            onRename={() => setEditingSessionId(s.id)}
-            onDelete={() => removeSession(s.id)}
-          />
+          <ChatMenu chat={s} trigger={dots(`More for ${s.title}`)} onRename={() => setEditingSessionId(s.id)} />
         </>
       )}
     </SidebarMenuItem>
@@ -336,7 +240,7 @@ export function AppSidebar() {
                               navigate(`/workspaces/${p.id}`);
                             }}
                             isActive={path === `/workspaces/${p.id}`}
-                            className="pl-8"
+                            className={cn("pl-8", MENU_OPEN)}
                           >
                             <span className="truncate">{p.name}</span>
                           </SidebarMenuButton>
@@ -348,11 +252,7 @@ export function AppSidebar() {
                               <ChevronRight className="transition-transform" />
                             </SidebarMenuAction>
                           </CollapsibleTrigger>
-                          <ItemActions
-                            label="Workspace actions"
-                            onRename={() => setEditingProjectId(p.id)}
-                            onDelete={() => removeProject(p.id)}
-                          />
+                          <WorkspaceMenu workspace={p} trigger={dots(`More for ${p.name}`)} onRename={() => setEditingProjectId(p.id)} />
                         </>
                       )}
                       <CollapsibleContent>
@@ -371,15 +271,14 @@ export function AppSidebar() {
                                   <SidebarMenuSubButton
                                     onClick={() => navigate(`/chat/${s.id}`)}
                                     isActive={path === `/chat/${s.id}`}
-                                    className="cursor-pointer pr-7"
+                                    className={cn("cursor-pointer pr-7", MENU_OPEN)}
                                   >
                                     <span className="truncate">{s.title}</span>
                                   </SidebarMenuSubButton>
-                                  <ItemActions
-                                    label="Chat actions"
-                                    className="top-1 right-0"
+                                  <ChatMenu
+                                    chat={s}
+                                    trigger={dots(`More for ${s.title}`, 'top-1 right-0')}
                                     onRename={() => setEditingSessionId(s.id)}
-                                    onDelete={() => removeSession(s.id)}
                                   />
                                 </>
                               )}
@@ -423,6 +322,14 @@ export function AppSidebar() {
 
       <SidebarFooter className="border-t border-sidebar-border">
         <SidebarMenu>
+          {anyArchived && (
+            <SidebarMenuItem>
+              <SidebarMenuButton onClick={() => navigate("/archive")} isActive={path === "/archive"} tooltip="Archive">
+                <ArchiveIcon />
+                <span>Archive</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          )}
           <SidebarMenuItem>
             <SidebarMenuButton onClick={() => openSettings()} tooltip="Settings">
               <Settings />

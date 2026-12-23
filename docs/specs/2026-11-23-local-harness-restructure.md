@@ -1233,6 +1233,17 @@ Design approved 2026-12-23 and built the same day on the branch `feat/workspaces
 - T8.8 One layout for every main page: no small label above the title, one width, one left edge, one place for notes. **done 2026-12-23.** `components/common/Page.tsx`. In a chat, the plan, questions and changes stack in one column above the box.
 
 - T8.9 Memory is called Notes on the screen, and the words are warmer. **done 2026-12-23.** The page is Notes, with "About you", "About this workspace" and "Everything else" under it. "Remember this" stays as the button, because it is what a person says; the answer is "Noted". The text talks to "you", and Anukri does the work, not "the app" or "the model". Errors stay plain. The code, the database and the tool names still say `memory`.
+- T8.10 One menu for a chat and one for a workspace, the same in every place. **done 2026-12-23.**
+  A chat: pin, rename, fork, move to a workspace, archive, delete.
+  A workspace: new chat here, pin, rename, settings, archive, delete.
+  The menu opens under its three dots, and a right-click on the row opens it too.
+  Moving a chat out of an isolated workspace asks first.
+  The Archive page shows what was put away; it is in the side bar only when it holds something, and a new message takes a chat out of it (migration 020).
+- T8.11 Alerts can be closed, and "Noted" has "View notes". **done 2026-12-23.** It opens the notes in the chat, and from there the Notes page. An alert stands under the chat's header: before, it lay over the Send button.
+- T8.12 The start screen does not explain the app again to someone who has chats, and has no bar above its title. **done 2026-12-23.** Double labels are gone from Settings.
+- T8.13 The start screen offers the last chats and drafts to go on with. proposed 2026-12-23, not started.
+- T8.14 Choose several chats at once, to archive, move or delete them. proposed 2026-12-23, not started.
+- T8.15 The words in the full graph are too small to read before you zoom in. found 2026-12-23, not started.
 
 ### Carried bugs, not yet scheduled
 - T9.1 Tools toggled before the first message are ignored. **fixed 2026-12-17.** Cause: a chat box with no chat yet keeps its switches under an empty id, and the first message creates the chat under a new id, so the switches were looked up under the wrong key. They now move to the new chat when it is created. Checked in the app: Web search switched on in a new chat, and the model searched on the first message.
@@ -1493,6 +1504,9 @@ The full critique is in `docs/design/2026-12-22-ux-critique.md`.
 - T9.58 **`get_run` failed for every run.** **fixed 2026-12-23**: it read two columns fewer than the row has.
 - T9.59 **Search found titles only.** **fixed 2026-12-23**: a word inside a chat finds the chat.
 - T9.60 **Ideas lay on top of each other in the graph, and lines made loops.** **fixed 2026-12-23.**
+- T9.61 **A fork lost the answer when the model had used a tool.** **fixed 2026-12-23**: it copied up to the call to the tool, and not to the end of the answer. Reproduced and checked in the app.
+- T9.62 **"Remember this" pressed again saved a copy of the start of the answer.** **fixed 2026-12-23**: it says "Already noted".
+- T9.63 **A new name or a pin moved an old chat to "Today".** **fixed 2026-12-23.**
 
 ### Dropped on purpose
 - Multi-vendor adapters for Claude Code, Codex, and ACP. dropped. No longer the product.

@@ -55,7 +55,7 @@ export function FileAccess({
           size="sm"
           className="h-7 gap-1 px-2 text-xs font-normal text-muted-foreground"
           aria-label={`Workspace files: ${label}`}
-          title="What the model may do with the files in the folder"
+          title="What Anukri may do with the files in the folder"
         >
           <Icon className="size-3.5" />
           <span className="@max-md:hidden">{label}</span>
@@ -68,7 +68,7 @@ export function FileAccess({
           <DropdownMenuRadioItem value="read" className="items-start py-2">
             <span className="flex flex-col">
               <span className="font-medium">Read only</span>
-              <span className="text-xs text-muted-foreground">The model can read and search the files.</span>
+              <span className="text-xs text-muted-foreground">Anukri can read and search the files.</span>
             </span>
           </DropdownMenuRadioItem>
           <DropdownMenuRadioItem value="edit" disabled={!!blocked} className="items-start py-2">

@@ -13,6 +13,8 @@ export interface Session {
   summary_updated_at?: string;
   /** The optional tools switched on for this chat, as a JSON list of names. */
   tools?: string | null;
+  /** Put away: out of the side bar and the lists (T8.10). */
+  archived?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -35,6 +37,8 @@ export interface Project {
   workspace_root?: string;
   /** Keeps its memory and its graph to itself (T8.2). */
   isolated?: boolean;
+  /** Put away: out of the side bar and the lists (T8.10). */
+  archived?: boolean;
   last_opened_at?: string;
   created_at: string;
   updated_at: string;

@@ -59,8 +59,8 @@ function nameOf(label: string, where: Where, isolated: boolean): Name {
     // Retired: only a note from before is still shown, so it can be moved.
     case 'persona':
       return {
-        title: 'How the model behaves (old note)',
-        help: 'Still sent to the model. Instructions and personas now do this job: move the text there, then empty this.',
+        title: 'How Anukri behaves (old note)',
+        help: 'Anukri still reads this. Instructions and personas do this job now: move the text there, then empty this.',
       };
     default:
       return { title: label, help: '' };
@@ -157,7 +157,7 @@ export function MemoryBlocks({ projectId = null, isolated = false }: { projectId
     return (
       <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
         <Spinner />
-        Loading memory
+        Loading your notes
       </div>
     );
   }

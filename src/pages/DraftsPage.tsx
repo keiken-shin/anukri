@@ -4,6 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { MessageSquare, Search, SquarePen, Trash2 } from '@/components/icons';
 import { toast } from 'sonner';
 import { Nothing, Page, PageHeader } from '@/components/common/Page';
+import { ItemMenu } from '@/components/common/ItemMenu';
 import { List, ListRow } from '@/components/common/ListRow';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -164,25 +165,29 @@ export function DraftsPage() {
                 end={`${formatRelativeTime(d.updated_at)} ago`}
                 active={openId === d.id}
                 onOpen={() => openDraft({ id: d.id })}
-                menu={
-                  <>
-                    {d.origin_session_id && (
-                      <DropdownMenuItem onSelect={() => navigate(`/chat/${d.origin_session_id}`)}>
-                        <MessageSquare />
-                        Open the chat
-                      </DropdownMenuItem>
+                menu={(dots) => (
+                  <ItemMenu trigger={dots}>
+                    {() => (
+                      <>
+                        {d.origin_session_id && (
+                          <DropdownMenuItem onSelect={() => navigate(`/chat/${d.origin_session_id}`)}>
+                            <MessageSquare />
+                            Open the chat
+                          </DropdownMenuItem>
+                        )}
+                        <DropdownMenuItem onSelect={() => useInNewChat(d)}>
+                          <SquarePen />
+                          Use in a new chat
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem variant="destructive" onSelect={() => remove(d)}>
+                          <Trash2 />
+                          Delete
+                        </DropdownMenuItem>
+                      </>
                     )}
-                    <DropdownMenuItem onSelect={() => useInNewChat(d)}>
-                      <SquarePen />
-                      Use in a new chat
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem variant="destructive" onSelect={() => remove(d)}>
-                      <Trash2 />
-                      Delete
-                    </DropdownMenuItem>
-                  </>
-                }
+                  </ItemMenu>
+                )}
               />
             );
           })}

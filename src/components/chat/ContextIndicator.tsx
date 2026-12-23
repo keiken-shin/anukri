@@ -79,7 +79,7 @@ export function ContextIndicator({ sessionId }: { sessionId?: string | null }) {
           variant="ghost"
           size="sm"
           className={cn('h-7 gap-2 px-2 text-xs font-normal text-muted-foreground @max-2xs:hidden', r.nearlyFull && 'text-warning')}
-          title="See what the model was given"
+          title="See what Anukri has in mind"
         >
           <RoomBar parts={r.parts} of={r.windowTokens} thin />
           {/* In a narrow chat box this gives way, so Send stays on screen. */}
@@ -111,7 +111,7 @@ export function ContextIndicator({ sessionId }: { sessionId?: string | null }) {
         )}
 
         <div>
-          <h3 className="mb-1 font-medium">What the model was given</h3>
+          <h3 className="mb-1 font-medium">What Anukri has in mind</h3>
           <ul>
             {r.parts.map((p) => (
               <li key={p.id} className="grid grid-cols-[12px_1fr_auto] gap-x-3 border-t py-1.5">

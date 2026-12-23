@@ -14,7 +14,7 @@ import { useSettingsStore } from '@/stores/settingsStore';
  */
 export function MemoryPage() {
   const navigate = useNavigate();
-  const projects = useProjectStore((s) => s.projects);
+  const projects = useProjectStore((s) => s.projects).filter((p) => !p.archived);
   const on = useSettingsStore((s) => s.settings.auto_remember);
   const updateSetting = useSettingsStore((s) => s.updateSetting);
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { IsolatedIcon, Settings, SharedIcon } from '@/components/icons';
 import { Nothing, Page, PageHeader } from '@/components/common/Page';
@@ -19,16 +19,17 @@ export function WorkspacePage() {
   // In the address, so another page can link to a tab, and Back returns to it.
   const [params, setParams] = useSearchParams();
   const tab = params.get('tab') ?? 'chats';
-  const [settings, setSettings] = useState(false);
+  // In the address too: the workspace's menu opens it from anywhere.
+  const settings = params.has('settings');
+  const setSettings = (on: boolean) => setParams(on ? { tab, settings: '1' } : { tab }, { replace: true });
 
   const { projects, loading, touchProject, filesByProject, fetchProjectFiles } = useProjectStore();
   const sessions = useSessionStore((s) => s.sessions);
   const workspace = projects.find((p) => p.id === id);
-  const chats = useMemo(() => sessions.filter((s) => s.project_id === id), [sessions, id]);
+  const chats = useMemo(() => sessions.filter((s) => s.project_id === id && !s.archived), [sessions, id]);
   const files = filesByProject[id] ?? [];
 
   useEffect(() => {
-    setSettings(false);
     touchProject(id);
     fetchProjectFiles(id);
     useSessionStore.getState().fetchProjectSessions(id);
@@ -42,6 +43,7 @@ export function WorkspacePage() {
       <PageHeader
         className="mb-5"
         title={workspace.name}
+        note={workspace.archived && 'Archived'}
         description={workspace.description}
         actions={
           <Button variant="ghost" onClick={() => setSettings(true)} className="-mr-3 text-muted-foreground">

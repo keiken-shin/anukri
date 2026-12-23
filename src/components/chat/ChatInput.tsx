@@ -377,7 +377,7 @@ export function ChatInput({
 
         {!webSearch && LINK.test(value) && (
           <InputGroupAddon align="block-end" className="gap-2 px-4 pt-0 pb-1 text-xs font-normal">
-            <span role="status">The model cannot open this link while the web is off.</span>
+            <span role="status">Anukri cannot open this link while the web is off.</span>
             <button
               type="button"
               className="cursor-pointer font-medium text-foreground hover:underline"
@@ -404,7 +404,7 @@ export function ChatInput({
                 size="sm"
                 className="h-7 gap-1 px-2 text-xs font-normal text-primary"
                 onClick={() => void setTools(key, ['web_search'], false)}
-                title="The model can search the web and open links. Click to turn it off."
+                title="Anukri can search the web and open links. Click to turn it off."
                 aria-label="Turn the web off"
               >
                 <Globe className="size-3.5" />

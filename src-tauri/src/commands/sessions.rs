@@ -17,6 +17,8 @@ pub struct Session {
     pub summary_updated_at: Option<String>,
     /// The optional tools switched on for this chat, as a JSON list of names.
     pub tools: Option<String>,
+    /// Put away: out of the side bar and the lists (T8.10).
+    pub archived: bool,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -36,8 +38,10 @@ pub struct UpdateSessionInput {
     pub model_id: Option<String>,
     pub is_pinned: Option<bool>,
     pub preview: Option<String>,
+    /// The workspace to move the chat to. Empty takes it out of its workspace.
     pub project_id: Option<String>,
     pub tools: Option<String>,
+    pub archived: Option<bool>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -47,7 +51,7 @@ pub struct ForkSessionInput {
 }
 
 // Shared column list + row mapper so every SELECT stays in sync with the struct.
-const SESSION_COLS: &str = "id, title, tag, model_id, provider_id, is_pinned, preview, project_id, summary, summary_updated_at, tools, created_at, updated_at";
+const SESSION_COLS: &str = "id, title, tag, model_id, provider_id, is_pinned, preview, project_id, summary, summary_updated_at, tools, created_at, updated_at, archived";
 
 fn map_session(row: &rusqlite::Row) -> rusqlite::Result<Session> {
     Ok(Session {
@@ -64,6 +68,7 @@ fn map_session(row: &rusqlite::Row) -> rusqlite::Result<Session> {
         tools: row.get(10)?,
         created_at: row.get(11)?,
         updated_at: row.get(12)?,
+        archived: row.get::<_, i32>(13)? != 0,
     })
 }
 
@@ -126,6 +131,7 @@ pub async fn create_session(input: CreateSessionInput, db: State<'_, Database>) 
         summary: None,
         summary_updated_at: None,
         tools: None,
+        archived: false,
         created_at: now.clone(),
         updated_at: now,
     })
@@ -136,9 +142,10 @@ pub async fn update_session(id: String, input: UpdateSessionInput, db: State<'_,
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let now = crate::core::now_rfc3339();
 
+    // A new name, a pin, a move or the archive is not a new message, so the
+    // chat keeps its place in the list: renaming an old one put it in "Today".
     if let Some(title) = input.title {
-        conn.execute("UPDATE sessions SET title = ?1, updated_at = ?2 WHERE id = ?3",
-            params![title, now, id]).map_err(|e| e.to_string())?;
+        conn.execute("UPDATE sessions SET title = ?1 WHERE id = ?2", params![title, id]).map_err(|e| e.to_string())?;
     }
     if let Some(tag) = input.tag {
         conn.execute("UPDATE sessions SET tag = ?1, updated_at = ?2 WHERE id = ?3",
@@ -149,16 +156,17 @@ pub async fn update_session(id: String, input: UpdateSessionInput, db: State<'_,
             params![model_id, now, id]).map_err(|e| e.to_string())?;
     }
     if let Some(is_pinned) = input.is_pinned {
-        conn.execute("UPDATE sessions SET is_pinned = ?1, updated_at = ?2 WHERE id = ?3",
-            params![is_pinned as i32, now, id]).map_err(|e| e.to_string())?;
+        conn.execute("UPDATE sessions SET is_pinned = ?1 WHERE id = ?2", params![is_pinned as i32, id]).map_err(|e| e.to_string())?;
+    }
+    if let Some(archived) = input.archived {
+        conn.execute("UPDATE sessions SET archived = ?1 WHERE id = ?2", params![archived as i32, id]).map_err(|e| e.to_string())?;
     }
     if let Some(preview) = input.preview {
         conn.execute("UPDATE sessions SET preview = ?1, updated_at = ?2 WHERE id = ?3",
             params![preview, now, id]).map_err(|e| e.to_string())?;
     }
     if let Some(project_id) = input.project_id {
-        conn.execute("UPDATE sessions SET project_id = ?1, updated_at = ?2 WHERE id = ?3",
-            params![project_id, now, id]).map_err(|e| e.to_string())?;
+        move_session(&conn, &id, &project_id)?;
     }
     if let Some(tools) = input.tools {
         // Not a change to the chat itself, so it keeps its place in the list.
@@ -166,6 +174,15 @@ pub async fn update_session(id: String, input: UpdateSessionInput, db: State<'_,
             params![tools, id]).map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+/// Put a chat in a workspace, or in none (""), with the drafts it made.
+fn move_session(conn: &rusqlite::Connection, id: &str, project_id: &str) -> Result<(), String> {
+    let to = Some(project_id).filter(|p| !p.is_empty());
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    tx.execute("UPDATE sessions SET project_id = ?1 WHERE id = ?2", params![to, id]).map_err(|e| e.to_string())?;
+    tx.execute("UPDATE drafts SET project_id = ?1 WHERE origin_session_id = ?2", params![to, id]).map_err(|e| e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())
 }
 
 // Persist a session's cached summary. summary_updated_at stamps the cache so
@@ -220,7 +237,7 @@ pub async fn fork_session(input: ForkSessionInput, db: State<'_, Database>) -> R
     // 2. Create new session
     let new_session_id = uuid::Uuid::new_v4().to_string();
     let now = crate::core::now_rfc3339();
-    let new_title = format!("{} (Branch)", orig_session.title);
+    let new_title = format!("{} (fork)", orig_session.title);
 
     conn.execute(
         "INSERT INTO sessions (id, title, tag, model_id, provider_id, project_id, is_pinned, preview, created_at, updated_at, tools)
@@ -298,6 +315,7 @@ pub async fn fork_session(input: ForkSessionInput, db: State<'_, Database>) -> R
         summary: None,
         summary_updated_at: None,
         tools: orig_session.tools,
+        archived: false,
         created_at: now.clone(),
         updated_at: now,
     })
@@ -326,7 +344,7 @@ const FORKED_COLUMNS: &[&str] = &[
 
 #[cfg(test)]
 mod tests {
-    use super::FORKED_COLUMNS;
+    use super::{move_session, FORKED_COLUMNS};
     use crate::db::Database;
 
     #[test]
@@ -360,5 +378,27 @@ mod tests {
                 "fork_session copies `{name}`, which `messages` no longer has."
             );
         }
+    }
+
+    #[test]
+    fn a_moved_chat_takes_its_drafts_along() {
+        let db = Database::new(":memory:").unwrap();
+        let conn = db.conn.lock().unwrap();
+        conn.execute_batch(
+            "INSERT INTO projects (id, name, created_at, updated_at) VALUES ('p', 'P', '', '');
+             INSERT INTO sessions (id, title, created_at, updated_at) VALUES ('s', 'x', '', 'old'), ('t', 'y', '', '');
+             INSERT INTO drafts (id, origin_session_id, kind, title, created_at, updated_at)
+             VALUES ('d', 's', 'document', 'D', '', ''), ('e', 't', 'document', 'E', '', '');",
+        )
+        .unwrap();
+        let of = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, Option<String>>(0)).unwrap();
+        move_session(&conn, "s", "p").unwrap();
+        assert_eq!(of("SELECT project_id FROM sessions WHERE id = 's'").as_deref(), Some("p"));
+        assert_eq!(of("SELECT project_id FROM drafts WHERE id = 'd'").as_deref(), Some("p"));
+        assert_eq!(of("SELECT project_id FROM drafts WHERE id = 'e'"), None);
+        assert_eq!(of("SELECT updated_at FROM sessions WHERE id = 's'").as_deref(), Some("old"));
+        move_session(&conn, "s", "").unwrap();
+        assert_eq!(of("SELECT project_id FROM sessions WHERE id = 's'"), None);
+        assert!(move_session(&conn, "s", "gone").is_err(), "a workspace that is not there");
     }
 }

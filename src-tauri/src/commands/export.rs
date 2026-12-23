@@ -44,7 +44,7 @@ pub async fn export_session_json(session_id: String, db: State<'_, Database>) ->
             model_id: row.get(3)?, provider_id: row.get(4)?,
             is_pinned: row.get::<_, i32>(5)? != 0,
             preview: row.get(6)?, created_at: row.get(7)?, updated_at: row.get(8)?,
-            project_id: None, summary: None, summary_updated_at: None, tools: None,
+            project_id: None, summary: None, summary_updated_at: None, tools: None, archived: false,
         }),
     ).map_err(|e| e.to_string())?;
 

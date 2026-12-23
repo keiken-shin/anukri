@@ -17,6 +17,8 @@ pub struct Project {
     pub is_pinned: bool,
     /// Keeps its memory and its graph to itself (T8.2).
     pub isolated: bool,
+    /// Put away: out of the side bar and the lists (T8.10).
+    pub archived: bool,
     pub last_opened_at: Option<String>,
     pub created_at: String,
     pub updated_at: String,
@@ -43,9 +45,10 @@ pub struct UpdateProjectInput {
     pub workspace_root: Option<String>,
     pub is_pinned: Option<bool>,
     pub isolated: Option<bool>,
+    pub archived: Option<bool>,
 }
 
-const PROJECT_COLS: &str = "id, name, description, instructions, color, persona_id, workspace_root, is_pinned, last_opened_at, created_at, updated_at, isolated";
+const PROJECT_COLS: &str = "id, name, description, instructions, color, persona_id, workspace_root, is_pinned, last_opened_at, created_at, updated_at, isolated, archived";
 
 fn map_project(row: &rusqlite::Row) -> rusqlite::Result<Project> {
     Ok(Project {
@@ -61,6 +64,7 @@ fn map_project(row: &rusqlite::Row) -> rusqlite::Result<Project> {
         created_at: row.get(9)?,
         updated_at: row.get(10)?,
         isolated: row.get::<_, i32>(11)? != 0,
+        archived: row.get::<_, i32>(12)? != 0,
     })
 }
 
@@ -110,6 +114,7 @@ pub async fn create_project(input: CreateProjectInput, db: State<'_, Database>) 
         workspace_root: None,
         is_pinned: false,
         isolated: input.isolated,
+        archived: false,
         last_opened_at: Some(now.clone()),
         created_at: now.clone(),
         updated_at: now,
@@ -153,6 +158,9 @@ pub async fn update_project(id: String, input: UpdateProjectInput, db: State<'_,
     if let Some(is_pinned) = input.is_pinned {
         conn.execute("UPDATE projects SET is_pinned = ?1, updated_at = ?2 WHERE id = ?3",
             params![is_pinned as i32, now, id]).map_err(|e| e.to_string())?;
+    }
+    if let Some(archived) = input.archived {
+        conn.execute("UPDATE projects SET archived = ?1 WHERE id = ?2", params![archived as i32, id]).map_err(|e| e.to_string())?;
     }
     if let Some(isolated) = input.isolated {
         conn.execute("UPDATE projects SET isolated = ?1, updated_at = ?2 WHERE id = ?3",

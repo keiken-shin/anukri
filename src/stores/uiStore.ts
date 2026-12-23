@@ -28,6 +28,8 @@ interface UiStore {
   settingsOpen: boolean;
   settingsTab: string;
   proof: Proof | null;
+  /** The quick look at the notes, and the workspace they are from. */
+  notes: { projectId?: string } | null;
   draft: OpenDraft | null;
   /** The draft fills the page, for reading. */
   draftWide: boolean;
@@ -39,6 +41,8 @@ interface UiStore {
   setGraphPanelOpen: (v: boolean) => void;
   openProof: (p: Proof) => void;
   closeProof: () => void;
+  openNotes: (projectId?: string) => void;
+  closeNotes: () => void;
   /** Move to the claim before or after this one. Stops at the ends. */
   stepProof: (by: 1 | -1) => void;
   openDraft: (d: OpenDraft) => void;
@@ -57,6 +61,7 @@ export const useUiStore = create<UiStore>((set) => ({
   settingsOpen: false,
   settingsTab: 'general',
   proof: null,
+  notes: null,
   draft: null,
   draftWide: false,
 
@@ -73,6 +78,8 @@ export const useUiStore = create<UiStore>((set) => ({
   closeDraft: () => set({ draft: null, draftWide: false }),
   toggleDraftWide: () => set((state) => ({ draftWide: !state.draftWide })),
   closeProof: () => set({ proof: null }),
+  openNotes: (projectId) => set({ notes: { projectId } }),
+  closeNotes: () => set({ notes: null }),
   stepProof: (by) =>
     set((state) => {
       const p = state.proof;

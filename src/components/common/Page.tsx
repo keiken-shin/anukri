@@ -20,17 +20,22 @@ export function Page({ children, className }: { children: ReactNode; className?:
 
 interface PageHeaderProps {
   title: ReactNode;
+  /** One word on its state, beside the title. */
+  note?: ReactNode;
   /** One or two lines. What the page needs to say goes here, not in a box below. */
   description?: ReactNode;
   actions?: ReactNode;
   className?: string;
 }
 
-export function PageHeader({ title, description, actions, className }: PageHeaderProps) {
+export function PageHeader({ title, note, description, actions, className }: PageHeaderProps) {
   return (
     <header className={cn('mb-8', className)}>
       <div className="flex min-h-9 items-center justify-between gap-6">
-        <h1 className="page-title min-w-0 truncate">{title}</h1>
+        <div className="flex min-w-0 items-baseline gap-3">
+          <h1 className="page-title min-w-0 truncate">{title}</h1>
+          {note && <span className="shrink-0 text-sm text-muted-foreground">{note}</span>}
+        </div>
         {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
       </div>
       {description && (

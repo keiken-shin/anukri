@@ -4,6 +4,7 @@ import { AppSidebar } from './Sidebar';
 import { TitleBar } from './TitleBar';
 import { SearchDialog } from '@/components/common/SearchDialog';
 import { ProofPanel } from '@/components/chat/ProofPanel';
+import { NotesDialog } from '@/components/memory/NotesDialog';
 import { cn } from '@/utils';
 
 // The graph editor is large, and the panel only shows on chat pages.
@@ -99,6 +100,7 @@ export function AppShell() {
           </div>
 
           <SearchDialog />
+          <NotesDialog />
           {settingsUsed.current && (
             <Suspense fallback={null}>
               <SettingsModal />

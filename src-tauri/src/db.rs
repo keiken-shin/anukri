@@ -192,6 +192,14 @@ impl Database {
             )?;
         }
 
+        if version < 20 {
+            conn.execute_batch(include_str!("../migrations/020_archive.sql"))?;
+            conn.execute(
+                "INSERT INTO schema_version (version, applied_at) VALUES (20, datetime('now'))",
+                [],
+            )?;
+        }
+
         Ok(())
     }
 }

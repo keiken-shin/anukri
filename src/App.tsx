@@ -7,6 +7,7 @@ import { WorkspacesPage } from '@/pages/WorkspacesPage';
 // Markdown and maths code and the graph editor are not in the start-up file.
 const ChatPage = lazy(() => import('@/pages/ChatPage').then((m) => ({ default: m.ChatPage })));
 const MemoryPage = lazy(() => import('@/pages/MemoryPage').then((m) => ({ default: m.MemoryPage })));
+const ArchivePage = lazy(() => import('@/pages/ArchivePage').then((m) => ({ default: m.ArchivePage })));
 const DraftsPage = lazy(() => import('@/pages/DraftsPage').then((m) => ({ default: m.DraftsPage })));
 const GraphPage = lazy(() => import('@/pages/GraphPage').then((m) => ({ default: m.GraphPage })));
 const WorkspacePage = lazy(() => import('@/pages/WorkspacePage').then((m) => ({ default: m.WorkspacePage })));
@@ -59,12 +60,15 @@ function App() {
           <Route path="/chat/:sessionId" element={<ChatPage />} />
           <Route path="/memory" element={<MemoryPage />} />
           <Route path="/graph" element={<GraphPage />} />
+          <Route path="/archive" element={<ArchivePage />} />
           <Route path="/drafts" element={<DraftsPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
       <ConfirmDialog />
-      <Toaster position="bottom-right" />
+      {/* Under the chat's header: at the bottom right it lay over the Send
+          button, and higher up over the chat's name and Save as Word. */}
+      <Toaster position="top-center" offset={{ top: 112 }} closeButton />
     </BrowserRouter>
   );
 }

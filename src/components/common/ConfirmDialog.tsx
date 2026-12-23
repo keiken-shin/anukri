@@ -1,7 +1,5 @@
 import { useRef } from 'react';
-import { TriangleAlert, Info } from '@/components/icons';
 import { useConfirmStore } from '@/stores/confirmStore';
-import { cn } from '@/utils';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -34,19 +32,9 @@ export function ConfirmDialog() {
           actionRef.current?.focus();
         }}
       >
-        <AlertDialogHeader className="flex-row items-start gap-3 text-left">
-          <div
-            className={cn(
-              'flex size-9 shrink-0 items-center justify-center rounded-full',
-              isDanger ? 'bg-destructive/10 text-destructive' : 'bg-primary/10 text-primary'
-            )}
-          >
-            {isDanger ? <TriangleAlert className="size-4" /> : <Info className="size-4" />}
-          </div>
-          <div className="space-y-1.5 pt-1.5">
-            <AlertDialogTitle>{opts.title}</AlertDialogTitle>
-            <AlertDialogDescription>{opts.message}</AlertDialogDescription>
-          </div>
+        <AlertDialogHeader className="text-left">
+          <AlertDialogTitle>{opts.title}</AlertDialogTitle>
+          <AlertDialogDescription>{opts.message}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel onClick={() => respond(false)}>

@@ -82,7 +82,8 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
     await invoke('update_session', { id, input: data });
     set((state) => ({
       sessions: state.sessions.map((s) =>
-        s.id === id ? { ...s, ...data } : s
+        // An empty workspace takes the chat out of the one it was in.
+        s.id === id ? { ...s, ...data, project_id: (data.project_id ?? s.project_id) || undefined } : s
       ),
     }));
   },

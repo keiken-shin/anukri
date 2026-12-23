@@ -21,6 +21,14 @@ import {
 import { Kbd } from '@/components/ui/kbd';
 
 /** Ctrl+K: find a workspace, a chat or a draft, by name or by what is in it. */
+/** The first words of the last answer. One that failed says nothing about the chat. */
+const shownPreview = (s: Session) => {
+  const text = parseThinking(s.preview ?? '').content.trim();
+  return text.startsWith('Error:') ? '' : text;
+};
+
+const Archived = () => <span className="ml-auto shrink-0 text-xs text-muted-foreground">Archived</span>;
+
 export function SearchDialog() {
   const { searchOpen, closeSearch } = useUiStore();
   const { sessions, searchSessions } = useSessionStore();
@@ -42,7 +50,7 @@ export function SearchDialog() {
     if (!searchOpen) return;
     const q = query.trim();
     if (!q) {
-      setFound({ projects: projects.slice(0, 3), sessions: sessions.slice(0, 6), drafts: [] });
+      setFound({ projects: projects.filter((p) => !p.archived).slice(0, 3), sessions: sessions.filter((s) => !s.archived).slice(0, 6), drafts: [] });
       return;
     }
     let stale = false;
@@ -108,6 +116,7 @@ export function SearchDialog() {
                         <div className="truncate text-xs text-muted-foreground">{truncate(p.description, 80)}</div>
                       )}
                     </div>
+                    {p.archived && <Archived />}
                   </CommandItem>
                 ))}
               </CommandGroup>
@@ -119,10 +128,11 @@ export function SearchDialog() {
                     <MessageSquare />
                     <div className="min-w-0">
                       <div className="truncate font-medium">{s.title}</div>
-                      {s.preview && parseThinking(s.preview).content.trim() && (
-                      <div className="truncate text-xs text-muted-foreground">{truncate(parseThinking(s.preview).content.trim(), 80)}</div>
+                      {shownPreview(s) && (
+                      <div className="truncate text-xs text-muted-foreground">{truncate(shownPreview(s), 80)}</div>
                     )}
                     </div>
+                    {s.archived && <Archived />}
                   </CommandItem>
                 ))}
               </CommandGroup>

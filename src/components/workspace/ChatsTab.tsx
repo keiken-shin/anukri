@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { invoke } from '@tauri-apps/api/core';
-import { MessageSquare } from '@/components/icons';
+import { MessageSquare, Pin } from '@/components/icons';
 import { ChatInput } from '@/components/chat/ChatInput';
+import { ChatMenu } from '@/components/chat/ChatMenu';
+import { RenameInput } from '@/components/common/ItemMenu';
 import { List, ListRow } from '@/components/common/ListRow';
 import { Nothing } from '@/components/common/Page';
 import { kindOf } from '@/components/drafts/kinds';
@@ -13,10 +15,13 @@ import { useModels } from '@/hooks/useModels';
 import { autoTitle, formatRelativeTime } from '@/utils';
 import type { Session } from '@/types';
 
+const pinned = (r: { chat: Session } | { draft: Draft }) => Number('chat' in r && r.chat.is_pinned);
+
 /** Ask something new, or go on with a chat or a draft. */
 export function ChatsTab({ workspaceId, chats }: { workspaceId: string; chats: Session[] }) {
   const navigate = useNavigate();
-  const createSession = useSessionStore((s) => s.createSession);
+  const { createSession, updateSession } = useSessionStore();
+  const [renaming, setRenaming] = useState<string | null>(null);
   const { models, modelsLoading, activeModelId, setActiveModel, reload } = useModels();
   const openDraft = useUiStore((s) => s.openDraft);
   const openId = useUiStore((s) => s.draft?.id);
@@ -33,11 +38,11 @@ export function ChatsTab({ workspaceId, chats }: { workspaceId: string; chats: S
   }, [workspaceId]);
 
   // One list, newest first: what someone comes back to is the last thing they
-  // worked on, whichever of the two it was.
+  // worked on, whichever of the two it was. A pinned chat stays on top.
   const rows = useMemo(
     () =>
       [...chats.map((chat) => ({ at: chat.updated_at, chat })), ...drafts.map((draft) => ({ at: draft.updated_at, draft }))].sort(
-        (a, b) => b.at.localeCompare(a.at),
+        (a, b) => pinned(b) - pinned(a) || b.at.localeCompare(a.at),
       ),
     [chats, drafts],
   );
@@ -69,10 +74,22 @@ export function ChatsTab({ workspaceId, chats }: { workspaceId: string; chats: S
             'chat' in r ? (
               <ListRow
                 key={r.chat.id}
-                icon={MessageSquare}
+                icon={r.chat.is_pinned ? Pin : MessageSquare}
                 title={r.chat.title}
                 end={`${formatRelativeTime(r.at)} ago`}
                 onOpen={() => navigate(`/chat/${r.chat.id}`)}
+                editing={
+                  renaming === r.chat.id && (
+                    <RenameInput
+                      initial={r.chat.title}
+                      onDone={(title) => {
+                        setRenaming(null);
+                        if (title) void updateSession(r.chat.id, { title });
+                      }}
+                    />
+                  )
+                }
+                menu={(dots) => <ChatMenu chat={r.chat} trigger={dots} onRename={() => setRenaming(r.chat.id)} />}
               />
             ) : (
               <ListRow

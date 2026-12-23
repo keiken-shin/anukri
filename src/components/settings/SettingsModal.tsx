@@ -100,14 +100,14 @@ function SettingField({
 }: {
   id?: string;
   title: string;
-  description: React.ReactNode;
+  description?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
     <Field orientation="horizontal" className="items-center justify-between gap-8">
       <FieldContent>
         {id ? <FieldLabel htmlFor={id}>{title}</FieldLabel> : <FieldTitle>{title}</FieldTitle>}
-        <FieldDescription>{description}</FieldDescription>
+        {description && <FieldDescription>{description}</FieldDescription>}
       </FieldContent>
       <div className="shrink-0">{children}</div>
     </Field>
@@ -120,7 +120,6 @@ function GeneralPanel() {
     <>
       <PanelTitle>General</PanelTitle>
       <FieldSet>
-        <FieldLegend variant="label">Appearance</FieldLegend>
         <FieldGroup>
           <SettingField title="Theme" description="Light paper, dark ink, or follow your computer.">
             <ToggleGroup
@@ -161,7 +160,7 @@ function GeneralPanel() {
           <FieldSeparator />
           <SettingField
             id="setting-graph-panel"
-            title="Knowledge graph beside the chat"
+            title="Graph beside the chat"
             description="A small live view of how the ideas in a chat connect."
           >
             <Switch
@@ -176,8 +175,7 @@ function GeneralPanel() {
       <FieldSeparator className="my-8" />
 
       <FieldSet>
-        <FieldLegend variant="label">About</FieldLegend>
-        <SettingField title="Version" description="The version of Anukri you are running.">
+        <SettingField title="Version">
           <span className="font-mono text-sm text-muted-foreground">v0.1.0</span>
         </SettingField>
       </FieldSet>
@@ -224,7 +222,6 @@ function ModelsPanel({ open }: { open: boolean }) {
     <>
       <PanelTitle>Models</PanelTitle>
       <FieldSet>
-        <FieldLegend variant="label">Model server</FieldLegend>
         <FieldGroup>
           <Field>
             <FieldLabel htmlFor="setting-ollama-host">Ollama address</FieldLabel>

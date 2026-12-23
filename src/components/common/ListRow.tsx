@@ -1,7 +1,6 @@
-import type { ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { MoreHorizontal, type Icon } from '@/components/icons';
 import { Button } from '@/components/ui/button';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { cn } from '@/utils';
 
 /** The list around the rows: one thin line between them, and none around. */
@@ -22,6 +21,7 @@ export function ListRow({
   end,
   menu,
   active,
+  editing,
   onOpen,
 }: {
   icon: Icon;
@@ -29,9 +29,11 @@ export function ListRow({
   detail?: ReactNode;
   /** Short, at the right: when it was last used. */
   end?: ReactNode;
-  /** The items of the row's menu. */
-  menu?: ReactNode;
+  /** The row's menu, around the three dots it opens from. */
+  menu?: (dots: ReactElement) => ReactNode;
   active?: boolean;
+  /** Stands in place of the title while the name is changed. */
+  editing?: ReactNode;
   onOpen: () => void;
 }) {
   return (
@@ -39,38 +41,33 @@ export function ListRow({
       {/* Its own box, so the round corners of the highlight do not bend the line. */}
       <div
         className={cn(
-          'relative -mx-3 flex min-h-12 items-center gap-3 rounded-md px-3 py-1.5 transition-colors duration-100 hover:bg-accent/60',
+          'relative -mx-3 flex min-h-12 items-center gap-3 rounded-md px-3 py-1.5 transition-colors duration-100 hover:bg-accent/60 has-[[aria-expanded=true]]:bg-accent/60',
           active && 'bg-accent',
         )}
       >
       <RowIcon className="size-[18px] shrink-0 text-muted-foreground" />
       <div className="min-w-0 flex-1">
-        <button
-          type="button"
-          onClick={onOpen}
-          className="block w-full cursor-pointer truncate text-left text-sm font-medium outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-ring"
-        >
-          {title}
-        </button>
-        {detail && <div className="truncate text-xs text-muted-foreground">{detail}</div>}
+        {editing || (
+          <button
+            type="button"
+            onClick={onOpen}
+            className="block w-full cursor-pointer truncate text-left text-sm font-medium outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-ring"
+          >
+            {title}
+          </button>
+        )}
+        {detail && !editing && <div className="truncate text-xs text-muted-foreground">{detail}</div>}
       </div>
       {end && <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{end}</span>}
-      {menu && (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className="relative z-10 -mr-1.5 shrink-0 text-muted-foreground"
-              aria-label={`More for ${title}`}
-            >
-              <MoreHorizontal />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-48">
-            {menu}
-          </DropdownMenuContent>
-        </DropdownMenu>
+      {menu?.(
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="relative z-10 -mr-1.5 shrink-0 text-muted-foreground"
+          aria-label={`More for ${title}`}
+        >
+          <MoreHorizontal />
+        </Button>,
       )}
       </div>
     </li>

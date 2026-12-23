@@ -1,9 +1,8 @@
 import { useEffect, useRef, useCallback, useState, useMemo } from 'react';
 import { Link, useParams, useNavigate, useLocation } from 'react-router-dom';
 import { invoke } from '@tauri-apps/api/core';
-import { useConfirmStore } from '@/stores/confirmStore';
 import { useUiStore } from '@/stores/uiStore';
-import { Pencil, Trash2, WorkspaceIcon, ArrowDown, ChevronDown, ListPlus } from '@/components/icons';
+import { WorkspaceIcon, ArrowDown, ChevronDown } from '@/components/icons';
 
 import { ChatInput } from '@/components/chat/ChatInput';
 import { UserMessage } from '@/components/chat/MessageBubbles';
@@ -36,7 +35,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Item, ItemContent, ItemGroup, ItemTitle } from '@/components/ui/item';
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { ChatMenu } from '@/components/chat/ChatMenu';
 
 /** `attach`: the prompt is about a file, so the file window opens with it. */
 const PROMPT_SUGGESTIONS = [
@@ -47,11 +46,15 @@ const PROMPT_SUGGESTIONS = [
 ];
 
 function ChatWelcome({ onSuggestion }: { onSuggestion: (text: string, attach: boolean) => void }) {
+  // Someone with chats knows what this is, and does not need it explained again.
+  const back = useSessionStore((s) => s.sessions.length > 0);
   return (
     <div className={cn(COLUMN, 'flex flex-1 flex-col justify-center py-12')}>
-      <h1 className="page-title mb-3">Let&apos;s get started.</h1>
+      <h1 className="page-title mb-3">{back ? 'What is on your mind?' : "Let's get started."}</h1>
       <p className="text-[15px] text-muted-foreground leading-relaxed mb-10 max-w-lg">
-        A private place to read, think and write. Ask about your long documents, then write new ones from them. Your chats and documents are stored on this computer.
+        {back
+          ? 'Ask anything, or give Anukri something to read.'
+          : 'A private place to read, think and write. Ask about your long documents, then write new ones from them. Your chats and documents are stored on this computer.'}
       </p>
 
       <div>
@@ -79,7 +82,7 @@ export function ChatPage() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const { sessions, createSession, updateSession, deleteSession } = useSessionStore();
+  const { sessions, createSession, updateSession } = useSessionStore();
   const { messagesBySession, activeVariantIds, setActiveVariant, streamingContent, isStreaming, streamingSessionId, fetchMessages, addMessage, setIsStreaming, setStreamingSessionId, stopStreaming } = useMessageStore();
   const { providers, activeModelId, setActiveModel } = useProviderStore();
   // Subscribed, not read through getState: this has to re-render the moment
@@ -239,6 +242,8 @@ export function ChatPage() {
     if (!activeModelId) return;
 
     let sid = sessionId;
+    // Going on with a chat takes it out of the archive.
+    if (sid && useSessionStore.getState().sessions.find((x) => x.id === sid)?.archived) await updateSession(sid, { archived: false });
 
     // Create session if none exists
     if (!sid) {
@@ -457,20 +462,6 @@ export function ChatPage() {
     setIsEditingTitle(false);
   };
 
-  const handleDeleteSession = async () => {
-    if (sessionId) {
-      const yes = await useConfirmStore.getState().confirm({
-        title: 'Delete chat?',
-        message: 'The chat and all its messages are deleted. You cannot undo this.',
-        kind: 'warning',
-      });
-      if (yes) {
-        await deleteSession(sessionId);
-        navigate('/');
-      }
-    }
-  };
-
   // The latest answer, as it would be saved: the last assistant text after
   // the last question, with the sources it cites listed at the end. Read the
   // same way AssistantMessageGroup reads one answer.
@@ -511,7 +502,6 @@ export function ChatPage() {
   const filteredPath = oldAt < 0 ? activePath : activePath.slice(0, oldAt);
 
   const [addingStep, setAddingStep] = useState(false);
-  const stepChosen = useRef(false);
   useEffect(() => setAddingStep(false), [sessionId]);
 
   const hasMessages = messages.length > 0;
@@ -536,8 +526,8 @@ export function ChatPage() {
     <div className="flex w-full h-full bg-card relative overflow-hidden">
       {/* Main Chat Column */}
       <div className="relative flex h-full w-full min-w-0 flex-1 flex-col bg-card/50">
-      {/* Header */}
-      <div className="flex h-14 items-center justify-between gap-4 border-b px-6">
+      {/* A chat that is not there yet has no name and nothing to do with it. */}
+      <div className={cn('flex h-14 shrink-0 items-center justify-between gap-4 border-b px-6', !sessionId && 'hidden')}>
         <div className="flex min-w-0 items-center gap-1">
           <Breadcrumb className="min-w-0">
             <BreadcrumbList className="flex-nowrap">
@@ -569,51 +559,30 @@ export function ChatPage() {
                     className="h-7 w-72"
                   />
                 ) : (
-                  <BreadcrumbPage className="truncate font-medium">{currentSession?.title || 'New chat'}</BreadcrumbPage>
+                  <BreadcrumbPage className="truncate font-medium">{currentSession?.title}</BreadcrumbPage>
                 )}
               </BreadcrumbItem>
             </BreadcrumbList>
           </Breadcrumb>
           {sessionId && currentSession && !isEditingTitle && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
+            <ChatMenu
+              chat={currentSession}
+              align="start"
+              shown={activePath}
+              onRename={() => {
+                setTempTitle(currentSession.title);
+                setIsEditingTitle(true);
+              }}
+              onAddStep={() => setAddingStep(true)}
+              trigger={
                 <Button variant="ghost" size="icon-sm" aria-label="Chat actions" className="text-muted-foreground">
                   <ChevronDown />
                 </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                align="start"
-                className="w-44"
-                // The closing menu gives the cursor back to the message box, and
-                // the step typed next would be sent to the model. So the line
-                // for the step opens only now, and keeps the cursor.
-                onCloseAutoFocus={(e) => {
-                  if (!stepChosen.current) return;
-                  stepChosen.current = false;
-                  e.preventDefault();
-                  setAddingStep(true);
-                }}
-              >
-                <DropdownMenuItem
-                  onSelect={() => {
-                    setTempTitle(currentSession.title);
-                    setIsEditingTitle(true);
-                  }}
-                >
-                  <Pencil />
-                  Rename
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => (stepChosen.current = true)}>
-                  <ListPlus />
-                  Add a plan step
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem variant="destructive" onSelect={handleDeleteSession}>
-                  <Trash2 />
-                  Delete chat
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+              }
+            />
+          )}
+          {currentSession?.archived && !isEditingTitle && (
+            <span className="ml-1 shrink-0 text-xs text-muted-foreground">Archived</span>
           )}
         </div>
         <div className="flex shrink-0 items-center gap-3">

@@ -117,7 +117,7 @@ export function LinkedFolder({ project }: { project: Project }) {
                 size="icon-sm"
                 onClick={unlink}
                 aria-label="Unlink folder"
-                title="Unlink: the files stay on disk; the app forgets what it read"
+                title="Unlink: the files stay on disk; Anukri forgets what it read"
                 className="hover:bg-destructive/10 hover:text-destructive"
               >
                 <X />

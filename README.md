@@ -38,6 +38,7 @@ The mark is a bindu (the point of intent) and a shirorekha (the Devanagari headl
 
 - A workspace keeps the chats, files, instructions and notes of one piece of work together.
 - When you make one, you choose: shared (it uses and adds to what the app knows) or isolated (nothing comes in, nothing goes out).
+- Chats and workspaces that are done can go to the archive. Nothing in it is deleted.
 - New chats in a workspace see short summaries of the earlier ones.
 - Your notes go into every chat, so you never have to say things twice: who you are, and where your work stands. You write them, press "Remember this" under a message, or let Anukri note things down as you talk. You can undo each automatic one. Each has a size limit, and an older version can be restored.
 

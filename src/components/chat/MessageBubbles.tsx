@@ -12,9 +12,11 @@ import {
   ChevronRight,
   MemoryIcon,
 } from '@/components/icons';
-import { useNavigate } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { rememberMessage } from '@/services/learn';
+import { useSessionStore } from '@/stores/sessionStore';
+import { useUiStore } from '@/stores/uiStore';
 import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/utils';
 import type { Message } from '@/types';
@@ -61,15 +63,27 @@ export function ActionButton({
 /** "Remember this": the app writes a note or two from one message (T8.1). */
 export function RememberButton({ messageId }: { messageId: string }) {
   const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle');
-  const navigate = useNavigate();
+  const { sessionId } = useParams();
   const remember = async () => {
     setState('busy');
     try {
       const notes = await rememberMessage(messageId);
       setState('done');
-      toast('Noted', {
-        description: notes.map((n) => n.text).join(' '),
-        action: { label: 'Open', onClick: () => navigate('/memory') },
+      const look = () => {
+        toast.dismiss(id);
+        useUiStore.getState().openNotes(useSessionStore.getState().sessions.find((s) => s.id === sessionId)?.project_id);
+      };
+      const id = toast(notes.length ? 'Noted' : 'Already noted', {
+        description: (
+          <>
+            {notes.map((n) => n.text).join(' ') || 'Anukri has this in mind.'}
+            <button type="button" onClick={look} className="mt-1.5 block cursor-pointer font-medium text-foreground underline-offset-2 hover:underline">
+              View notes
+            </button>
+          </>
+        ),
+        // It says what was written down, so there is time to read it.
+        duration: 8000,
       });
     } catch (e) {
       setState('idle');

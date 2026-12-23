@@ -412,20 +412,34 @@ pub async fn remember_message(
     let (ctx, num_ctx) = context_for(&db, &session_id, &endpoint, &model_id).await;
     let text: String = visible_text(&content).chars().take(READ_CHARS).collect();
     let notes = take_notes(&db, &ctx, num_ctx, &text, &text, true).await?;
-    if !notes.is_empty() {
+    // Nothing new, and a line that came from this message is there: noted already.
+    if !notes.is_empty() || noted_from(&db, &ctx, &text)? {
         return Ok(notes);
     }
     // The person asked, so the model does not get to say no: the start of the
     // message goes in as it is.
     let now = blocks::get(&db, &ctx.scope, WORK)?.content;
     let Some(note) = keep(WORK, &opening(&text), "", &now, &text) else {
-        return Err("This is noted already, or it has a password or key in it. You can write a note yourself on the Notes page.".into());
+        return Err("It is too short, or it has a password or key in it. You can write a note yourself on the Notes page.".into());
     };
     let done = memory::run(memory::APPEND, &json!({ "block": WORK, "text": note.text }), &ctx, &db).await;
     match done["error"].as_str() {
         Some(e) => Err(e.to_string()),
         None => Ok(vec![note]),
     }
+}
+
+/// Whether a note is there that this message could have given: most of its
+/// words are in the message, which is what `keep` asks of a new one.
+fn noted_from(db: &Database, ctx: &ToolContext, text: &str) -> Result<bool, String> {
+    let source = graph::stems(text);
+    let there = blocks::load(db, &ctx.scope)?;
+    Ok(there.iter().filter(|b| b.label == PERSON || b.label == WORK).flat_map(|b| b.content.lines()).any(|l| from_text(l, &source)))
+}
+
+fn from_text(line: &str, source: &HashSet<String>) -> bool {
+    let words = graph::stems(line);
+    words.len() >= 3 && words.iter().filter(|w| source.contains(*w)).count() * 2 >= words.len()
 }
 
 /// The start of a message on one line, without its Markdown marks.
@@ -436,7 +450,7 @@ fn opening(text: &str) -> String {
         return flat.to_string();
     }
     let cut: String = flat.chars().take(200).collect();
-    format!("{}...", cut.rsplit_once(' ').map_or(cut.as_str(), |(a, _)| a))
+    format!("{}...", cut.rsplit_once(' ').map_or(cut.as_str(), |(a, _)| a).trim_end_matches(['.', ',', ';', ':']))
 }
 
 /// The tool context and the window for a job that no run started.
@@ -459,14 +473,14 @@ pub fn window(db: &Database, helper: &str, chat_model: &str) -> usize {
     }
 }
 
-/// Chats with something in them that the graph has not read, newest first.
+/// Chats with something in them that the graph has not read, newest first. Not the ones put away.
 #[tauri::command]
 pub async fn unread_chats(db: State<'_, Database>) -> Result<Vec<String>, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let mut stmt = conn
         .prepare(
             "SELECT s.id FROM sessions s
-             WHERE EXISTS (SELECT 1 FROM messages m WHERE m.session_id = s.id AND m.role = 'assistant'
+             WHERE s.archived = 0 AND EXISTS (SELECT 1 FROM messages m WHERE m.session_id = s.id AND m.role = 'assistant'
                              AND m.created_at > COALESCE((SELECT MAX(extracted_at) FROM graph_extractions g
                                                           WHERE g.session_id = s.id AND g.status = 'completed'), ''))
              ORDER BY s.updated_at DESC",
@@ -578,6 +592,15 @@ mod tests {
         assert!(line.starts_with("Plan - Use DuckDB for telemetry") && line.ends_with("..."), "{line}");
         assert!(keep(WORK, &line, "", "", &long).is_some());
         assert!(keep(WORK, &line, "", &line, &long).is_none(), "not twice");
+    }
+
+    #[test]
+    fn a_message_is_not_noted_twice() {
+        let answer = graph::stems("Yes, that's a strength. DuckDB is columnar and zone-mapped. Two tips: filter with time ranges in the WHERE clause so zones get pruned. Create an index only if you do lots of point lookups on one key.");
+        assert!(from_text("DuckDB telemetry queries: filter with time ranges in WHERE for zone pruning; add index only for frequent point lookups on one key.", &answer));
+        assert!(!from_text("Project code word: Marigold-17. Budget: 4200 euro.", &answer));
+        assert!(!from_text("Hydraulic engineer in Oslo; prefers very short answers.", &answer));
+        assert!(!opening(&"One. Two. ".repeat(40)).ends_with("...."));
     }
 
     #[test]
