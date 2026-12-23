@@ -1298,11 +1298,15 @@ Design approved 2026-12-23 and built the same day on the branch `feat/workspaces
   The README has its own part for it, with the two halves of the word, our reading, and what the Monier-Williams dictionary says, "to imitate" included.
   Settings has a new page, About Anukri, with the same in short, and the version, which the app now reads from its own build.
   It says nothing about the logo until T8.25 is decided.
-- T8.25 Explore the logo from the meaning of the name. **first round rejected 2026-12-23, open.**
+- T8.25 Explore the logo from the meaning of the name. **second round shown 2026-12-23, waits for the user to pick.**
   Asked for by the user: the current mark is good, but new and original ideas come first, and the brush stroke animation is not the basis for them.
   Thirty-two ideas, six of them drawn; the research and the drawings are in `docs/design/logo/`.
-  The user took none of the six. The current mark stays until a new round has a direction from the user.
-  The proposal was "Alongside": a full round, and a line that bends to its shape and stands beside it, which together make the letter a.
+  The user took none of the six. They were too plain and had no soul. The user also never asked for an Indian look.
+  Direction from the user: the logo tells the story of the brand, and what made it what it is.
+  The story, from the user's own words of 2026-11-23: Letta AI had a good desktop app for local models, then moved to the cloud, so the user made one that stays.
+  Round 2 told it with detailed prints, which the user liked but found too busy. They were cut down to three marks of two or three shapes, in `docs/design/logo/round-2/`: a wren that stayed and sits on the line you read, a cat on your book with one eye open, and a snail as one line that becomes a house.
+  The current mark stays until one is picked.
+  The proposal of round 1 was "Alongside": a full round, and a line that bends to its shape and stands beside it, which together make the letter a.
   Still to do before a public release with a new mark: a proper trademark search, and asking about ten people what they see.
   When a mark is picked: the mark in the app, the app icons, the browser tab icon, the README and its screenshots change with it.
 
