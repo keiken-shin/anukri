@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { Brain, Undo2 } from 'lucide-react';
+import { MemoryIcon, Undo2 } from '@/components/icons';
 import { toast } from 'sonner';
 import { cn } from '@/utils';
 import { useSavedText } from '@/hooks/useSavedText';
@@ -123,7 +123,7 @@ export function MemoryBlocks({ projectId = null }: { projectId?: string | null }
   return (
     <div className="space-y-6">
       <Alert>
-        <Brain />
+        <MemoryIcon />
         <AlertDescription>
           These notes go into every chat here, and the model can edit them itself. Each one has a size limit, so
           memory can never crowd out the conversation. When one fills up, it is shortened, and the earlier version

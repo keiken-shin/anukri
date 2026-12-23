@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useConfirmStore } from '@/stores/confirmStore';
-import { Plus, FolderKanban, Pin, Trash2, ChevronRight, Search, Pencil } from 'lucide-react';
+import { Plus, WorkspaceIcon, Pin, Trash2, ChevronRight, Search, Pencil } from '@/components/icons';
 import { PageHeader } from '@/components/common/PageHeader';
 import { useProjectStore } from '@/stores/projectStore';
 import { formatRelativeTime, cn } from '@/utils';
@@ -94,7 +94,7 @@ export function ProjectsPage() {
           className="flex size-9 shrink-0 items-center justify-center rounded-lg text-primary-foreground"
           style={{ background: p.color || 'var(--primary)' }}
         >
-          <FolderKanban className="size-4" />
+          <WorkspaceIcon className="size-4" />
         </div>
         <div className="min-w-0 flex-1" onClick={(e) => isEditing && e.stopPropagation()}>
           {isEditing ? (

@@ -9,7 +9,7 @@ import {
   type Edge as FlowEdge,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { Network, PanelRightClose, Sparkles, Wand2 } from 'lucide-react';
+import { GraphIcon, PanelRightClose, Sparkles, ArrangeIcon } from '@/components/icons';
 import { useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -335,12 +335,12 @@ export function KnowledgeGraphPanel() {
         {/* The title gives way to the buttons when the panel is narrow,
             rather than wrapping onto a second line under them. */}
         <div className="flex min-w-0 items-center gap-2 text-xs font-medium text-muted-foreground">
-          <Network className="size-3.5 shrink-0" />
+          <GraphIcon className="size-3.5 shrink-0" />
           <span className="truncate">Knowledge graph</span>
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <Button variant="outline" size="sm" onClick={handleAutoLayout} className="h-7 px-2 text-xs" title="Arrange the nodes">
-            <Wand2 />
+            <ArrangeIcon />
             Layout
           </Button>
           {canExtract && extractButton('outline', 'Extract')}
@@ -364,7 +364,7 @@ export function KnowledgeGraphPanel() {
             <Empty className="absolute inset-0 border-0">
               <EmptyHeader>
                 <EmptyMedia variant="icon">
-                  <Network />
+                  <GraphIcon />
                 </EmptyMedia>
                 <EmptyTitle className="text-sm">No graph yet</EmptyTitle>
                 <EmptyDescription className="text-xs">

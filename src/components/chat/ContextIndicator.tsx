@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { TriangleAlert } from 'lucide-react';
+import { TriangleAlert } from '@/components/icons';
 import { useRunStore, type ContextReport } from '@/stores/runStore';
 import { cn } from '@/utils';
 import { Button } from '@/components/ui/button';

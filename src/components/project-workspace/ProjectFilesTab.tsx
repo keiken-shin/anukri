@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { FileText, Plus, Trash2, Sparkles, ChevronRight } from 'lucide-react';
+import { FileText, Plus, Trash2, Sparkles, ChevronRight } from '@/components/icons';
 import { toast } from 'sonner';
 import { open } from '@tauri-apps/plugin-dialog';
 import { invoke } from '@tauri-apps/api/core';

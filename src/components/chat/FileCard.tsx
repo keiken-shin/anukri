@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Download, FileDown, FileText, FileType, FolderOpen } from 'lucide-react';
+import { Download, FileDown, FileText, FileType, FolderOpen } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from '@/components/ui/item';
 import { ScrollArea } from '@/components/ui/scroll-area';

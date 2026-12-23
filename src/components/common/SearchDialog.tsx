@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { invoke } from '@tauri-apps/api/core';
-import { FolderKanban, MessageSquare } from 'lucide-react';
+import { WorkspaceIcon, MessageSquare } from '@/components/icons';
 import { kindOf } from '@/components/drafts/kinds';
 import type { Draft } from '@/stores/draftStore';
 import { useUiStore } from '@/stores/uiStore';
@@ -101,7 +101,7 @@ export function SearchDialog() {
               <CommandGroup heading={label ? `${label} projects` : 'Projects'}>
                 {found.projects.map((p) => (
                   <CommandItem key={p.id} value={`project-${p.id}`} onSelect={() => go(`/projects/${p.id}`)}>
-                    <FolderKanban />
+                    <WorkspaceIcon />
                     <div className="min-w-0">
                       <div className="truncate font-medium">{p.name}</div>
                       {p.description && (

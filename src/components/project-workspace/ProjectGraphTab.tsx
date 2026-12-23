@@ -7,7 +7,7 @@ import { KnowledgeGraphNode } from '@/components/graph/KnowledgeGraphNode';
 import { useGraphStore } from '@/stores/graphStore';
 import type { NodeCategory } from '@/types';
 import { applyForceLayout } from '@/utils/layout';
-import { Network, Wand2 } from 'lucide-react';
+import { GraphIcon, ArrangeIcon } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 
@@ -71,7 +71,7 @@ export function ProjectGraphTab({ projectId }: ProjectGraphTabProps) {
         <Empty className="h-full">
           <EmptyHeader>
             <EmptyMedia variant="icon">
-              <Network />
+              <GraphIcon />
             </EmptyMedia>
             <EmptyTitle className="text-sm">No graph yet</EmptyTitle>
             <EmptyDescription className="text-xs">Open a chat in this project and extract its graph from the panel beside it.</EmptyDescription>
@@ -83,7 +83,7 @@ export function ProjectGraphTab({ projectId }: ProjectGraphTabProps) {
           <FitView of={`${projectId}-${arranged}`} />
           <Panel position="top-right">
             <Button variant="outline" size="sm" onClick={handleAutoLayout} className="bg-card shadow-xs">
-              <Wand2 />
+              <ArrangeIcon />
               Arrange
             </Button>
           </Panel>

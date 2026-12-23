@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { ContextIndicator } from './ContextIndicator';
-import { Paperclip, ArrowUp, Square, Globe, X, AlertCircle } from 'lucide-react';
+import { Paperclip, ArrowUp, Square, Globe, X, AlertCircle } from '@/components/icons';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import { readFile } from '@tauri-apps/plugin-fs';

@@ -8,7 +8,7 @@ import rehypeKatex from 'rehype-katex';
 import { invoke } from '@tauri-apps/api/core';
 import { save } from '@tauri-apps/plugin-dialog';
 import { revealItemInDir } from '@tauri-apps/plugin-opener';
-import { Check, ChevronDown, Download, FileText, FileType, FileDown } from 'lucide-react';
+import { Check, ChevronDown, Download, FileText, FileType, FileDown } from '@/components/icons';
 import { toast } from 'sonner';
 import { codeExtension } from '@/components/drafts/kinds';
 import { Button } from '@/components/ui/button';

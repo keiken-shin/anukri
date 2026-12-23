@@ -10,7 +10,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-} from 'lucide-react';
+} from '@/components/icons';
 import { cn } from '@/utils';
 import type { Message } from '@/types';
 import { Button } from '@/components/ui/button';

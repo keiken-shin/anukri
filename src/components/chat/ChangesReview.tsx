@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { ChevronDown, ChevronRight, CircleCheck, FileDiff, TriangleAlert, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, CircleCheck, FileDiff, TriangleAlert, X } from '@/components/icons';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { CheckResults, type CheckResult } from './CheckResults';

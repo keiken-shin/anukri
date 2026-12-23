@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Network, MessageSquare, FileText, Clock, Trash2, Pencil, MoreHorizontal, Settings } from 'lucide-react';
+import { GraphIcon, MessageSquare, FileText, Clock, Trash2, Pencil, MoreHorizontal, Settings } from '@/components/icons';
 import { useProjectStore } from '@/stores/projectStore';
 import { useConfirmStore } from '@/stores/confirmStore';
 import type { Project } from '@/types';
@@ -27,7 +27,7 @@ import {
 const TABS = ['Chat', 'Files', 'Graph', 'Timeline', 'Settings'] as const;
 export type Tab = (typeof TABS)[number];
 
-const TAB_ICON = { Chat: MessageSquare, Files: FileText, Graph: Network, Timeline: Clock, Settings };
+const TAB_ICON = { Chat: MessageSquare, Files: FileText, Graph: GraphIcon, Timeline: Clock, Settings };
 
 /** Title, actions and tabs of a project. Render it inside the page's <Tabs>. */
 export function ProjectWorkspaceHeader({ project, filesCount }: { project: Project; filesCount: number }) {

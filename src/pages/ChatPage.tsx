@@ -3,7 +3,7 @@ import { Link, useParams, useNavigate, useLocation } from 'react-router-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { useConfirmStore } from '@/stores/confirmStore';
 import { useUiStore } from '@/stores/uiStore';
-import { Pencil, Trash2, FolderKanban, ArrowDown, ChevronDown, ListPlus } from 'lucide-react';
+import { Pencil, Trash2, WorkspaceIcon, ArrowDown, ChevronDown, ListPlus } from '@/components/icons';
 
 import { ChatInput } from '@/components/chat/ChatInput';
 import { UserMessage } from '@/components/chat/MessageBubbles';
@@ -544,7 +544,7 @@ export function ChatPage() {
                   <BreadcrumbItem>
                     <BreadcrumbLink asChild>
                       <Link to={`/projects/${project.id}`} className="flex items-center gap-1.5">
-                        <FolderKanban className="size-3.5" />
+                        <WorkspaceIcon className="size-3.5" />
                         {project.name}
                       </Link>
                     </BreadcrumbLink>

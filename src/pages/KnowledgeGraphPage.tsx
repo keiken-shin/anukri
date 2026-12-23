@@ -12,7 +12,7 @@ import {
   type Edge as FlowEdge,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { Network, Plus, Trash2, Download, Wand2, FileCode } from 'lucide-react';
+import { GraphIcon, Plus, Trash2, Download, ArrangeIcon, FileCode } from '@/components/icons';
 import { PageHeader } from '@/components/common/PageHeader';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
@@ -426,7 +426,7 @@ export function KnowledgeGraphPage() {
               {!isCode && (
                 <>
                   <Button variant="outline" size="sm" onClick={handleAutoLayout} disabled={storeNodes.length === 0}>
-                    <Wand2 />
+                    <ArrangeIcon />
                     Arrange
                   </Button>
                   <Button variant="outline" size="sm" onClick={handleExport} disabled={storeNodes.length === 0}>
@@ -512,7 +512,7 @@ export function KnowledgeGraphPage() {
           <Empty className="absolute inset-0">
             <EmptyHeader>
               <EmptyMedia variant="icon">
-                <Network />
+                <GraphIcon />
               </EmptyMedia>
               <EmptyTitle>Nothing in the memory index yet</EmptyTitle>
               <EmptyDescription>Build it from a chat with the graph panel beside it, or add an idea yourself.</EmptyDescription>

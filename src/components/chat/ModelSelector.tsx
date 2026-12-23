@@ -1,4 +1,4 @@
-import { ChevronDown, Eye } from 'lucide-react';
+import { ChevronDown, Eye } from '@/components/icons';
 import type { ModelInfo } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';

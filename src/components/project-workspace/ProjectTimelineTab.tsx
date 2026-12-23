@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Clock } from 'lucide-react';
+import { Clock } from '@/components/icons';
 import { useNavigate } from 'react-router-dom';
 import type { Session } from '@/types';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';

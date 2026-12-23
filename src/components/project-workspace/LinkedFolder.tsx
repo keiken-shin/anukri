@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Folder, FolderOpen, RefreshCw, X } from 'lucide-react';
+import { Folder, FolderOpen, RefreshCw, X } from '@/components/icons';
 import { open } from '@tauri-apps/plugin-dialog';
 import { useProjectStore } from '@/stores/projectStore';
 import { getDocuments, indexDocument, syncFolder, type DocumentInfo, type SyncReport } from '@/services/documents';

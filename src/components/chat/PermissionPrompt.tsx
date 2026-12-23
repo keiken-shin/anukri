@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ShieldQuestion } from 'lucide-react';
+import { ShieldQuestion } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { useRunStore, type PermissionRequest } from '@/stores/runStore';
 

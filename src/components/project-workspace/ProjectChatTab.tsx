@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { invoke } from '@tauri-apps/api/core';
-import { MessageSquare } from 'lucide-react';
+import { MessageSquare } from '@/components/icons';
 import { ChatInput } from '@/components/chat/ChatInput';
 import { DraftRow } from '@/components/drafts/DraftRow';
 import type { Draft } from '@/stores/draftStore';

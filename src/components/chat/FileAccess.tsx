@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { ChevronDown, FolderPen, FolderSearch } from 'lucide-react';
+import { ChevronDown, FolderPen, FolderSearch } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,

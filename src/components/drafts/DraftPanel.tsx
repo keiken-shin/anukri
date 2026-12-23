@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { invoke } from '@tauri-apps/api/core';
-import { ChevronDown, Code2, Download, Maximize2, MessageSquareQuote, Minimize2, Pencil, Play, RotateCcw, X } from 'lucide-react';
+import { ChevronDown, Code2, Download, Maximize2, MessageSquareQuote, Minimize2, Pencil, Play, RotateCcw, X } from '@/components/icons';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';

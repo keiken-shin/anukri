@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { invoke } from '@tauri-apps/api/core';
-import { MessageSquare, MoreHorizontal, Search, SquarePen, Trash2 } from 'lucide-react';
+import { MessageSquare, MoreHorizontal, Search, SquarePen, Trash2 } from '@/components/icons';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/common/PageHeader';
 import { Button } from '@/components/ui/button';

@@ -13,7 +13,7 @@ import {
   Sun,
   Trash2,
   Users,
-} from 'lucide-react';
+} from '@/components/icons';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useModels } from '@/hooks/useModels';
 import { useUiStore } from '@/stores/uiStore';

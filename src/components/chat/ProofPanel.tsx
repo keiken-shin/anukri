@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'sonner';
-import { ChevronDown, ChevronUp, ExternalLink, Quote, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, ExternalLink, Quote, X } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useUiStore } from '@/stores/uiStore';

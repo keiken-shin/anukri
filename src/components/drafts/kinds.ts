@@ -1,4 +1,4 @@
-import { FileCode2, FileText, type LucideIcon } from 'lucide-react';
+import { FileCode, FileText, type Icon } from '@/components/icons';
 
 /**
  * Every kind of draft, and the only place the app treats them differently.
@@ -8,7 +8,7 @@ export type DraftKind = 'document' | 'code';
 
 export interface KindSpec {
   label: string;
-  icon: LucideIcon;
+  icon: Icon;
   /** How "Show what changed" compares two versions. */
   compare: 'words' | 'lines';
   /** A document saves as Word, PDF or Markdown; code saves as its own file. */
@@ -17,7 +17,7 @@ export interface KindSpec {
 
 export const KINDS: Record<DraftKind, KindSpec> = {
   document: { label: 'Document', icon: FileText, compare: 'words', save: 'document' },
-  code: { label: 'Code', icon: FileCode2, compare: 'lines', save: 'text' },
+  code: { label: 'Code', icon: FileCode, compare: 'lines', save: 'text' },
 };
 
 export function kindOf(kind: string): KindSpec {

@@ -1,4 +1,4 @@
-import { Check, X } from 'lucide-react';
+import { Check, X } from '@/components/icons';
 
 /** One of the project's own checks (`CheckResult` in core/checks.rs). */
 export interface CheckResult {

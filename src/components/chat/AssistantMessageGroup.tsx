@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { AlertCircle, Copy, RotateCcw, Check, ChevronRight, GitBranch, Wrench, Clock, CheckCircle2 } from 'lucide-react';
+import { AlertCircle, Copy, RotateCcw, Check, ChevronRight, GitBranch, Wrench, Clock, CircleCheck } from '@/components/icons';
 import { cn, parseThinking } from '@/utils';
 import { toolDid, toolDoing } from '@/utils/toolWords';
 import { isError } from '@/services/history';
@@ -323,7 +323,7 @@ export function AssistantMessageGroup({
             {finalContent && !working && (
               <div className="relative mt-2">
                 <span className="absolute top-1 -left-[25px] rounded-full bg-background p-0.5">
-                  <CheckCircle2 className="size-4 text-success" />
+                  <CircleCheck className="size-4 text-success" />
                 </span>
                 <p className="pt-0.5 pl-2 text-sm font-medium">Done</p>
               </div>

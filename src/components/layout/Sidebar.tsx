@@ -4,18 +4,18 @@ import { isToday, isYesterday, differenceInCalendarDays } from "date-fns";
 import {
   Plus,
   Search,
-  Brain,
-  Network,
-  FileStack,
+  MemoryIcon,
+  GraphIcon,
+  DraftsIcon,
   Settings,
   MoreHorizontal,
   Pencil,
   Pin,
   PinOff,
   Trash2,
-  FolderKanban,
+  WorkspaceIcon,
   ChevronRight,
-} from "lucide-react";
+} from "@/components/icons";
 import { cn } from "@/utils";
 import type { Session } from "@/types";
 import { useSessionStore } from "@/stores/sessionStore";
@@ -237,10 +237,10 @@ export function AppSidebar() {
   }, [path, sessions]);
 
   const nav = [
-    { label: "Projects", icon: FolderKanban, to: "/projects", exact: true },
-    { label: "Memories", icon: Brain, to: "/memories" },
-    { label: "Knowledge Graph", icon: Network, to: "/knowledge-graph" },
-    { label: "Drafts", icon: FileStack, to: "/drafts" },
+    { label: "Projects", icon: WorkspaceIcon, to: "/projects", exact: true },
+    { label: "Memories", icon: MemoryIcon, to: "/memories" },
+    { label: "Knowledge Graph", icon: GraphIcon, to: "/knowledge-graph" },
+    { label: "Drafts", icon: DraftsIcon, to: "/drafts" },
   ];
 
   const sessionItem = (s: Session) => (

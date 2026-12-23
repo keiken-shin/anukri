@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react';
+import { Check } from '@/components/icons';
 import { FieldError } from '@/components/ui/field';
 
 /** The line under a field that saves itself (`useSavedText`). */

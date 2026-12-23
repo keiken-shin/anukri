@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { AlertTriangle, Info } from 'lucide-react';
+import { TriangleAlert, Info } from '@/components/icons';
 import { useConfirmStore } from '@/stores/confirmStore';
 import { cn } from '@/utils';
 import {
@@ -41,7 +41,7 @@ export function ConfirmDialog() {
               isDanger ? 'bg-destructive/10 text-destructive' : 'bg-primary/10 text-primary'
             )}
           >
-            {isDanger ? <AlertTriangle className="size-4" /> : <Info className="size-4" />}
+            {isDanger ? <TriangleAlert className="size-4" /> : <Info className="size-4" />}
           </div>
           <div className="space-y-1.5 pt-1.5">
             <AlertDialogTitle>{opts.title}</AlertDialogTitle>

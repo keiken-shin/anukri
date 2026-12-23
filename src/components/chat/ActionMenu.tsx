@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, Paperclip, Globe, FileStack } from 'lucide-react';
+import { Plus, Paperclip, Globe, DraftsIcon } from '@/components/icons';
 import { invoke } from '@tauri-apps/api/core';
 import { useUiStore } from '@/stores/uiStore';
 import type { Draft } from '@/stores/draftStore';
@@ -64,7 +64,7 @@ export function ActionMenu({ sessionId, onAttach, webSearch, onWebSearch, direct
         </DropdownMenuItem>
         <DropdownMenuSub>
           <DropdownMenuSubTrigger disabled={drafts.length === 0}>
-            <FileStack />
+            <DraftsIcon />
             Add a draft
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent className="w-72 p-0">
