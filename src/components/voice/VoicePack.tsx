@@ -49,7 +49,7 @@ export function VoicePackDialog() {
                 ? waitsFor
                   ? `You can go on working. Anukri reads "${waitsFor}" as soon as the pack is here.`
                   : 'You can go on working. Anukri tells you when it is here.'
-                : 'To read videos and recordings, Anukri needs its voice pack. You get it once. Then it works without the internet, and your recordings never leave this computer.'}
+                : 'To write what you say, and to read videos and recordings, Anukri needs its voice pack. You get it once. Then it works without the internet, and your voice never leaves this computer.'}
           </DialogDescription>
         </DialogHeader>
         {error && !pack.getting && <Failed error={error} />}

@@ -1,0 +1,43 @@
+import { invoke } from '@tauri-apps/api/core';
+import { toast } from 'sonner';
+import { Folder } from '@/components/icons';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { useSettingsStore } from '@/stores/settingsStore';
+import { Setting, Settings } from './Setting';
+
+export function PrivacyPanel() {
+  const host = useSettingsStore((s) => s.settings.ollama_host);
+  const leaves: [string, string][] = [
+    ['Your questions', `They go to your Ollama address, ${host}, with the passages that fit them.`],
+    ['Web searches', 'Only in a chat where you turn on the web. The search words go to DuckDuckGo, and a link is read from its own site.'],
+    ['The voice pack', 'Anukri downloads it from huggingface.co and github.com, once, when you ask for it. Nothing of yours is sent.'],
+  ];
+  return (
+    <Settings>
+      <Setting id="data">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => invoke('open_data_folder').catch((e) => toast.error('Could not open the folder', { description: String(e) }))}
+        >
+          <Folder />
+          Open the folder
+        </Button>
+      </Setting>
+      <Setting id="leaves" below>
+        <dl className="grid grid-cols-[8.5rem_1fr] gap-x-6 gap-y-3 text-sm leading-relaxed">
+          {leaves.map(([what, where]) => (
+            <div key={what} className="contents">
+              <dt>{what}</dt>
+              <dd className="max-w-md break-words text-muted-foreground">{where}</dd>
+            </div>
+          ))}
+        </dl>
+      </Setting>
+      <Setting id="usage">
+        <Badge variant="outline">None</Badge>
+      </Setting>
+    </Settings>
+  );
+}

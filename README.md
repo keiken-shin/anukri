@@ -27,6 +27,7 @@ The mark is a bindu (the point of intent) and a shirorekha (the Devanagari headl
 
 - Add PDF, Word, Excel, text and Markdown files to a workspace or a chat.
 - Add videos and recordings. Anukri listens to them on your computer, and a source plays from the moment the words were said. This needs a voice pack, which the app gets once when you ask for it (up to 1.3 GB).
+- Talk instead of type. The microphone in the chat box writes what you say, on your computer, with the same voice pack. You read it before you send it, and the sound is not kept.
 - Scanned PDFs are read page by page when the model server has `glm-ocr`.
 - Link a folder to a workspace. The files are read in place, and only an edit that you approve changes them.
 - "Sync now" picks up new and edited ones.
@@ -52,7 +53,7 @@ The mark is a bindu (the point of intent) and a shirorekha (the Devanagari headl
 - Drafts for longer pieces: they open beside the chat, you can edit them by hand, and every version is kept.
 - Code highlighting and LaTeX in answers.
 - Light, dark and system themes, and three accent colors: Neel (indigo, the default), Peacock and Graphite.
-- `Ctrl+N` starts a new chat and `Ctrl+K` searches (`Cmd` on a Mac).
+- `Ctrl+N` starts a new chat and `Ctrl+K` searches (`Cmd` on a Mac). All shortcuts are in Settings, under Shortcuts.
 
 ## Privacy
 

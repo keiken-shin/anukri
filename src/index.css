@@ -46,6 +46,17 @@
   }
 }
 
+/* A setting that was looked for, lit for a moment. */
+.lit {
+  animation: lit 1.8s ease-out;
+}
+@keyframes lit {
+  from,
+  35% {
+    background: color-mix(in oklab, var(--primary) 12%, transparent);
+  }
+}
+
 /*
  * Anukri design tokens.
  *

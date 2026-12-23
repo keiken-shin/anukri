@@ -59,7 +59,7 @@ export const useUiStore = create<UiStore>((set) => ({
   graphPanelOpen: false,
   sidebarCollapsed: false,
   settingsOpen: false,
-  settingsTab: 'general',
+  settingsTab: 'appearance',
   proof: null,
   notes: null,
   draft: null,

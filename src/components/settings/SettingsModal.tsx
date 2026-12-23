@@ -1,690 +1,189 @@
-import React, { useEffect, useState } from 'react';
-import {
-  ArrowLeft,
-  Check,
-  Cpu,
-  Monitor,
-  Moon,
-  Pencil,
-  Plus,
-  RefreshCw,
-  Settings,
-  Shield,
-  Sun,
-  Trash2,
-  Users,
-} from '@/components/icons';
-import { useSettingsStore } from '@/stores/settingsStore';
-import { useModels } from '@/hooks/useModels';
-import { useUiStore } from '@/stores/uiStore';
-import { useConfirmStore } from '@/stores/confirmStore';
-import { usePersonaStore } from '@/stores/personaStore';
-import type { AccentSetting, Persona, ThemeSetting } from '@/types';
-import { cn } from '@/utils';
-import { VoicePackSetting } from '@/components/voice/VoicePack';
-import { PERSONA_AVATARS, PersonaAvatar, personaAvatarSrc } from '@/components/personas/PersonaAvatar';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { Cpu, Keyboard, MessageSquare, Search, Shield, SoundIcon, Sun, Users, X, type Icon } from '@/components/icons';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Switch } from '@/components/ui/switch';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Slider } from '@/components/ui/slider';
-import { Spinner } from '@/components/ui/spinner';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
-import {
-  Field,
-  FieldContent,
-  FieldDescription,
-  FieldGroup,
-  FieldLabel,
-  FieldLegend,
-  FieldSeparator,
-  FieldSet,
-  FieldTitle,
-} from '@/components/ui/field';
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import { usePersonaStore } from '@/stores/personaStore';
+import { useUiStore } from '@/stores/uiStore';
+import { cn } from '@/utils';
+import { AppearancePanel } from './AppearancePanel';
+import { ChatPanel } from './ChatPanel';
+import { ModelsPanel } from './ModelsPanel';
+import { PersonasPanel } from './PersonasPanel';
+import { PrivacyPanel } from './PrivacyPanel';
+import { findSettings, SECTIONS, SETTINGS, type SectionId, type SettingId } from './settings';
+import { ShortcutsPanel } from './ShortcutsPanel';
+import { VoicePanel } from './VoicePanel';
 
-// Radix Select has no empty value, so "use the chat model" gets a name.
-const ACTIVE_MODEL = '__active__';
-
-const TABS = [
-  { value: 'general', label: 'General', icon: Settings },
-  { value: 'models', label: 'Models', icon: Cpu },
-  { value: 'personas', label: 'Personas', icon: Users },
-  { value: 'privacy', label: 'Privacy', icon: Shield },
-] as const;
-
-// Swatches show the light-theme accent, the color people know each one by.
-const ACCENTS: { value: AccentSetting; label: string; swatch: string }[] = [
-  { value: 'neel', label: 'Neel', swatch: '#33387f' },
-  { value: 'peacock', label: 'Peacock', swatch: '#1e5c63' },
-  { value: 'graphite', label: 'Graphite', swatch: '#2a2d33' },
-];
-
-const THEMES: { value: ThemeSetting; label: string; icon: typeof Sun }[] = [
-  { value: 'light', label: 'Light', icon: Sun },
-  { value: 'dark', label: 'Dark', icon: Moon },
-  { value: 'system', label: 'System', icon: Monitor },
-];
-
-/** Context window stops: people pick a size, not a token count. */
-const CONTEXT_STOPS = [4096, 8192, 16384, 32768, 65536, 131072, 262144];
-const DEFAULT_CONTEXT = 32768;
-const kTokens = (n: number) => `${Math.round(n / 1024)}K`;
-const nearestStop = (n: number) =>
-  CONTEXT_STOPS.reduce((best, s, i) => (Math.abs(s - n) < Math.abs(CONTEXT_STOPS[best] - n) ? i : best), 0);
-
-function PanelTitle({ children }: { children: React.ReactNode }) {
-  return <h2 className="mb-6 text-lg font-semibold text-foreground">{children}</h2>;
-}
-
-/** One setting: label and description on the left, the control on the right. */
-function SettingField({
-  id,
-  title,
-  description,
-  children,
-}: {
-  id?: string;
-  title: string;
-  description?: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  return (
-    <Field orientation="horizontal" className="items-center justify-between gap-8">
-      <FieldContent>
-        {id ? <FieldLabel htmlFor={id}>{title}</FieldLabel> : <FieldTitle>{title}</FieldTitle>}
-        {description && <FieldDescription>{description}</FieldDescription>}
-      </FieldContent>
-      <div className="shrink-0">{children}</div>
-    </Field>
-  );
-}
-
-function GeneralPanel() {
-  const { settings, updateSetting } = useSettingsStore();
-  return (
-    <>
-      <PanelTitle>General</PanelTitle>
-      <FieldSet>
-        <FieldGroup>
-          <SettingField title="Theme" description="Light paper, dark ink, or follow your computer.">
-            <ToggleGroup
-              type="single"
-              variant="outline"
-              value={settings.theme}
-              onValueChange={(v) => v && updateSetting('theme', v as ThemeSetting)}
-              aria-label="Theme"
-            >
-              {THEMES.map((t) => (
-                <ToggleGroupItem key={t.value} value={t.value} className="gap-1.5 px-3">
-                  <t.icon />
-                  {t.label}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-          </SettingField>
-          <FieldSeparator />
-          <SettingField title="Accent" description="The color of buttons, links and the current place. Neel is Anukri's own.">
-            <ToggleGroup
-              type="single"
-              variant="outline"
-              value={settings.accent}
-              onValueChange={(v) => v && updateSetting('accent', v as AccentSetting)}
-              aria-label="Accent"
-            >
-              {ACCENTS.map((a) => (
-                <ToggleGroupItem key={a.value} value={a.value} className="gap-2 px-3">
-                  <span
-                    className="size-3.5 rounded-full ring-1 ring-black/10 ring-inset dark:ring-white/30"
-                    style={{ background: a.swatch }}
-                  />
-                  {a.label}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-          </SettingField>
-          <FieldSeparator />
-          <SettingField
-            id="setting-graph-panel"
-            title="Graph beside the chat"
-            description="A small live view of how the ideas in a chat connect."
-          >
-            <Switch
-              id="setting-graph-panel"
-              checked={settings.show_graph_panel}
-              onCheckedChange={(v) => updateSetting('show_graph_panel', v)}
-            />
-          </SettingField>
-        </FieldGroup>
-      </FieldSet>
-
-      <FieldSeparator className="my-8" />
-
-      <FieldSet>
-        <SettingField title="Version">
-          <span className="font-mono text-sm text-muted-foreground">v0.1.0</span>
-        </SettingField>
-      </FieldSet>
-    </>
-  );
-}
-
-function ModelsPanel({ open }: { open: boolean }) {
-  const { settings, updateSetting } = useSettingsStore();
-  const { models, modelsLoading, modelsError, setActiveModel, reload } = useModels();
-  const status = modelsLoading ? 'checking' : modelsError ? 'disconnected' : 'connected';
-  const [host, setHost] = useState(settings.ollama_host);
-
-  useEffect(() => setHost(settings.ollama_host), [settings.ollama_host]);
-
-  useEffect(() => {
-    if (open) void reload();
-  }, [open, reload]);
-
-  const defaultId = models.find((m) => m.id === settings.default_model)?.id ?? models[0]?.id;
-  const makeDefault = (id: string) => {
-    void updateSetting('default_model', id);
-    setActiveModel(id);
-  };
-
-  const saveHost = () => {
-    const h = host.trim();
-    if (h && h !== settings.ollama_host) updateSetting('ollama_host', h);
-  };
-
-  const ctx = settings.ollama_num_ctx || DEFAULT_CONTEXT;
-  const ctxIndex = nearestStop(ctx);
-
-  // Keep a saved extraction model in the list even when the server lacks it.
-  const extraction: { id: string; name: string }[] = [...models];
-  if (settings.extraction_model && !models.some((m) => m.id === settings.extraction_model)) {
-    extraction.push({
-      id: settings.extraction_model,
-      name: `${settings.extraction_model} (not installed)`,
-    });
-  }
-
-  return (
-    <>
-      <PanelTitle>Models</PanelTitle>
-      <FieldSet>
-        <FieldGroup>
-          <Field>
-            <FieldLabel htmlFor="setting-ollama-host">Ollama address</FieldLabel>
-            <div className="flex items-center gap-2">
-              <Input
-                id="setting-ollama-host"
-                value={host}
-                onChange={(e) => setHost(e.target.value)}
-                onBlur={saveHost}
-                onKeyDown={(e) => e.key === 'Enter' && saveHost()}
-                spellCheck={false}
-                className="font-mono"
-              />
-              <Button variant="outline" onClick={() => void reload()} disabled={status === 'checking'}>
-                {status === 'checking' ? <Spinner /> : <RefreshCw />}
-                Check
-              </Button>
-            </div>
-            <FieldDescription>
-              Your own computer, or a shared server with a GPU.{' '}
-              {status === 'connected' && <span className="font-medium text-success">Connected.</span>}
-            </FieldDescription>
-          </Field>
-          {status === 'disconnected' && (
-            <Alert variant="destructive">
-              <AlertTitle>Anukri cannot reach Ollama</AlertTitle>
-              <AlertDescription>
-                <p>Make sure Ollama is running at this address, then select Check.</p>
-                {modelsError && <p className="font-mono text-xs break-all">{modelsError}</p>}
-              </AlertDescription>
-            </Alert>
-          )}
-        </FieldGroup>
-      </FieldSet>
-
-      <FieldSeparator className="my-8" />
-
-      <FieldSet>
-        <FieldLegend variant="label">Installed models</FieldLegend>
-        <FieldDescription>
-          Anukri starts with the default model. You can change it in any chat. Context is how much the model reads at
-          once: what it uses now, of the most it can. Change it below.
-        </FieldDescription>
-        {status === 'connected' && models.length === 0 ? (
-          <Empty className="border border-dashed">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <Cpu />
-              </EmptyMedia>
-              <EmptyTitle>No models yet</EmptyTitle>
-              <EmptyDescription>
-                Pull one with <code className="font-mono">ollama pull qwen3:8b</code>, then select Check.
-              </EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        ) : (
-          <div className="overflow-hidden rounded-lg border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="pl-4">Name</TableHead>
-                  <TableHead className="text-right">Size</TableHead>
-                  <TableHead className="text-right">Context</TableHead>
-                  <TableHead className="w-32 pr-4 text-right" />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {status === 'checking' && models.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={4} className="py-8 text-center text-muted-foreground">
-                      <Spinner className="mr-2 inline" />
-                      Looking for models
-                    </TableCell>
-                  </TableRow>
-                )}
-                {models.map((m) => {
-                  const isDefault = m.id === defaultId;
-                  return (
-                    <TableRow key={m.id} data-state={isDefault ? 'selected' : undefined}>
-                      <TableCell className="pl-4">
-                        <div className="font-mono font-medium">{m.name}</div>
-                        {m.vendor && <div className="text-xs text-muted-foreground">{m.vendor}</div>}
-                      </TableCell>
-                      <TableCell className="text-right font-mono text-muted-foreground tabular-nums">
-                        {m.size || '-'}
-                      </TableCell>
-                      <TableCell className="text-right font-mono text-muted-foreground tabular-nums">
-                        {/* What this app gives it, then what it could take. One
-                            number alone read as the room it really has (T9.46). */}
-                        {m.contextLength
-                          ? m.contextLength > ctx
-                            ? `${kTokens(ctx)} of ${kTokens(m.contextLength)}`
-                            : kTokens(m.contextLength)
-                          : '-'}
-                      </TableCell>
-                      <TableCell className="pr-4 text-right">
-                        {isDefault ? (
-                          <Badge variant="secondary">
-                            <Check />
-                            Default
-                          </Badge>
-                        ) : (
-                          <Button variant="ghost" size="sm" onClick={() => makeDefault(m.id)}>
-                            Make default
-                          </Button>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </div>
-        )}
-      </FieldSet>
-
-      <FieldSeparator className="my-8" />
-
-      <FieldSet>
-        <FieldLegend variant="label">Voice pack</FieldLegend>
-        <FieldDescription>Lets Anukri read videos and recordings. It listens to the words, not to the picture.</FieldDescription>
-        <VoicePackSetting />
-      </FieldSet>
-
-      <FieldSeparator className="my-8" />
-
-      <FieldSet>
-        <FieldLegend variant="label">Context and helper</FieldLegend>
-        <FieldGroup>
-          <Field>
-            <div className="flex items-baseline justify-between">
-              <FieldLabel htmlFor="setting-context">Context window</FieldLabel>
-              <span className="font-mono text-sm font-medium tabular-nums">{kTokens(CONTEXT_STOPS[ctxIndex])} tokens</span>
-            </div>
-            <FieldDescription>
-              How much the model can read at once: your question, the passages from your documents, and the chat so far.
-              More room helps with long documents, but needs more graphics memory and slows the first word.
-            </FieldDescription>
-            <Slider
-              id="setting-context"
-              min={0}
-              max={CONTEXT_STOPS.length - 1}
-              step={1}
-              value={[ctxIndex]}
-              onValueChange={([i]) => updateSetting('ollama_num_ctx', CONTEXT_STOPS[i])}
-              aria-label="Context window"
-              aria-valuetext={`${kTokens(CONTEXT_STOPS[ctxIndex])} tokens`}
-              className="mt-2"
-            />
-            {/* Each label is as wide as the thumb, so its center sits on its stop. */}
-            <div aria-hidden className="flex justify-between font-mono text-xs text-muted-foreground tabular-nums">
-              {CONTEXT_STOPS.map((s, i) => (
-                <span key={s} className={cn('flex w-4 justify-center', i === ctxIndex && 'font-medium text-foreground')}>
-                  {kTokens(s)}
-                </span>
-              ))}
-            </div>
-          </Field>
-          <FieldSeparator />
-          <SettingField
-            id="setting-extraction-model"
-            title="Helper model"
-            description="Does the small jobs: summaries, file summaries, naming a chat, taking notes, and filling the graph. A small model is enough, and it keeps the chat model free."
-          >
-            <Select
-              value={settings.extraction_model || ACTIVE_MODEL}
-              onValueChange={(v) => updateSetting('extraction_model', v === ACTIVE_MODEL ? '' : v)}
-            >
-              <SelectTrigger id="setting-extraction-model" className="w-56">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ACTIVE_MODEL}>Same as the chat</SelectItem>
-                <SelectGroup>
-                  <SelectLabel>Installed</SelectLabel>
-                  {extraction.map((m) => (
-                    <SelectItem key={m.id} value={m.id}>
-                      {m.name}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </SettingField>
-        </FieldGroup>
-      </FieldSet>
-    </>
-  );
-}
-
-function PersonaEditor({ persona, onDone }: { persona: Persona | null; onDone: () => void }) {
-  const { createPersona, updatePersona } = usePersonaStore();
-  const [name, setName] = useState(persona?.name ?? '');
-  const [description, setDescription] = useState(persona?.description ?? '');
-  const [prompt, setPrompt] = useState(persona?.prompt ?? '');
-  const [avatar, setAvatar] = useState(
-    persona?.avatar ?? PERSONA_AVATARS[Math.floor(Math.random() * PERSONA_AVATARS.length)]
-  );
-  const valid = name.trim() && prompt.trim();
-
-  const save = async () => {
-    if (!valid) return;
-    const data = { name: name.trim(), description: description.trim() || undefined, prompt: prompt.trim(), avatar };
-    if (persona) {
-      await updatePersona(persona.id, data);
-    } else {
-      const created = await createPersona(data.name, data.prompt, data.description);
-      if (created.avatar !== avatar) await updatePersona(created.id, { avatar });
-    }
-    onDone();
-  };
-
-  return (
-    <div className="flex flex-col">
-      <div className="mb-6 flex items-center gap-2">
-        <Button variant="ghost" size="icon-sm" onClick={onDone} aria-label="Back to personas">
-          <ArrowLeft />
-        </Button>
-        <h2 className="text-lg font-semibold text-foreground">{persona ? 'Edit persona' : 'New persona'}</h2>
-      </div>
-
-      <FieldGroup>
-        <Field>
-          <FieldLabel>Picture</FieldLabel>
-          <ToggleGroup
-            type="single"
-            value={avatar}
-            onValueChange={(v) => v && setAvatar(v)}
-            spacing={2}
-            className="flex-wrap"
-            aria-label="Picture"
-          >
-            {PERSONA_AVATARS.map((a) => (
-              <ToggleGroupItem
-                key={a}
-                value={a}
-                aria-label={`Picture ${a.slice(1)}`}
-                className="size-11 rounded-full p-0.5 data-[state=on]:bg-transparent data-[state=on]:ring-2 data-[state=on]:ring-primary"
-              >
-                <img src={personaAvatarSrc(a)} alt="" className="size-full rounded-full object-cover" />
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="persona-name">Name</FieldLabel>
-          <Input
-            id="persona-name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Technical writer"
-          />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="persona-desc">Description</FieldLabel>
-          <Input
-            id="persona-desc"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="Writes clear procedures from manuals"
-          />
-          <FieldDescription>Optional. Shown when you choose a persona.</FieldDescription>
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="persona-prompt">Instructions</FieldLabel>
-          <Textarea
-            id="persona-prompt"
-            value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
-            placeholder="You write short, numbered steps. You cite the manual page for every step."
-            className="h-48 resize-none font-mono"
-          />
-          <FieldDescription>How the model should behave in chats that use this persona.</FieldDescription>
-        </Field>
-      </FieldGroup>
-
-      <div className="mt-6 flex justify-end gap-2 border-t pt-4">
-        <Button variant="ghost" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button onClick={save} disabled={!valid}>
-          Save
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-function PersonasPanel() {
-  const { settings, updateSetting } = useSettingsStore();
-  const { personas, deletePersona } = usePersonaStore();
-  const [editing, setEditing] = useState<Persona | null | undefined>(undefined);
-
-  if (editing !== undefined) {
-    return <PersonaEditor persona={editing} onDone={() => setEditing(undefined)} />;
-  }
-
-  const remove = async (p: Persona) => {
-    const yes = await useConfirmStore.getState().confirm({
-      title: `Delete ${p.name}?`,
-      message: 'Chats that used this persona keep their messages.',
-      kind: 'warning',
-    });
-    if (!yes) return;
-    await deletePersona(p.id);
-    if (settings.default_persona_id === p.id) updateSetting('default_persona_id', 'default-assistant');
-  };
-
-  return (
-    <>
-      <div className="mb-6 flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-foreground">Personas</h2>
-        <Button size="sm" onClick={() => setEditing(null)}>
-          <Plus />
-          New persona
-        </Button>
-      </div>
-
-      <FieldGroup>
-        <SettingField
-          id="setting-default-persona"
-          title="Default persona"
-          description="Used by new chats outside a workspace. A workspace can choose its own."
-        >
-          <Select value={settings.default_persona_id || ''} onValueChange={(v) => updateSetting('default_persona_id', v)}>
-            <SelectTrigger id="setting-default-persona" className="w-56">
-              <SelectValue placeholder="Choose a persona" />
-            </SelectTrigger>
-            <SelectContent>
-              {personas.map((p) => (
-                <SelectItem key={p.id} value={p.id}>
-                  <PersonaAvatar name={p.name} avatar={p.avatar} size="sm" />
-                  {p.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </SettingField>
-
-        <ItemGroup className="gap-2">
-          {personas.map((p) => (
-            <Item key={p.id} variant="outline">
-              <ItemMedia>
-                <PersonaAvatar name={p.name} avatar={p.avatar} size="lg" />
-              </ItemMedia>
-              <ItemContent>
-                <ItemTitle>
-                  {p.name}
-                  {settings.default_persona_id === p.id && <Badge variant="secondary">Default</Badge>}
-                </ItemTitle>
-                {p.description && <ItemDescription>{p.description}</ItemDescription>}
-              </ItemContent>
-              <ItemActions>
-                <Button variant="ghost" size="icon-sm" onClick={() => setEditing(p)} aria-label={`Edit ${p.name}`}>
-                  <Pencil />
-                </Button>
-                {p.id !== 'default-assistant' && (
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    onClick={() => remove(p)}
-                    aria-label={`Delete ${p.name}`}
-                    className="hover:bg-destructive/10 hover:text-destructive"
-                  >
-                    <Trash2 />
-                  </Button>
-                )}
-              </ItemActions>
-            </Item>
-          ))}
-        </ItemGroup>
-      </FieldGroup>
-    </>
-  );
-}
-
-function PrivacyPanel() {
-  const { settings, updateSetting } = useSettingsStore();
-  return (
-    <>
-      <PanelTitle>Privacy</PanelTitle>
-      <FieldGroup>
-        <SettingField
-          title="Where your data is"
-          description="Chats, documents and settings are stored in a database on this computer only."
-        >
-          <Badge variant="outline">This computer</Badge>
-        </SettingField>
-        <FieldSeparator />
-        <SettingField title="Usage data" description="Anukri sends no usage data or crash reports to anyone.">
-          <Badge variant="outline">None</Badge>
-        </SettingField>
-        <FieldSeparator />
-        <SettingField
-          id="setting-auto-remember"
-          title="Take notes as you chat"
-          description="Anukri writes down what is worth keeping about you and your work, and adds to the graph. You can undo each note, or change it on the Notes page."
-        >
-          <Switch
-            id="setting-auto-remember"
-            checked={settings.auto_remember}
-            onCheckedChange={(v) => updateSetting('auto_remember', v)}
-          />
-        </SettingField>
-      </FieldGroup>
-    </>
-  );
-}
+const PARTS: Record<SectionId, { icon: Icon; panel: () => React.ReactNode }> = {
+  appearance: { icon: Sun, panel: AppearancePanel },
+  chat: { icon: MessageSquare, panel: ChatPanel },
+  personas: { icon: Users, panel: PersonasPanel },
+  models: { icon: Cpu, panel: ModelsPanel },
+  voice: { icon: SoundIcon, panel: VoicePanel },
+  privacy: { icon: Shield, panel: PrivacyPanel },
+  shortcuts: { icon: Keyboard, panel: ShortcutsPanel },
+};
+const IDS = Object.keys(SECTIONS) as SectionId[];
+const GROUPS = [...new Set(IDS.map((id) => SECTIONS[id].group))];
 
 export function SettingsModal() {
   const { settingsOpen, closeSettings } = useUiStore();
   const { personas, fetchPersonas } = usePersonaStore();
   const activeTab = useUiStore((s) => s.settingsTab);
+  const setTab = (id: string) => useUiStore.setState({ settingsTab: id });
+  const [typed, setTyped] = useState('');
+  const [at, setAt] = useState(0);
+  const panel = useRef<HTMLDivElement>(null);
+  const hits = findSettings(typed);
 
   useEffect(() => {
     if (settingsOpen && personas.length === 0) fetchPersonas();
+    if (!settingsOpen) setTyped('');
   }, [settingsOpen, personas.length, fetchPersonas]);
+
+  // Open the part, and when it is drawn, show the setting: in view, lit for a
+  // moment, and with the keyboard on it.
+  const go = (id: SettingId) => {
+    setTab(SETTINGS[id].section);
+    setTyped('');
+    requestAnimationFrame(() => {
+      const el = panel.current?.querySelector<HTMLElement>(`[data-setting="${id}"]`);
+      if (!el) return;
+      el.scrollIntoView({ block: 'center' });
+      el.classList.remove('lit');
+      void el.offsetWidth; // starts the light again when it is the same setting
+      el.classList.add('lit');
+      el.querySelector<HTMLElement>('input, [role=switch], [role=slider], [role=combobox], [role=radio], button')?.focus({ preventScroll: true });
+    });
+  };
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (!hits.length) return;
+      e.preventDefault();
+      setAt((at + (e.key === 'ArrowDown' ? 1 : -1) + hits.length) % hits.length);
+    } else if (e.key === 'Enter' && hits[at]) {
+      e.preventDefault();
+      go(hits[at]);
+    }
+  };
 
   return (
     <Dialog open={settingsOpen} onOpenChange={(open) => !open && closeSettings()}>
-      <DialogContent className="flex h-[85vh] max-h-[760px] gap-0 overflow-hidden p-0 sm:max-w-4xl">
-        <DialogDescription className="sr-only">Application settings</DialogDescription>
-        <Tabs
-          value={activeTab}
-          onValueChange={(v) => useUiStore.setState({ settingsTab: v })}
-          orientation="vertical"
-          className="flex w-full flex-row gap-0"
-        >
-          <div className="flex w-56 shrink-0 flex-col border-r bg-sidebar px-3 pt-6 pb-4">
-            <DialogTitle className="mb-4 px-2 text-lg font-semibold">Settings</DialogTitle>
-            <TabsList className="h-auto w-full flex-col items-stretch gap-0.5 bg-transparent p-0">
-              {TABS.map((t) => (
-                <TabsTrigger
-                  key={t.value}
-                  value={t.value}
-                  className="h-8 flex-none justify-start gap-2.5 rounded-md border-0 px-2 text-sm font-normal text-sidebar-foreground shadow-none hover:bg-sidebar-accent data-[state=active]:bg-sidebar-accent data-[state=active]:font-medium data-[state=active]:text-foreground data-[state=active]:shadow-none"
-                >
-                  <t.icon />
-                  {t.label}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-            <p className="mt-auto px-2 text-xs leading-relaxed text-muted-foreground">
-              Your chats and documents are stored on this computer.
-            </p>
+      <DialogContent
+        className="flex h-[88vh] max-h-[820px] gap-0 overflow-hidden p-0 sm:max-w-[min(64rem,calc(100%-3rem))]"
+        // The first Esc takes back the search, the next one closes.
+        onEscapeKeyDown={(e) => {
+          if (!typed) return;
+          e.preventDefault();
+          setTyped('');
+        }}
+      >
+        <DialogDescription className="sr-only">Changes are saved as you make them.</DialogDescription>
+        <Tabs value={activeTab} onValueChange={setTab} orientation="vertical" className="flex w-full flex-row gap-0">
+          <div className="flex w-60 shrink-0 flex-col border-r bg-sidebar px-3 pt-5 pb-4">
+            <DialogTitle className="mb-3 px-2 text-lg font-semibold">Settings</DialogTitle>
+            <InputGroup className="mb-3 h-8 bg-card">
+              <InputGroupAddon>
+                <Search />
+              </InputGroupAddon>
+              <InputGroupInput
+                value={typed}
+                onChange={(e) => {
+                  setTyped(e.target.value);
+                  setAt(0);
+                }}
+                onKeyDown={onKeyDown}
+                placeholder="Find a setting"
+                role="combobox"
+                aria-label="Find a setting"
+                aria-expanded={!!typed.trim()}
+                aria-controls="found-settings"
+                aria-activedescendant={hits[at] && `found-${hits[at]}`}
+                spellCheck={false}
+                className="text-sm"
+              />
+              {typed && (
+                <InputGroupAddon align="inline-end">
+                  <InputGroupButton size="icon-xs" onClick={() => setTyped('')} aria-label="Clear the search">
+                    <X />
+                  </InputGroupButton>
+                </InputGroupAddon>
+              )}
+            </InputGroup>
+
+            {typed.trim() ? (
+              <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
+                <ul id="found-settings" role="listbox" aria-label="Settings found" className="flex flex-col gap-0.5">
+                  {hits.map((id, i) => {
+                    const { icon: PartIcon } = PARTS[SETTINGS[id].section];
+                    return (
+                      <li
+                        key={id}
+                        id={`found-${id}`}
+                        role="option"
+                        aria-selected={i === at}
+                        ref={(el) => {
+                          if (i === at) el?.scrollIntoView({ block: 'nearest' });
+                        }}
+                        onMouseMove={() => i !== at && setAt(i)}
+                        onClick={() => go(id)}
+                        className={cn('flex cursor-pointer gap-2.5 rounded-md px-2 py-1.5', i === at && 'bg-sidebar-accent')}
+                      >
+                        <PartIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                        <span className="min-w-0">
+                          <span className="block text-sm leading-snug">{SETTINGS[id].title}</span>
+                          <span className="block text-xs text-muted-foreground">{SECTIONS[SETTINGS[id].section].title}</span>
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+                {hits.length === 0 && (
+                  <p role="status" className="px-2 py-2 text-sm break-words text-muted-foreground">
+                    No setting for "{typed.trim()}". Try another word, such as "dark" or "model".
+                  </p>
+                )}
+              </div>
+            ) : (
+              <TabsList className="h-auto min-h-0 w-full flex-1 flex-col items-stretch justify-start gap-0.5 overflow-x-hidden overflow-y-auto bg-transparent p-0">
+                {GROUPS.map((group) => (
+                  <div key={group} role="presentation" className="mb-3 flex flex-col gap-0.5">
+                    <span aria-hidden className="px-2 pt-1 pb-1.5 text-xs font-medium text-muted-foreground">
+                      {group}
+                    </span>
+                    {IDS.filter((id) => SECTIONS[id].group === group).map((id) => {
+                      const { icon: PartIcon } = PARTS[id];
+                      return (
+                        <TabsTrigger
+                          key={id}
+                          value={id}
+                          className="h-8 flex-none justify-start gap-2.5 rounded-md border-0 px-2 text-sm font-normal text-sidebar-foreground shadow-none hover:bg-sidebar-accent data-[state=active]:bg-sidebar-accent data-[state=active]:font-medium data-[state=active]:text-foreground data-[state=active]:shadow-none"
+                        >
+                          <PartIcon />
+                          {SECTIONS[id].title}
+                        </TabsTrigger>
+                      );
+                    })}
+                  </div>
+                ))}
+              </TabsList>
+            )}
+            <p className="mt-auto px-2 pt-3 text-xs text-muted-foreground">Anukri 0.1.0</p>
           </div>
 
-          <div className="min-w-0 flex-1 overflow-y-auto px-10 py-8">
-            <div className="max-w-2xl">
-              <TabsContent value="general">
-                <GeneralPanel />
-              </TabsContent>
-              <TabsContent value="models">
-                <ModelsPanel open={settingsOpen && activeTab === 'models'} />
-              </TabsContent>
-              <TabsContent value="personas">
-                <PersonasPanel />
-              </TabsContent>
-              <TabsContent value="privacy">
-                <PrivacyPanel />
-              </TabsContent>
-            </div>
+          <div ref={panel} className="min-w-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
+            {IDS.map((id) => {
+              const { panel: Panel } = PARTS[id];
+              return (
+                <TabsContent key={id} value={id} className="mx-auto max-w-2xl px-10 pt-8 pb-10">
+                  <h2 className="text-[1.375rem] leading-tight font-semibold tracking-tight">{SECTIONS[id].title}</h2>
+                  <p className="mt-1.5 mb-6 text-sm text-muted-foreground">{SECTIONS[id].about}</p>
+                  <Panel />
+                </TabsContent>
+              );
+            })}
           </div>
         </Tabs>
       </DialogContent>

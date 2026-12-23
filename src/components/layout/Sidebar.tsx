@@ -120,17 +120,20 @@ export function AppSidebar() {
     useComposerStore.getState().focus();
   }, [navigate]);
 
-  // Ctrl+N / Cmd+N starts a new chat.
+  // Ctrl+N / Cmd+N starts a new chat, and Ctrl+, opens Settings.
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "n") {
         e.preventDefault();
         handleNewChat();
+      } else if ((e.metaKey || e.ctrlKey) && e.key === ",") {
+        e.preventDefault();
+        openSettings();
       }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [handleNewChat]);
+  }, [handleNewChat, openSettings]);
 
   // A project's chats live under the project; Recent holds only loose chats.
   const pinned = useMemo(() => sessions.filter((s) => s.is_pinned), [sessions]);

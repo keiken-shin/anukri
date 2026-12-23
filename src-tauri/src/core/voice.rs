@@ -143,7 +143,8 @@ pub fn voice_pack_stop() {
 /// Take the pack off this computer again.
 #[tauri::command]
 pub async fn voice_pack_remove(app: AppHandle) -> Result<VoicePack, String> {
-    if GETTING.load(Relaxed) || LISTENING.try_acquire().is_err() {
+    let busy = std::fs::read_dir(home(&app)?.join("work")).is_ok_and(|mut d| d.next().is_some());
+    if GETTING.load(Relaxed) || busy {
         return Err("The voice pack is in use. Try again when it is done.".into());
     }
     let dir = home(&app)?;
@@ -320,17 +321,13 @@ fn unpack(zip: &Path, to: &Path) -> Result<(), String> {
 static LISTENING: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
 
 /// What was said, and when: milliseconds from the start.
-type Line = (u64, String);
+pub type Line = (u64, String);
 
 /// Turn a recording into text, one page for each minute. `go_on` gets the part
 /// that is done, 0 to 1, and stops the work when it gives false.
 pub async fn listen(app: &AppHandle, recording: &Path, go_on: impl Fn(f64) -> bool + Send + Sync + 'static) -> Result<Vec<Page>, String> {
-    let dir = home(app)?;
-    if !pack(app)?.ready {
-        return Err("Anukri needs its voice pack to listen to this. Get it in Settings, under Models, then try again.".into());
-    }
     let _turn = LISTENING.acquire().await.map_err(|e| e.to_string())?;
-    let work = Work::new(&dir)?;
+    let work = work(app)?;
     let go_on = std::sync::Arc::new(go_on);
 
     // Windows looks at the end of a file's name to know what it is, and a
@@ -346,14 +343,7 @@ pub async fn listen(app: &AppHandle, recording: &Path, go_on: impl Fn(f64) -> bo
     .await
     .map_err(|e| e.to_string())??;
 
-    let lines = match hear(&dir, &work.0, true, &*go_on).await {
-        // The card can be full, with a large chat model on it.
-        Err(e) if has_nvidia() && e != crate::core::sound::STOPPED => {
-            eprintln!("[voice] on the card: {}. Again without it.", e);
-            hear(&dir, &work.0, false, &*go_on).await?
-        }
-        other => other?,
-    };
+    let lines = hear(app, &work, "auto", &*go_on).await?;
     if lines.is_empty() {
         return Err("Anukri heard no words in this recording.".into());
     }
@@ -361,13 +351,29 @@ pub async fn listen(app: &AppHandle, recording: &Path, go_on: impl Fn(f64) -> bo
 }
 
 /// A folder for one recording, gone when the work is over.
-struct Work(PathBuf);
+pub struct Work(pub PathBuf);
 
-impl Work {
-    fn new(dir: &Path) -> Result<Self, String> {
-        let w = dir.join("work").join(uuid::Uuid::new_v4().to_string());
-        std::fs::create_dir_all(&w).map_err(|e| e.to_string())?;
-        Ok(Self(w))
+/// Room to listen in, once the pack is here.
+pub fn work(app: &AppHandle) -> Result<Work, String> {
+    if !pack(app)?.ready {
+        return Err("Anukri needs its voice pack to listen. Get it in Settings, under Voice, then try again.".into());
+    }
+    let w = home(app)?.join("work").join(uuid::Uuid::new_v4().to_string());
+    std::fs::create_dir_all(&w).map_err(|e| e.to_string())?;
+    Ok(Work(w))
+}
+
+/// The words in the `in.wav` of a work folder. `language` is a code such as
+/// "en", or "auto".
+pub async fn hear(app: &AppHandle, work: &Work, language: &str, go_on: &(dyn Fn(f64) -> bool + Send + Sync)) -> Result<Vec<Line>, String> {
+    let dir = home(app)?;
+    match run(&dir, &work.0, language, true, go_on).await {
+        // The card can be full, with a large chat model on it.
+        Err(e) if has_nvidia() && e != crate::core::sound::STOPPED => {
+            eprintln!("[voice] on the card: {}. Again without it.", e);
+            run(&dir, &work.0, language, false, go_on).await
+        }
+        other => other,
     }
 }
 
@@ -388,7 +394,7 @@ pub fn sweep(data: &Path) {
     }
 }
 
-async fn hear(dir: &Path, work: &Path, card: bool, go_on: &(dyn Fn(f64) -> bool + Send + Sync)) -> Result<Vec<Line>, String> {
+async fn run(dir: &Path, work: &Path, language: &str, card: bool, go_on: &(dyn Fn(f64) -> bool + Send + Sync)) -> Result<Vec<Line>, String> {
     use tokio::io::{AsyncBufReadExt, BufReader};
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(4, 16);
     let mut cmd = tokio::process::Command::new(dir.join("program").join(EXE));
@@ -396,9 +402,9 @@ async fn hear(dir: &Path, work: &Path, card: bool, go_on: &(dyn Fn(f64) -> bool 
     // Windows folder can have.
     cmd.current_dir(work)
         .args(["-m", &format!("../../{}", MODEL.file), "-f", "in.wav", "-oj", "-of", "out", "-pp"])
-        // Any language. No memory of the line before: with it, a long silence
+        // No memory of the line before: with it, a long silence
         // can make the model say the same line for minutes.
-        .args(["-l", "auto", "-mc", "0", "-t", &threads.to_string()])
+        .args(["-l", if language.chars().all(|c| c.is_ascii_lowercase()) { language } else { "auto" }, "-mc", "0", "-t", &threads.to_string()])
         .kill_on_drop(true)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
@@ -410,7 +416,7 @@ async fn hear(dir: &Path, work: &Path, card: bool, go_on: &(dyn Fn(f64) -> bool 
     cmd.creation_flags(0x0800_0000); // no console window
     let out = work.join("out.json");
     let _ = std::fs::remove_file(&out);
-    let mut child = cmd.spawn().map_err(|e| format!("The voice pack could not start: {}. Remove it in Settings, under Models, and get it again.", e))?;
+    let mut child = cmd.spawn().map_err(|e| format!("The voice pack could not start: {}. Remove it in Settings, under Voice, and get it again.", e))?;
     let mut err = BufReader::new(child.stderr.take().ok_or("The voice pack gives no answer.")?);
     let (mut last, mut done, mut raw) = (String::new(), 0.05, Vec::new());
     let mut tick = tokio::time::interval(Duration::from_millis(500));

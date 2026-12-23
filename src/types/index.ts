@@ -252,6 +252,8 @@ export interface AppSettings {
   /** The model every start begins with. Empty means the first one installed. */
   default_model: string;
   default_persona_id: string;
+  /** A code such as "en", or "auto". */
+  dictation_language: string;
 }
 
 /** "system" follows the operating system's light or dark mode. */

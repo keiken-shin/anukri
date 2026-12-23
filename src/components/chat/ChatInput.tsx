@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { ContextIndicator } from './ContextIndicator';
-import { Paperclip, ArrowUp, Square, Globe, X, AlertCircle } from '@/components/icons';
+import { Mic, Paperclip, ArrowUp, Square, Globe, X, AlertCircle } from '@/components/icons';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import { readFile } from '@tauri-apps/plugin-fs';
@@ -23,6 +23,8 @@ import { useProviderStore } from '@/stores/providerStore';
 import { useUiStore } from '@/stores/uiStore';
 import { DOC_EXTS, IMAGE_EXTS, RECORDING_EXTS, indexDocument, isRecording, readRecording } from '@/services/documents';
 import { useVoiceStore } from '@/stores/voiceStore';
+import { useDictationStore } from '@/stores/dictationStore';
+import { DictationBar } from './Dictation';
 import type { ModelInfo, Attachment } from '@/types';
 
 const LINK = /\bhttps?:\/\/\S+\.\S|\bwww\.\S+\.\S/i;
@@ -281,10 +283,51 @@ export function ChatInput({
     }
   };
 
+  // Talk instead of type (T8.20). The words land where the cursor is, and are
+  // yours to change before you send them.
+  const dictating = useDictationStore((s) => s.key === key);
+  const dictationError = useDictationStore((s) => (s.error?.key === key ? s.error.text : null));
+  const boxOnScreen = useRef(key);
+  boxOnScreen.current = key;
+  const endDictation = async () => {
+    const end = await useDictationStore.getState().finish(() => (boxOnScreen.current === key ? (textareaRef.current?.selectionStart ?? null) : null));
+    if (end === null || boxOnScreen.current !== key) return;
+    requestAnimationFrame(() => {
+      textareaRef.current?.focus();
+      textareaRef.current?.setSelectionRange(end, end);
+    });
+  };
+  const talk = useRef(() => {});
+  talk.current = () => void (dictating ? endDictation() : useDictationStore.getState().start(key));
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'm') {
+        e.preventDefault();
+        // Not from behind an open window.
+        if (!document.querySelector('[role=dialog][data-state=open]')) talk.current();
+      } else if (e.key === 'Escape' && useDictationStore.getState().key !== null) {
+        e.preventDefault();
+        void useDictationStore.getState().cancel();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  // Leaving this chat closes the microphone. What you said still lands here.
+  useEffect(
+    () => () => {
+      const s = useDictationStore.getState();
+      if (s.key !== key) return;
+      void (s.state === 'starting' ? s.cancel() : s.finish(() => null));
+    },
+    [key],
+  );
+
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      handleSubmit();
+      if (dictating) void endDictation();
+      else handleSubmit();
     }
   };
 
@@ -402,12 +445,13 @@ export function ChatInput({
             })}
           </InputGroupAddon>
         )}
-        {(readErrors.length > 0 || attachError) && (
+        {(readErrors.length > 0 || attachError || dictationError) && (
           <InputGroupAddon align="block-start" className="px-4 pt-2">
             <p className="text-xs text-destructive" role="alert">
               {readErrors.map(([id, e]) => `${attachments.find((a) => a.id === id)?.name}: ${e}`).join(' ')}
               {readErrors.length > 0 && ' Remove it to send.'}
               {attachError}
+              {dictationError}
             </p>
           </InputGroupAddon>
         )}
@@ -422,7 +466,10 @@ export function ChatInput({
         <InputGroupTextarea
           ref={textareaRef}
           value={value}
-          onChange={(e) => update(key, () => ({ value: e.target.value }))}
+          onChange={(e) => {
+            if (dictationError) useDictationStore.getState().clearError();
+            update(key, () => ({ value: e.target.value }));
+          }}
           onKeyDown={handleKeyDown}
           onPaste={handlePaste}
           placeholder={placeholder}
@@ -444,7 +491,12 @@ export function ChatInput({
             </button>
           </InputGroupAddon>
         )}
-        <InputGroupAddon align="block-end" className="justify-between px-3 pb-3">
+        {dictating && (
+          <InputGroupAddon align="block-end" className="px-3 pb-3">
+            <DictationBar onDone={() => void endDictation()} />
+          </InputGroupAddon>
+        )}
+        <InputGroupAddon align="block-end" className={cn('justify-between px-3 pb-3', dictating && 'hidden')}>
           <div className="flex items-center gap-1">
             <ActionMenu
               sessionId={sessionId}
@@ -489,6 +541,17 @@ export function ChatInput({
             {/* How much room the model has left, beside the button that
                 spends it (T7.9). */}
             <ContextIndicator sessionId={sessionId} />
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="text-muted-foreground"
+              onClick={() => talk.current()}
+              disabled={disabled}
+              title="Say it, and Anukri writes it here (Ctrl M)"
+              aria-label="Say it instead of typing"
+            >
+              <Mic />
+            </Button>
             <InputGroupButton
               variant="default"
               size="icon-xs"

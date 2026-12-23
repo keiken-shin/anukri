@@ -26,6 +26,8 @@ interface VoiceStore {
   refresh: () => Promise<VoicePack>;
   /** True once Anukri can listen. Asks for the pack when it is not here. */
   ensure: (name: string) => Promise<boolean>;
+  /** Is the pack here? When not, asks for it, and leaves it at that. */
+  here: () => Promise<boolean>;
   get: () => Promise<void>;
   /** Close the window. While the pack comes in, the files go on waiting. */
   close: () => void;
@@ -60,13 +62,19 @@ export const useVoiceStore = create<VoiceStore>((set, get) => ({
     return new Promise((resolve) => waiting.push(resolve));
   },
 
+  here: async () => {
+    const pack = await get().refresh();
+    if (!pack.ready) set({ open: true, ...(pack.getting ? {} : { error: null }) });
+    return pack.ready;
+  },
+
   get: async () => {
     set((s) => ({ error: null, pack: s.pack && { ...s.pack, getting: true } }));
     try {
       const pack = await invoke<VoicePack>('voice_pack_get');
       const seen = get().open;
       set({ pack, open: false });
-      if (!seen || waiting.length === 0) toast.success('The voice pack is ready', { description: 'Anukri can now read videos and recordings.' });
+      if (!seen || waiting.length === 0) toast.success('The voice pack is ready', { description: 'Anukri can now write what you say, and read videos and recordings.' });
       answer(true);
     } catch (e) {
       await get().refresh();

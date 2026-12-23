@@ -1,0 +1,89 @@
+/**
+ * Every setting the app has, in the order it is shown. The Settings window
+ * draws its rows from this list and its search reads the same one, so a
+ * setting cannot be on screen and missing from the search.
+ */
+
+export const SECTIONS = {
+  appearance: { group: 'You', title: 'Appearance', about: 'How Anukri looks to you.' },
+  chat: { group: 'You', title: 'Chat', about: 'What happens while you talk with Anukri.' },
+  personas: { group: 'You', title: 'Personas', about: 'Who answers you, and in what voice.' },
+  models: { group: 'Anukri', title: 'Models', about: 'The models Anukri thinks with, and how much they read at once.' },
+  voice: { group: 'Anukri', title: 'Voice', about: 'Talk to Anukri, and let it listen to videos and recordings.' },
+  privacy: { group: 'App', title: 'Privacy and data', about: 'Where your things are, and what leaves this computer.' },
+  shortcuts: { group: 'App', title: 'Shortcuts', about: 'Keys that save you a click.' },
+} as const;
+
+export type SectionId = keyof typeof SECTIONS;
+
+interface Setting {
+  section: SectionId;
+  title: string;
+  about?: string;
+  /** Other words people look for. */
+  words: string;
+}
+
+const list = <T extends Record<string, Setting>>(t: T) => t;
+
+export const SETTINGS = list({
+  theme: { section: 'appearance', title: 'Theme', about: 'Light paper, dark ink, or the same as your computer.', words: 'dark light night mode system black white look' },
+  accent: { section: 'appearance', title: 'Accent', about: "The color of buttons, links and the place you are. Neel is Anukri's own.", words: 'color colour blue green gray neel peacock graphite button' },
+
+  notes: {
+    section: 'chat',
+    title: 'Take notes as you chat',
+    about: 'Anukri writes down what is worth keeping about you and your work, and adds to the graph. You can undo each note, or change it on the Notes page.',
+    words: 'memory remember learn automatic graph forget',
+  },
+  graph: { section: 'chat', title: 'Graph beside the chat', about: 'A small live view of how the ideas in a chat connect.', words: 'panel knowledge ideas side' },
+
+  persona: { section: 'personas', title: 'Default persona', about: 'Answers in new chats outside a workspace. A workspace can choose its own.', words: 'assistant role character' },
+  personas: { section: 'personas', title: 'Your personas', words: 'new add edit delete picture instructions system prompt role character' },
+
+  server: { section: 'models', title: 'Ollama address', about: 'Your own computer, or a shared server with a GPU.', words: 'server host url connection connect port network local' },
+  installed: { section: 'models', title: 'Installed models', about: 'New chats start with the default model. You can change it in any chat.', words: 'default llm qwen gemma llama size choose' },
+  context: {
+    section: 'models',
+    title: 'Context window',
+    about: 'How much the model reads at once: your question, the passages from your documents, and the chat so far. More room helps with long documents, but needs more graphics memory and slows the first word.',
+    words: 'tokens memory length room pages long num_ctx gpu vram',
+  },
+  helper: {
+    section: 'models',
+    title: 'Helper model',
+    about: 'Does the small jobs: summaries, names for chats, notes and the graph. A small model is enough, and it keeps the chat model free.',
+    words: 'extraction background small summary title',
+  },
+
+  pack: { section: 'voice', title: 'Voice pack', about: 'What Anukri listens with. It hears the words of a video, and does not look at the picture.', words: 'whisper speech download video audio recording transcribe nvidia' },
+  language: { section: 'voice', title: 'The language you speak', about: 'For the microphone in a chat. Choose one if Anukri often mistakes it for another.', words: 'dictation dictate microphone mic talk speak hindi english' },
+  microphone: { section: 'voice', title: 'Microphone', about: 'Anukri uses the one that is chosen in Windows. It is open only while you talk, and the sound is deleted when your words are written.', words: 'mic input dictation record headset' },
+
+  data: { section: 'privacy', title: 'Where your things are', about: 'Your chats, documents, notes and settings are in one folder on this computer.', words: 'folder storage database backup files location path export' },
+  leaves: { section: 'privacy', title: 'What leaves this computer', words: 'internet network online web search cloud send private offline' },
+  usage: { section: 'privacy', title: 'Usage data', about: 'Anukri sends no usage data and no crash reports to anyone.', words: 'telemetry analytics tracking statistics' },
+
+  keys: { section: 'shortcuts', title: 'Keyboard shortcuts', words: 'keys ctrl hotkey enter escape new chat search save dictate' },
+});
+
+export type SettingId = keyof typeof SETTINGS;
+
+const split = (s: string) => s.toLowerCase().split(/[^\p{L}\p{N}_]+/u).filter(Boolean);
+
+/**
+ * The settings that fit what is typed: each word must begin a word of the
+ * setting. A hit in the title comes first, then in the other words, then in
+ * the description or the name of its part.
+ */
+export function findSettings(typed: string): SettingId[] {
+  const wanted = split(typed);
+  if (!wanted.length) return [];
+  const scored = (Object.entries(SETTINGS) as [SettingId, Setting][]).map(([id, s]) => {
+    const places = [s.title, s.words, `${s.about ?? ''} ${SECTIONS[s.section].title}`].map(split);
+    const at = wanted.map((w) => places.findIndex((words) => words.some((x) => x.startsWith(w))));
+    return { id, score: at.includes(-1) ? Infinity : at.reduce((a, b) => a + b, 0) };
+  });
+  // The sort keeps the order of the list for equal scores.
+  return scored.filter((s) => s.score < Infinity).sort((a, b) => a.score - b.score).map((s) => s.id);
+}

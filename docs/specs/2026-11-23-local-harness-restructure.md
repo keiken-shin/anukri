@@ -1257,6 +1257,25 @@ Design approved 2026-12-23 and built the same day on the branch `feat/workspaces
 - T8.17 The steps of an answer are easy to tell apart. **done 2026-12-23.** `Steps.tsx`. Closed, one line says what was done and how long it took. Open, each action is a row with its own sign, what it looked for and what it found; thoughts are small and quiet between them. The record of the run is the last step. A run that failed or stopped early still says so under its answer.
 - T8.18 The side bar, the source panel, the draft panel and the graph panel can be made wider or narrower. **done 2026-12-23.** `SidePanel.tsx`, `ResizeHandle.tsx`, `panelStore.ts`. Drag the edge, or use the arrow keys on it. A double-click gives the first width back. The app remembers each width. The side bar never takes more than 30% of the window.
 - T8.19 Notes are a list, not one box of text. **done 2026-12-23.** `NoteList.tsx`. Click a note to change it, X deletes it with Undo, and a note that Anukri took says when and in which chat. A note saved with "Remember this" does not say where it came from, because that is not recorded.
+- T8.20 Talk instead of type. **done 2026-12-23.** `core/dictate.rs`, `dictationStore.ts`, `Dictation.tsx`.
+  The microphone button in the chat box, or Ctrl M, opens the microphone that is chosen in Windows.
+  Enter or the tick writes the words at the cursor, and Esc throws them away.
+  The words are never sent by themselves.
+  It uses the voice pack of R1.13, so all of it stays on this computer, and the sound is deleted when the words are written.
+  A quiet room gives "heard no words", because the speech model writes "Thank you." for silence.
+  Leaving the chat closes the microphone, and the words land in the chat they were said in.
+  Checked in the real app with a recording in place of the microphone (`ANUKRI_MIC_FROM`, debug builds only): no pack, done, cancel, room noise, leaving the chat, a page reload, removal of the pack while talking.
+  The real microphone was opened for one second by a test, and it was heard.
+  **Not tried:** a person who speaks into the real microphone, and speech in a language other than English.
+  **Not done, on purpose:** no choice of microphone in Anukri, no words on screen while you still talk, and it stops after 10 minutes.
+- T8.21 Settings in a clear order, with a search. **done 2026-12-23.** `components/settings/`, one file for each part.
+  You: Appearance, Chat, Personas. Anukri: Models, Voice. App: Privacy and data, Shortcuts.
+  The search is at the top of the side menu and knows other words for a setting, so "dark" finds Theme.
+  Enter opens the setting, lights it for a moment, and puts the keyboard on it.
+  Ctrl comma opens Settings.
+  The rows and the search read one list, `settings.ts`, and `settings.check.ts` fails when a setting in that list is not on screen.
+  New: the language you speak, a button that opens the data folder, and the list of what leaves this computer.
+  **Known limit:** while a persona is being edited, the search does not leave the editor for a setting in the same part.
 
 ### Carried bugs, not yet scheduled
 - T9.1 Tools toggled before the first message are ignored. **fixed 2026-12-17.** Cause: a chat box with no chat yet keeps its switches under an empty id, and the first message creates the chat under a new id, so the switches were looked up under the wrong key. They now move to the new chat when it is created. Checked in the app: Web search switched on in a new chat, and the model searched on the first message.

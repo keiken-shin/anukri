@@ -13,6 +13,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   extraction_model: '',
   default_model: '',
   default_persona_id: 'default-assistant',
+  dictation_language: 'auto',
 };
 
 interface SettingsStore {

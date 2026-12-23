@@ -56,6 +56,12 @@ pub fn show_in_folder(path: String) -> Result<(), String> {
     folder_of(p)
 }
 
+/// The folder with everything the app keeps, for a backup.
+#[tauri::command]
+pub fn open_data_folder(app: tauri::AppHandle) -> Result<(), String> {
+    folder_of(&crate::data_dir(&app)?.join("anukri.db"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
