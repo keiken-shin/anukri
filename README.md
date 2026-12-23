@@ -25,25 +25,28 @@ The mark is a bindu (the point of intent) and a shirorekha (the Devanagari headl
 
 **Documents**
 
-- Add PDF, Word, Excel, text and Markdown files to a project or a chat.
+- Add PDF, Word, Excel, text and Markdown files to a workspace or a chat.
 - Scanned PDFs are read page by page when the model server has `glm-ocr`.
-- Link a folder to a project. The files are read in place, and only an edit that you approve changes them.
+- Link a folder to a workspace. The files are read in place, and only an edit that you approve changes them.
 - "Sync now" picks up new and edited ones.
 - Long documents are not sent whole. They are cut into passages, and only the passages that match each question go to the model.
 - Matching uses both meaning and rare shared words, so a part number or a valve name is found even when the wording differs.
 - Every claim in an answer can carry a numbered source. Click it to see the passage with the closest sentence marked, and to open the file at that page.
 - Save any answer as a Word file (real headings, lists and tables), Markdown, or PDF.
 
-**Work in projects**
+**Workspaces and memory**
 
-- A project keeps its own chats, files, instructions and graph.
-- New chats in a project see short summaries of the earlier ones.
-- Memory notes go into every chat: facts about you, and where the work stands. The model can update them, each has a size limit, and an older version can be restored.
+- A workspace keeps the chats, files, instructions and notes of one piece of work together.
+- When you make one, you choose: shared (it uses and adds to what the app knows) or isolated (nothing comes in, nothing goes out).
+- New chats in a workspace see short summaries of the earlier ones.
+- Memory notes go into every chat: facts about you, and where the work stands. You write them, press "Remember this" under a message, or let the app do it after an answer. You can undo each automatic one. Each has a size limit, and an older version can be restored.
 
 **Everything else**
 
 - Personas, so a chat can start with the voice and rules you set.
-- A knowledge graph of the ideas in your chats, per project and across all of them.
+- A knowledge graph that fills itself with the names, decisions and next steps from your chats. A new chat gets the parts that fit its question.
+- Long chats do not forget their start: older messages are summarized when they no longer fit.
+- With the web on, the model can search, open links, and read what is said in a YouTube video.
 - Drafts for longer pieces: they open beside the chat, you can edit them by hand, and every version is kept.
 - Code highlighting and LaTeX in answers.
 - Light, dark and system themes, and three accent colors: Neel (indigo, the default), Peacock and Graphite.
@@ -53,7 +56,7 @@ The mark is a bindu (the point of intent) and a shirorekha (the Devanagari headl
 
 - Chats, documents and settings are stored on your computer only.
 - The model runs on the Ollama server you set in Settings.
-- Web search is off until you turn it on in a chat. When it is on, the search words go to DuckDuckGo.
+- Web search is off until you turn it on in a chat. When it is on, the search words go to DuckDuckGo, and a link that is read is fetched from its own site.
 - There is no telemetry. The fonts are bundled with the app, so they are not fetched from the internet.
 - A security policy stops the screen from loading anything from the internet. A picture link in an answer stays a link.
 - The screen runs on Microsoft WebView2. Its update checks and reports are turned off, but at start it still downloads the Windows Microsoft account's profile and picture from `substrate.office.com`. No Anukri data is sent. See [the setup guide](docs/setup-guide.md#what-leaves-the-pc).

@@ -50,12 +50,12 @@ Inside one office network that is usually acceptable; across sites, put it behin
    It should say *Connected*, and the installed models appear in the list.
 4. Click **Make default** next to `qwen3.8:27b`.
 
-That is all. Start a project, add documents, and ask.
+That is all. Start a workspace, add documents, and ask.
 
 ## What leaves the PC
 
 - Questions, and the document passages that match them, go to the Ollama server set in Settings.
-- If someone turns on **web search** in a chat, the search words go to DuckDuckGo. It is off by default.
+- If someone turns on **web search** in a chat, the search words go to DuckDuckGo, and a link that is read is fetched from its own site (a YouTube link from YouTube). It is off by default.
 - Anukri itself sends nothing else, and it has no telemetry.
   Its screen cannot load fonts, pictures or scripts from the internet: a security policy blocks it.
   A picture link in an answer shows as a link, and opens in your browser only if you click it.
