@@ -79,6 +79,12 @@ export interface RunState {
   stepsUsed: number;
   /** Tool names this run can actually use. */
   tools: string[];
+  /**
+   * What it has written since its last saved message. Kept with the run: one
+   * shared place mixed the text of two chats that answered at the same time,
+   * and the first to finish took the other's answer off the page (T9.71).
+   */
+  text: string;
   /** What the loop is doing right now, for the status line. */
   activity: string | null;
   toolActivity: ToolActivity[];
@@ -160,6 +166,7 @@ function emptyRun(e: Extract<RunEvent, { kind: 'run_started' }>): RunState {
     stepCap: e.step_cap,
     stepsUsed: 0,
     tools: e.tools,
+    text: '',
     activity: 'Thinking',
     toolActivity: [],
     context: null,
@@ -190,8 +197,6 @@ export const useRunStore = create<RunStore>((set, get) => ({
   },
 
   handleEvent: (event) => {
-    const msg = useMessageStore.getState();
-
     switch (event.kind) {
       case 'run_started': {
         const run = emptyRun(event);
@@ -199,14 +204,14 @@ export const useRunStore = create<RunStore>((set, get) => ({
           runs: { ...s.runs, [run.runId]: run },
           runIdBySession: { ...s.runIdBySession, [run.sessionId]: run.runId },
         }));
-        msg.setStreamingContent('');
-        msg.setStreamingSessionId(run.sessionId);
-        msg.setIsStreaming(true);
         break;
       }
 
       case 'token': {
-        msg.appendStreamingContent(event.text);
+        set((s) => {
+          const run = s.runs[event.run_id];
+          return run ? { runs: { ...s.runs, [event.run_id]: { ...run, text: run.text + event.text } } } : s;
+        });
         break;
       }
 
@@ -290,12 +295,18 @@ export const useRunStore = create<RunStore>((set, get) => ({
         // variant selection and the tool bubbles all come from one source,
         // then clear the live slot so the text is not shown twice.
         const run = get().runs[event.run_id];
-        const sessionId = run?.sessionId;
-        if (sessionId) {
-          void msg.fetchMessages(sessionId).then(() => {
-            if (event.role === 'assistant') useMessageStore.getState().setStreamingContent('');
-          });
-        }
+        if (!run) break;
+        // Only what is in the saved message: the next step may be writing already.
+        const saved = event.role === 'assistant' ? run.text.length : 0;
+        void useMessageStore
+          .getState()
+          .fetchMessages(run.sessionId)
+          .then(() =>
+            set((s) => {
+              const now = s.runs[event.run_id];
+              return { runs: { ...s.runs, [event.run_id]: { ...now, text: now.text.slice(saved) } } };
+            }),
+          );
         break;
       }
 
@@ -360,6 +371,7 @@ export const useRunStore = create<RunStore>((set, get) => ({
                 stepsUsed: event.steps_used,
                 error: event.error,
                 activity: null,
+                text: '',
                 // A finished run has nothing left to ask. Clearing it here as
                 // well means a prompt can never outlive its run and sit on
                 // screen with nothing behind it.
@@ -368,9 +380,6 @@ export const useRunStore = create<RunStore>((set, get) => ({
             },
           };
         });
-        msg.setIsStreaming(false);
-        msg.setStreamingSessionId(null);
-        msg.setStreamingContent('');
         break;
       }
 
@@ -433,6 +442,7 @@ export const useRunStore = create<RunStore>((set, get) => ({
               stepCap: row.step_cap,
               stepsUsed: row.steps_used,
               tools: [],
+              text: '',
               activity: 'Working',
               toolActivity: [],
               // Set just after, from `pending_permissions`.

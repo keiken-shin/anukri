@@ -45,7 +45,7 @@ export function ChatPage() {
   const location = useLocation();
 
   const { sessions, createSession, updateSession } = useSessionStore();
-  const { messagesBySession, activeVariantIds, setActiveVariant, streamingContent, isStreaming, streamingSessionId, fetchMessages, addMessage, setIsStreaming, setStreamingSessionId, stopStreaming } = useMessageStore();
+  const { messagesBySession, activeVariantIds, setActiveVariant, fetchMessages, addMessage } = useMessageStore();
   const { providers, activeModelId, setActiveModel } = useProviderStore();
   // Subscribed, not read through getState: this has to re-render the moment
   // the run stops to ask, and again the moment it is answered.
@@ -53,6 +53,8 @@ export function ChatPage() {
   const pendingPermission = activeRun?.pending ?? null;
   const activeRunId = activeRun?.runId ?? null;
   const activity = activeRun?.activity ?? 'Starting';
+  const answerBusy = activeRun?.status === 'running';
+  const streamingContent = activeRun?.text ?? '';
   const { settings } = useSettingsStore();
   const { projects } = useProjectStore();
   const { models, modelsLoading, reload: reloadModels } = useModels();
@@ -272,8 +274,6 @@ export function ChatPage() {
         activeDraftId: await bringOpenDraft(sid),
       });
     } catch (e) {
-      setIsStreaming(false);
-      setStreamingSessionId(null);
       await addMessage(
         sid,
         'assistant',
@@ -282,7 +282,7 @@ export function ChatPage() {
         userMsg.id
       );
     }
-  }, [activeModelId, sessionId, providers, settings.ollama_host, settings.ollama_num_ctx, createSession, updateSession, addMessage, setIsStreaming, navigate, setStreamingSessionId]);
+  }, [activeModelId, sessionId, providers, settings.ollama_host, settings.ollama_num_ctx, createSession, updateSession, addMessage, navigate]);
 
   // Auto-send an initial prompt passed from the project workspace (one-shot).
   // Gated on activeModelId: on a cold start models may still be loading, and
@@ -340,8 +340,6 @@ export function ChatPage() {
           activeDraftId: await bringOpenDraft(sessionId),
         });
       } catch (e: unknown) {
-        setIsStreaming(false);
-        setStreamingSessionId(null);
         setOldAnswers([]);
         await addMessage(
           sessionId,
@@ -352,7 +350,7 @@ export function ChatPage() {
         );
       }
     }
-  }, [sessionId, activePath, messages, providers, settings.ollama_host, settings.ollama_num_ctx, activeModelId, setIsStreaming, setStreamingSessionId, setActiveVariant, addMessage]);
+  }, [sessionId, activePath, messages, providers, settings.ollama_host, settings.ollama_num_ctx, activeModelId, setActiveVariant, addMessage]);
 
   /**
    * Stop the current run.
@@ -365,12 +363,8 @@ export function ChatPage() {
    */
   const handleStop = useCallback(() => {
     const run = sessionId ? useRunStore.getState().runForSession(sessionId) : undefined;
-    if (run && run.status === 'running') {
-      void useRunStore.getState().cancel(run.runId);
-      return;
-    }
-    stopStreaming();
-  }, [sessionId, stopStreaming]);
+    if (run?.status === 'running') void useRunStore.getState().cancel(run.runId);
+  }, [sessionId]);
 
   const handleEditMessage = useCallback(async (id: string, content: string) => {
     const msg = messages.find(m => m.id === id);
@@ -438,7 +432,6 @@ export function ChatPage() {
     }
     return content ? withSourceList(content, parseSources(sources)) : null;
   }, [activePath]);
-  const answerBusy = isStreaming && streamingSessionId === sessionId;
   // A draft beside the chat has its own Save button and owns Ctrl+S. One
   // Save on screen: two would save different things under the same name.
   const draftOpen = useUiStore((s) => s.draft !== null);
@@ -629,7 +622,7 @@ export function ChatPage() {
                   
                   // If this is the last group and we are streaming for it, pass the streaming content
                   const isLastGroup = groupIdx === groupedMessages.length - 1;
-                  const isStreamingThis = isLastGroup && isStreaming && streamingSessionId === sessionId;
+                  const isStreamingThis = isLastGroup && answerBusy;
 
                   return (
                     <AssistantMessageGroup
@@ -638,7 +631,7 @@ export function ChatPage() {
                       messageIndex={activePath.findIndex(m => m.id === firstMsg.id)}
                       streamingContent={isStreamingThis ? streamingContent : undefined}
                       activity={isStreamingThis ? activity : undefined}
-                      isLast={isLastGroup && !isStreaming}
+                      isLast={isLastGroup && !answerBusy}
                       onRegenerate={handleRegenerate}
                       variantIndex={variantIndex >= 0 ? variantIndex : undefined}
                       totalVariants={totalVariants > 0 ? totalVariants : undefined}
@@ -655,7 +648,7 @@ export function ChatPage() {
                 return null;
               });
             })()}
-            {isStreaming && streamingSessionId === sessionId && filteredPath[filteredPath.length - 1]?.role !== 'assistant' && filteredPath[filteredPath.length - 1]?.role !== 'tool' && (
+            {answerBusy && filteredPath[filteredPath.length - 1]?.role !== 'assistant' && filteredPath[filteredPath.length - 1]?.role !== 'tool' && (
                <AssistantMessageGroup messages={[]} streamingContent={streamingContent} activity={activity} messageIndex={activePath.length} />
             )}
             {runsWithoutAnswer.length > 0 && (
@@ -716,7 +709,7 @@ export function ChatPage() {
           sessionId={sessionId || ''}
           onSend={(c, a) => handleSend(c, a, undefined)}
           onStop={handleStop}
-          isStreaming={isStreaming && streamingSessionId === sessionId}
+          isStreaming={answerBusy}
           models={models}
           selectedModelId={activeModelId}
           onModelChange={setActiveModel}

@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { ChatMessage, LLMProvider, Session, Message } from '@/types';
 import { parseThinking } from '@/utils';
-import { useMessageStore } from '@/stores/messageStore';
+import { useRunStore } from '@/stores/runStore';
 
 const SUMMARY_PROMPT = `You summarize a chat conversation for future reference.
 Write 2-4 sentences capturing the key topics, questions, decisions, and conclusions.
@@ -139,7 +139,7 @@ export async function refreshSiblingSummaries(opts: {
   try {
     const sessions = await invoke<Session[]>('get_project_sessions', { projectId });
     for (const s of sessions.filter((x) => x.id !== currentSessionId && isStale(x))) {
-      if (useMessageStore.getState().isStreaming) return;
+      if (Object.values(useRunStore.getState().runs).some((r) => r.status === 'running')) return;
       const msgs = await invoke<Message[]>('get_messages', { sessionId: s.id });
       if (msgs.length === 0) continue;
       const summary = await summarizeSession(msgs.map((m) => ({ role: m.role, content: m.content })), provider, modelId);
