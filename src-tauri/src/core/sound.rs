@@ -35,15 +35,37 @@ pub fn take(from: &Path, to: &Path, kind: Kind, go_on: &dyn Fn(f64) -> bool) -> 
 }
 
 /// Write what the microphone hears to `to`, as the speech model reads it, until
-/// `go_on` gives false. It gets the seconds so far and how loud it is now, 0 to
-/// 1. The microphone is the one chosen in Windows. Gives the length in seconds.
+/// `go_on` gives false. It gets the seconds so far and the newest piece of
+/// sound. `microphone` is an id from `microphones`; when it is empty or not
+/// connected, the one chosen in Windows is used. Gives the length in seconds.
 #[cfg(windows)]
-pub fn record(to: &Path, go_on: &dyn Fn(f64, f32) -> bool) -> Result<f64, String> {
-    with_com(to, || unsafe { media::record(to, go_on) })
+pub fn record(to: &Path, microphone: &str, go_on: &dyn Fn(f64, &[u8]) -> bool) -> Result<f64, String> {
+    with_com(to, || unsafe { media::record(to, microphone, go_on) })
+}
+
+#[derive(serde::Serialize)]
+pub struct Microphone {
+    pub id: String,
+    pub name: String,
+}
+
+/// The microphones that are connected now. Opens none of them.
+#[cfg(windows)]
+pub fn microphones() -> Result<Vec<Microphone>, String> {
+    in_com(|| unsafe { media::microphones() }).map_err(|e| format!("Windows does not say which microphones there are: {}", e))
 }
 
 #[cfg(windows)]
 fn with_com(to: &Path, work: impl FnOnce() -> Result<f64, String>) -> Result<f64, String> {
+    let done = in_com(work);
+    if done.is_err() {
+        let _ = std::fs::remove_file(to);
+    }
+    done
+}
+
+#[cfg(windows)]
+fn in_com<T>(work: impl FnOnce() -> T) -> T {
     use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED};
     // Each thread that uses it starts it, and it is counted, so this is safe
     // beside the web view, which has a thread of its own.
@@ -51,9 +73,6 @@ fn with_com(to: &Path, work: impl FnOnce() -> Result<f64, String>) -> Result<f64
     let done = work();
     if com {
         unsafe { CoUninitialize() };
-    }
-    if done.is_err() {
-        let _ = std::fs::remove_file(to);
     }
     done
 }
@@ -64,8 +83,13 @@ pub fn take(_: &Path, _: &Path, _: Kind, _: &dyn Fn(f64) -> bool) -> Result<f64,
 }
 
 #[cfg(not(windows))]
-pub fn record(_: &Path, _: &dyn Fn(f64, f32) -> bool) -> Result<f64, String> {
+pub fn record(_: &Path, _: &str, _: &dyn Fn(f64, &[u8]) -> bool) -> Result<f64, String> {
     Err("Anukri can use the microphone only on Windows for now.".into())
+}
+
+#[cfg(not(windows))]
+pub fn microphones() -> Result<Vec<Microphone>, String> {
+    Ok(vec![])
 }
 
 /// How loud a piece of sound is, 0 to 1: the average size of its waves.
@@ -91,15 +115,21 @@ fn wav_header(rate: u32, bytes: u32) -> Vec<u8> {
     h
 }
 
+/// A whole WAV file for the speech model, from its sound.
+pub fn wav(pcm: &[u8]) -> Vec<u8> {
+    [&wav_header(Kind::Wav.rate(), pcm.len() as u32), pcm].concat()
+}
+
 pub const STOPPED: &str = "Stopped.";
 
 #[cfg(windows)]
 mod media {
-    use super::{loudness, wav_header, Kind, STOPPED};
+    use super::{wav_header, Kind, Microphone, STOPPED};
     use std::io::{Seek, SeekFrom, Write};
     use std::path::Path;
-    use windows::core::{Result as Win, HSTRING};
+    use windows::core::{Result as Win, GUID, HSTRING, PWSTR};
     use windows::Win32::Media::MediaFoundation::*;
+    use windows::Win32::System::Com::CoTaskMemFree;
 
     const TICKS: f64 = 10_000_000.0;
 
@@ -217,7 +247,51 @@ mod media {
         Ok(end as f64 / TICKS)
     }
 
-    pub unsafe fn record(to: &Path, go_on: &dyn Fn(f64, f32) -> bool) -> Result<f64, String> {
+    /// Asks Windows for a microphone, of `n` things said about it.
+    unsafe fn any_microphone(n: u32) -> Win<IMFAttributes> {
+        let mut which = None;
+        MFCreateAttributes(&mut which, n)?;
+        let which = which.ok_or_else(windows::core::Error::empty)?;
+        which.SetGUID(&MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE, &MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_AUDCAP_GUID)?;
+        Ok(which)
+    }
+
+    pub unsafe fn microphones() -> Win<Vec<Microphone>> {
+        MFStartup(MF_VERSION, MFSTARTUP_FULL)?;
+        let (mut list, mut n) = (std::ptr::null_mut(), 0u32);
+        MFEnumDeviceSources(&any_microphone(1)?, &mut list, &mut n)?;
+        let word = |m: &IMFActivate, key: &GUID| -> Win<String> {
+            let (mut text, mut len) = (PWSTR::null(), 0u32);
+            m.GetAllocatedString(key, &mut text, &mut len)?;
+            let said = String::from_utf16_lossy(text.as_wide());
+            CoTaskMemFree(Some(text.0 as _));
+            Ok(said)
+        };
+        let mut out = Vec::new();
+        for i in 0..n as usize {
+            // Taken out of the list, so it is let go here.
+            let Some(m) = (*list.add(i)).take() else { continue };
+            if let (Ok(id), Ok(name)) = (word(&m, &MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_AUDCAP_ENDPOINT_ID), word(&m, &MF_DEVSOURCE_ATTRIBUTE_FRIENDLY_NAME)) {
+                out.push(Microphone { id, name });
+            }
+        }
+        CoTaskMemFree(Some(list as _));
+        Ok(out)
+    }
+
+    unsafe fn open(microphone: &str) -> Win<IMFMediaSource> {
+        if !microphone.is_empty() {
+            let which = any_microphone(2)?;
+            which.SetString(&MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_AUDCAP_ENDPOINT_ID, &HSTRING::from(microphone))?;
+            match MFCreateDeviceSource(&which) {
+                Ok(mic) => return Ok(mic),
+                Err(e) => eprintln!("[sound] the chosen microphone: {}. The one of Windows instead.", e),
+            }
+        }
+        MFCreateDeviceSource(&any_microphone(1)?)
+    }
+
+    pub unsafe fn record(to: &Path, microphone: &str, go_on: &dyn Fn(f64, &[u8]) -> bool) -> Result<f64, String> {
         const DENIED: windows::core::HRESULT = windows::core::HRESULT(0x8007_0005_u32 as i32);
         let bad = |e: windows::core::Error| {
             eprintln!("[sound] microphone: {}", e);
@@ -229,11 +303,7 @@ mod media {
         };
         let disk = |e: std::io::Error| format!("The sound could not be saved: {}", e);
         MFStartup(MF_VERSION, MFSTARTUP_FULL).map_err(bad)?;
-        let mut which = None;
-        MFCreateAttributes(&mut which, 1).map_err(bad)?;
-        let which = which.ok_or("Anukri cannot hear a microphone.")?;
-        which.SetGUID(&MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE, &MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_AUDCAP_GUID).map_err(bad)?;
-        let mic = MFCreateDeviceSource(&which).map_err(bad)?;
+        let mic = open(microphone).map_err(bad)?;
 
         const SOUND: u32 = MF_SOURCE_READER_FIRST_AUDIO_STREAM.0 as u32;
         let rate = Kind::Wav.rate();
@@ -246,20 +316,18 @@ mod media {
             loop {
                 let (mut flags, mut sample) = (0u32, None);
                 reader.ReadSample(SOUND, 0, None, Some(&mut flags), None, Some(&mut sample)).map_err(bad)?;
-                let mut loud = 0.0;
+                let mut new = Vec::new();
                 if let Some(s) = sample {
                     let b = s.ConvertToContiguousBuffer().map_err(bad)?;
                     let (mut p, mut n) = (std::ptr::null_mut(), 0u32);
                     b.Lock(&mut p, None, Some(&mut n)).map_err(bad)?;
-                    let pcm = std::slice::from_raw_parts(p, n as usize);
-                    loud = loudness(pcm);
-                    let wrote = f.write_all(pcm);
+                    new = std::slice::from_raw_parts(p, n as usize).to_vec();
                     let _ = b.Unlock();
-                    wrote.map_err(disk)?;
+                    f.write_all(&new).map_err(disk)?;
                     bytes += n;
                 }
                 let ended = flags & (MF_SOURCE_READERF_ENDOFSTREAM.0 | MF_SOURCE_READERF_ERROR.0) as u32 != 0;
-                if !go_on(bytes as f64 / (rate * 2) as f64, loud) || ended {
+                if !go_on(bytes as f64 / (rate * 2) as f64, &new) || ended {
                     break;
                 }
             }
@@ -313,20 +381,27 @@ mod tests {
         assert!((loudness(&[0, 0x80, 0, 0x80]) - 1.0).abs() < 0.01);
     }
 
-    /// Opens the real microphone for one second, and keeps nothing of it.
+    /// Opens the real microphone for half a second, twice, and keeps nothing:
+    /// one that is not connected, so the one of Windows takes over, and the
+    /// first in the list.
     /// `cargo test --lib hear_the_microphone -- --ignored --nocapture`
     #[test]
     #[ignore]
     fn hear_the_microphone() {
         let to = std::env::temp_dir().join(format!("anukri-mic-{}.wav", uuid::Uuid::new_v4()));
-        let (t, first, top) = (std::time::Instant::now(), std::cell::Cell::new(None), std::cell::Cell::new(0f32));
-        let secs = record(&to, &|s, l| {
-            first.set(first.get().or(Some(t.elapsed())));
-            top.set(top.get().max(l));
-            s < 1.0
-        });
-        println!("{secs:?} in {:?}, first sound after {:?}, loudest {}", t.elapsed(), first.get(), top.get());
-        let _ = std::fs::remove_file(to);
+        let all = microphones().unwrap();
+        for m in &all {
+            println!("{} = {}", m.name, m.id);
+        }
+        for id in ["nothing", all[0].id.as_str()] {
+            let (t, top) = (std::time::Instant::now(), std::cell::Cell::new(0f32));
+            let secs = record(&to, id, &|s, pcm| {
+                top.set(top.get().max(loudness(pcm)));
+                s < 0.5
+            });
+            println!("{secs:?} in {:?}, loudest {}", t.elapsed(), top.get());
+            let _ = std::fs::remove_file(&to);
+        }
     }
 
     /// `SOUND_FROM=talk.mp4 cargo test --lib take_a_real_file -- --ignored --nocapture`

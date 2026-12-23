@@ -1258,16 +1258,20 @@ Design approved 2026-12-23 and built the same day on the branch `feat/workspaces
 - T8.18 The side bar, the source panel, the draft panel and the graph panel can be made wider or narrower. **done 2026-12-23.** `SidePanel.tsx`, `ResizeHandle.tsx`, `panelStore.ts`. Drag the edge, or use the arrow keys on it. A double-click gives the first width back. The app remembers each width. The side bar never takes more than 30% of the window.
 - T8.19 Notes are a list, not one box of text. **done 2026-12-23.** `NoteList.tsx`. Click a note to change it, X deletes it with Undo, and a note that Anukri took says when and in which chat. A note saved with "Remember this" does not say where it came from, because that is not recorded.
 - T8.20 Talk instead of type. **done 2026-12-23.** `core/dictate.rs`, `dictationStore.ts`, `Dictation.tsx`.
-  The microphone button in the chat box, or Ctrl M, opens the microphone that is chosen in Windows.
+  The microphone button in the chat box, or Ctrl M, opens the microphone.
+  Settings, under Voice, has the choice of microphone; the first choice is the one Windows uses, and that one also takes over when the chosen one is not connected.
+  With an NVIDIA card the words show about each second while you talk.
+  They can still change: at the end all of it is read once more, with what comes before and after each word.
+  Without such a card the words come only at the end, because the processor needs 10 seconds for 8 seconds of sound.
   Enter or the tick writes the words at the cursor, and Esc throws them away.
   The words are never sent by themselves.
   It uses the voice pack of R1.13, so all of it stays on this computer, and the sound is deleted when the words are written.
   A quiet room gives "heard no words", because the speech model writes "Thank you." for silence.
   Leaving the chat closes the microphone, and the words land in the chat they were said in.
-  Checked in the real app with a recording in place of the microphone (`ANUKRI_MIC_FROM`, debug builds only): no pack, done, cancel, room noise, leaving the chat, a page reload, removal of the pack while talking.
-  The real microphone was opened for one second by a test, and it was heard.
+  Checked in the real app with a recording in place of the microphone (`ANUKRI_MIC_FROM`, debug builds only): no pack, done, cancel, room noise, leaving the chat, a page reload, removal of the pack while talking, 30 seconds of words that come in live, Esc and another chat while they come in.
+  The real microphones were listed, and opened for half a second each by a test, and heard.
   **Not tried:** a person who speaks into the real microphone, and speech in a language other than English.
-  **Not done, on purpose:** no choice of microphone in Anukri, no words on screen while you still talk, and it stops after 10 minutes.
+  It stops by itself after 10 minutes.
 - T8.21 Settings in a clear order, with a search. **done 2026-12-23.** `components/settings/`, one file for each part.
   You: Appearance, Chat, Personas. Anukri: Models, Voice. App: Privacy and data, Shortcuts.
   The search is at the top of the side menu and knows other words for a setting, so "dark" finds Theme.
@@ -1275,7 +1279,7 @@ Design approved 2026-12-23 and built the same day on the branch `feat/workspaces
   Ctrl comma opens Settings.
   The rows and the search read one list, `settings.ts`, and `settings.check.ts` fails when a setting in that list is not on screen.
   New: the language you speak, a button that opens the data folder, and the list of what leaves this computer.
-  **Known limit:** while a persona is being edited, the search does not leave the editor for a setting in the same part.
+  Leaving a persona that is not saved asks first: by the search, the menu, the back arrow, Esc or X. Before, the menu threw the changes away without a word.
 
 ### Carried bugs, not yet scheduled
 - T9.1 Tools toggled before the first message are ignored. **fixed 2026-12-17.** Cause: a chat box with no chat yet keeps its switches under an empty id, and the first message creates the chat under a new id, so the switches were looked up under the wrong key. They now move to the new chat when it is created. Checked in the app: Web search switched on in a new chat, and the model searched on the first message.

@@ -254,6 +254,8 @@ export interface AppSettings {
   default_persona_id: string;
   /** A code such as "en", or "auto". */
   dictation_language: string;
+  /** An id from the `microphones` command. Empty means the one chosen in Windows. */
+  microphone: string;
 }
 
 /** "system" follows the operating system's light or dark mode. */

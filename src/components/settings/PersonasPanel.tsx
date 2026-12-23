@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowLeft, Pencil, Plus, Trash2 } from '@/components/icons';
 import { PERSONA_AVATARS, PersonaAvatar, personaAvatarSrc } from '@/components/personas/PersonaAvatar';
 import { Badge } from '@/components/ui/badge';
@@ -13,6 +13,7 @@ import { useConfirmStore } from '@/stores/confirmStore';
 import { usePersonaStore } from '@/stores/personaStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import type { Persona } from '@/types';
+import { editor, leaveEditor } from './editor';
 import { Setting, Settings } from './Setting';
 
 function PersonaEditor({ persona, onDone }: { persona: Persona | null; onDone: () => void }) {
@@ -20,10 +21,21 @@ function PersonaEditor({ persona, onDone }: { persona: Persona | null; onDone: (
   const [name, setName] = useState(persona?.name ?? '');
   const [description, setDescription] = useState(persona?.description ?? '');
   const [prompt, setPrompt] = useState(persona?.prompt ?? '');
-  const [avatar, setAvatar] = useState(
+  const [firstAvatar] = useState(
     persona?.avatar ?? PERSONA_AVATARS[Math.floor(Math.random() * PERSONA_AVATARS.length)]
   );
+  const [avatar, setAvatar] = useState(firstAvatar);
   const valid = name.trim() && prompt.trim();
+  const changed =
+    name !== (persona?.name ?? '') || description !== (persona?.description ?? '') || prompt !== (persona?.prompt ?? '') || avatar !== firstAvatar;
+
+  // So that Settings asks before it leaves with something not saved.
+  useEffect(() => {
+    editor.open = { changed, close: onDone };
+    return () => {
+      editor.open = null;
+    };
+  }, [changed, onDone]);
 
   const save = async () => {
     if (!valid) return;
@@ -40,7 +52,7 @@ function PersonaEditor({ persona, onDone }: { persona: Persona | null; onDone: (
   return (
     <div className="flex flex-col">
       <div className="mb-6 flex items-center gap-2">
-        <Button variant="ghost" size="icon-sm" onClick={onDone} aria-label="Back to personas">
+        <Button variant="ghost" size="icon-sm" onClick={() => void leaveEditor()} aria-label="Back to personas">
           <ArrowLeft />
         </Button>
         <h2 className="text-lg font-semibold text-foreground">{persona ? 'Edit persona' : 'New persona'}</h2>

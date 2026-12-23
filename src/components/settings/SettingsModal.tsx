@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { Cpu, Keyboard, MessageSquare, Search, Shield, SoundIcon, Sun, Users, X, type Icon } from '@/components/icons';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group';
@@ -8,6 +9,7 @@ import { useUiStore } from '@/stores/uiStore';
 import { cn } from '@/utils';
 import { AppearancePanel } from './AppearancePanel';
 import { ChatPanel } from './ChatPanel';
+import { leaveEditor } from './editor';
 import { ModelsPanel } from './ModelsPanel';
 import { PersonasPanel } from './PersonasPanel';
 import { PrivacyPanel } from './PrivacyPanel';
@@ -44,9 +46,12 @@ export function SettingsModal() {
 
   // Open the part, and when it is drawn, show the setting: in view, lit for a
   // moment, and with the keyboard on it.
-  const go = (id: SettingId) => {
-    setTab(SETTINGS[id].section);
-    setTyped('');
+  const go = async (id: SettingId) => {
+    if (!(await leaveEditor())) return;
+    flushSync(() => {
+      setTab(SETTINGS[id].section);
+      setTyped('');
+    });
     requestAnimationFrame(() => {
       const el = panel.current?.querySelector<HTMLElement>(`[data-setting="${id}"]`);
       if (!el) return;
@@ -65,12 +70,12 @@ export function SettingsModal() {
       setAt((at + (e.key === 'ArrowDown' ? 1 : -1) + hits.length) % hits.length);
     } else if (e.key === 'Enter' && hits[at]) {
       e.preventDefault();
-      go(hits[at]);
+      void go(hits[at]);
     }
   };
 
   return (
-    <Dialog open={settingsOpen} onOpenChange={(open) => !open && closeSettings()}>
+    <Dialog open={settingsOpen} onOpenChange={async (open) => !open && (await leaveEditor()) && closeSettings()}>
       <DialogContent
         className="flex h-[88vh] max-h-[820px] gap-0 overflow-hidden p-0 sm:max-w-[min(64rem,calc(100%-3rem))]"
         // The first Esc takes back the search, the next one closes.
@@ -81,7 +86,7 @@ export function SettingsModal() {
         }}
       >
         <DialogDescription className="sr-only">Changes are saved as you make them.</DialogDescription>
-        <Tabs value={activeTab} onValueChange={setTab} orientation="vertical" className="flex w-full flex-row gap-0">
+        <Tabs value={activeTab} onValueChange={async (id) => (await leaveEditor()) && setTab(id)} orientation="vertical" className="flex w-full flex-row gap-0">
           <div className="flex w-60 shrink-0 flex-col border-r bg-sidebar px-3 pt-5 pb-4">
             <DialogTitle className="mb-3 px-2 text-lg font-semibold">Settings</DialogTitle>
             <InputGroup className="mb-3 h-8 bg-card">
@@ -128,7 +133,7 @@ export function SettingsModal() {
                           if (i === at) el?.scrollIntoView({ block: 'nearest' });
                         }}
                         onMouseMove={() => i !== at && setAt(i)}
-                        onClick={() => go(id)}
+                        onClick={() => void go(id)}
                         className={cn('flex cursor-pointer gap-2.5 rounded-md px-2 py-1.5', i === at && 'bg-sidebar-accent')}
                       >
                         <PartIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />

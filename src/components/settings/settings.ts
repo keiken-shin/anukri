@@ -58,7 +58,7 @@ export const SETTINGS = list({
 
   pack: { section: 'voice', title: 'Voice pack', about: 'What Anukri listens with. It hears the words of a video, and does not look at the picture.', words: 'whisper speech download video audio recording transcribe nvidia' },
   language: { section: 'voice', title: 'The language you speak', about: 'For the microphone in a chat. Choose one if Anukri often mistakes it for another.', words: 'dictation dictate microphone mic talk speak hindi english' },
-  microphone: { section: 'voice', title: 'Microphone', about: 'Anukri uses the one that is chosen in Windows. It is open only while you talk, and the sound is deleted when your words are written.', words: 'mic input dictation record headset' },
+  microphone: { section: 'voice', title: 'Microphone', about: 'It is open only while you talk, and the sound is deleted when your words are written.', words: 'mic input dictation record headset device choose' },
 
   data: { section: 'privacy', title: 'Where your things are', about: 'Your chats, documents, notes and settings are in one folder on this computer.', words: 'folder storage database backup files location path export' },
   leaves: { section: 'privacy', title: 'What leaves this computer', words: 'internet network online web search cloud send private offline' },

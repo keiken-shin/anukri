@@ -377,6 +377,17 @@ pub async fn hear(app: &AppHandle, work: &Work, language: &str, go_on: &(dyn Fn(
     }
 }
 
+/// The same on the graphics card only. For words while somebody talks, the
+/// processor is too slow: 10 seconds for 8 seconds of sound.
+pub async fn hear_fast(app: &AppHandle, work: &Work, language: &str, go_on: &(dyn Fn(f64) -> bool + Send + Sync)) -> Result<Vec<Line>, String> {
+    run(&home(app)?, &work.0, language, true, go_on).await
+}
+
+/// Is there a card for `hear_fast`?
+pub fn fast() -> bool {
+    has_nvidia()
+}
+
 impl Drop for Work {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);

@@ -24,7 +24,7 @@ import { useUiStore } from '@/stores/uiStore';
 import { DOC_EXTS, IMAGE_EXTS, RECORDING_EXTS, indexDocument, isRecording, readRecording } from '@/services/documents';
 import { useVoiceStore } from '@/stores/voiceStore';
 import { useDictationStore } from '@/stores/dictationStore';
-import { DictationBar } from './Dictation';
+import { DictatedWords, DictationBar } from './Dictation';
 import type { ModelInfo, Attachment } from '@/types';
 
 const LINK = /\bhttps?:\/\/\S+\.\S|\bwww\.\S+\.\S/i;
@@ -472,7 +472,7 @@ export function ChatInput({
           }}
           onKeyDown={handleKeyDown}
           onPaste={handlePaste}
-          placeholder={placeholder}
+          placeholder={dictating ? '' : placeholder}
           disabled={disabled}
           rows={1}
           aria-label="Message"
@@ -492,7 +492,8 @@ export function ChatInput({
           </InputGroupAddon>
         )}
         {dictating && (
-          <InputGroupAddon align="block-end" className="px-3 pb-3">
+          <InputGroupAddon align="block-end" className="flex-col items-stretch gap-2 px-3 pb-3">
+            <DictatedWords />
             <DictationBar onDone={() => void endDictation()} />
           </InputGroupAddon>
         )}

@@ -209,6 +209,7 @@ pub fn run() {
             core::docs::read_recording,
             core::voice::recording_piece,
             core::voice::voice_pack,
+            core::dictate::microphones,
             core::dictate::dictate_start,
             core::dictate::dictate_stop,
             core::voice::voice_pack_get,

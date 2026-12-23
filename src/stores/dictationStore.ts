@@ -2,7 +2,6 @@ import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { useComposerStore } from './composerStore';
-import { useSettingsStore } from './settingsStore';
 import { useVoiceStore } from './voiceStore';
 import { insertWords } from '@/utils/insertWords';
 
@@ -17,6 +16,8 @@ interface DictationStore {
   state: 'starting' | 'listening' | 'writing';
   secs: number;
   levels: number[];
+  /** What you said so far. It can still change, and needs an NVIDIA card. */
+  words: string;
   error: { key: string; text: string } | null;
 
   start: (key: string) => Promise<void>;
@@ -29,7 +30,7 @@ interface DictationStore {
   clearError: () => void;
 }
 
-const REST = { key: null, state: 'starting', secs: 0, levels: [] } as const;
+const REST = { key: null, state: 'starting', secs: 0, levels: [], words: '' } as const;
 
 export const useDictationStore = create<DictationStore>((set, get) => ({
   ...REST,
@@ -58,9 +59,11 @@ export const useDictationStore = create<DictationStore>((set, get) => ({
     if (key === null || state !== 'listening') return null;
     set({ state: 'writing' });
     try {
-      const words = await invoke<string | null>('dictate_stop', {
-        keep: true,
-        language: useSettingsStore.getState().settings.dictation_language,
+      const words = await invoke<string | null>('dictate_stop', { keep: true }).catch((e) => {
+        // Better the words that were on screen than none.
+        const shown = get().words;
+        if (!shown) throw e;
+        return shown;
       });
       if (!words || get().key !== key) return null;
       let end = 0;
@@ -95,4 +98,8 @@ void listen<{ secs: number; level: number }>('dictating', ({ payload }) => {
   if (s.state !== 'listening') return;
   useDictationStore.setState({ secs: payload.secs, levels: [...s.levels, payload.level].slice(-BARS) });
   if (payload.secs >= LONGEST - 1) void s.finish(() => null);
+});
+
+void listen<string>('dictated', ({ payload }) => {
+  if (useDictationStore.getState().key !== null) useDictationStore.setState({ words: payload });
 });

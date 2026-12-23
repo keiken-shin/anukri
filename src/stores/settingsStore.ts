@@ -14,6 +14,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   default_model: '',
   default_persona_id: 'default-assistant',
   dictation_language: 'auto',
+  microphone: '',
 };
 
 interface SettingsStore {

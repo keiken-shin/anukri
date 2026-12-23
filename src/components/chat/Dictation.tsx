@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { Check, X } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { InputGroupButton } from '@/components/ui/input-group';
@@ -41,5 +42,20 @@ export function DictationBar({ onDone }: { onDone: () => void }) {
         {state === 'listening' ? <Check /> : <Spinner />}
       </InputGroupButton>
     </div>
+  );
+}
+
+/** What you said so far. Not in the message yet, because it can still change. */
+export function DictatedWords() {
+  const words = useDictationStore((s) => s.words);
+  const box = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    box.current?.scrollTo({ top: box.current.scrollHeight });
+  }, [words]);
+  if (!words) return null;
+  return (
+    <p ref={box} className="max-h-28 overflow-y-auto px-1 text-sm leading-relaxed font-normal text-muted-foreground">
+      {words}
+    </p>
   );
 }
