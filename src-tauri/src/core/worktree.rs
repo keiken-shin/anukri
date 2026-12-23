@@ -139,7 +139,7 @@ pub async fn usable(project: &Path) -> Result<(), String> {
     let out = git(project, &["rev-parse", "--git-dir"]).await?;
     if !out.ok() {
         return Err(
-            "This project folder is not a git repository, so there is no safe place to make \
+            "This workspace folder is not a git repository, so there is no safe place to make \
              changes. Run `git init` in it and make one commit first."
                 .into(),
         );
@@ -362,7 +362,7 @@ pub fn project_of_run(app: &tauri::AppHandle, run_id: &str) -> Result<PathBuf, S
 
     crate::core::ledger::workspace_root_for_session(&db, &session_id)
         .and_then(|r| std::fs::canonicalize(r).ok())
-        .ok_or_else(|| "That run's chat no longer has a project folder.".to_string())
+        .ok_or_else(|| "That run's chat no longer has a workspace folder.".to_string())
 }
 
 /// The runs of a chat whose scratch copy still waits for an answer, oldest

@@ -111,13 +111,13 @@ impl PathError {
     pub fn message(&self) -> &'static str {
         match self {
             PathError::NoWorkspace => {
-                "This session has no project folder, so file tools are unavailable."
+                "This session has no workspace folder, so file tools are unavailable."
             }
             PathError::Absolute => {
-                "Use a path relative to the project folder, not an absolute path."
+                "Use a path relative to the workspace folder, not an absolute path."
             }
-            PathError::Escapes => "That path is outside the project folder.",
-            PathError::Missing => "No such file or folder in the project.",
+            PathError::Escapes => "That path is outside the workspace folder.",
+            PathError::Missing => "No such file or folder in the workspace.",
         }
     }
 }
@@ -253,7 +253,7 @@ pub async fn execute(name: &str, args: &Value, ctx: &ToolContext, db: &Database)
             if ctx.worktree.is_none() {
                 json!({
                     "error": "There is no scratch copy of the project for this run, so nothing can be changed. \
-                              The project folder must be a git repository with at least one commit."
+                              The workspace folder must be a git repository with at least one commit."
                 })
             } else {
                 edit::run(n, args, ctx).await

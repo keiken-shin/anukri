@@ -7,32 +7,39 @@ interface GraphStore {
   nodes: GraphNode[];
   edges: GraphEdge[];
   loading: boolean;
+  /** Whose graph is loaded: a workspace, or undefined for all that is shared. */
+  scope: string | undefined;
 
   fetchGraph: (projectId?: string) => Promise<void>;
+  /** Read the same one again: the app has added to it. */
+  refresh: () => Promise<void>;
   addNode: (label: string, category: NodeCategory, x?: number, y?: number, projectId?: string, metadata?: string) => Promise<GraphNode>;
   addEdge: (sourceId: string, targetId: string, label?: string, projectId?: string) => Promise<GraphEdge>;
   updateNodePositions: (positions: { id: string; x: number; y: number }[]) => Promise<void>;
-  updateNodeMetadata: (id: string, metadata: string) => Promise<void>;
   deleteNode: (id: string) => Promise<void>;
   deleteEdge: (id: string) => Promise<void>;
-  importGraphData: (nodes: Omit<GraphNode, 'id' | 'created_at' | 'updated_at'>[], edges: { source_id: string; target_id: string; label?: string }[]) => Promise<void>;
 }
 
 export const useGraphStore = create<GraphStore>((set, get) => ({
   nodes: [],
   edges: [],
   loading: false,
+  scope: undefined,
 
   fetchGraph: async (projectId?: string) => {
-    set({ loading: true });
+    set({ loading: true, scope: projectId });
     try {
       const data = await invoke<{ nodes: GraphNode[]; edges: GraphEdge[] }>('get_graph_data', { projectId });
+      // Another page asked for another one meanwhile.
+      if (get().scope !== projectId) return;
       set({ nodes: data.nodes, edges: data.edges, loading: false });
     } catch (e) {
       console.error('Failed to fetch graph:', e);
       set({ loading: false });
     }
   },
+
+  refresh: () => get().fetchGraph(get().scope),
 
   addNode: async (label, category, x = 0, y = 0, projectId?: string, metadata?: string) => {
     const color = NODE_CATEGORY_COLORS[category];
@@ -61,13 +68,6 @@ export const useGraphStore = create<GraphStore>((set, get) => ({
     }));
   },
 
-  updateNodeMetadata: async (id, metadata) => {
-    await invoke('update_node_metadata', { id, metadata });
-    set((state) => ({
-      nodes: state.nodes.map((n) => (n.id === id ? { ...n, metadata } : n)),
-    }));
-  },
-
   deleteNode: async (id) => {
     await invoke('delete_graph_node', { id });
     set((state) => ({
@@ -79,17 +79,5 @@ export const useGraphStore = create<GraphStore>((set, get) => ({
   deleteEdge: async (id) => {
     await invoke('delete_graph_edge', { id });
     set((state) => ({ edges: state.edges.filter((e) => e.id !== id) }));
-  },
-
-  importGraphData: async (nodes, edges) => {
-    for (const n of nodes) {
-      await get().addNode(n.label, n.category, n.x, n.y);
-    }
-    const currentNodes = get().nodes;
-    for (const e of edges) {
-      const src = currentNodes.find((n) => n.id === e.source_id);
-      const tgt = currentNodes.find((n) => n.id === e.target_id);
-      if (src && tgt) await get().addEdge(src.id, tgt.id, e.label);
-    }
   },
 }));

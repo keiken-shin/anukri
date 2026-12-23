@@ -36,7 +36,7 @@ export function AppShell() {
 
   // Only show the graph panel when on a chat route (the workspace has its own graph tab)
   const showPanel = location.pathname.startsWith('/chat');
-  const showDraft = showPanel || /^\/(drafts|projects\/)/.test(location.pathname);
+  const showDraft = showPanel || /^\/(drafts|workspaces\/)/.test(location.pathname);
   // A draft set to fill the page takes the page's place, until it is closed
   // or set back beside it.
   const draftOpen = useUiStore((s) => s.draft !== null);
@@ -68,7 +68,8 @@ export function AppShell() {
               window, and the part off screen could not be reached. */}
           <div className="flex min-h-0 min-w-0 flex-1 gap-2 p-2 pl-0">
             <main className={cn('relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm', draftFills && 'hidden')}>
-              <div className="flex-1 overflow-y-auto">
+              {/* Every page scrolls by itself: see `Page`. */}
+              <div className="min-h-0 flex-1">
                 {/* Pages load on first visit (App.tsx). Loading is from disk and
                     takes a moment, so nothing is drawn meanwhile, not a spinner. */}
                 <Suspense fallback={null}>
@@ -89,7 +90,7 @@ export function AppShell() {
                 same place as the graph, and the store never opens both. */}
             {showPanel && <ProofPanel />}
 
-            {/* A draft: on a chat, on a project, and in the library. Same slot again. */}
+            {/* A draft: on a chat, in a workspace, and in the library. Same slot again. */}
             {showDraft && draftOpen && (
               <Suspense fallback={null}>
                 <DraftPanel />

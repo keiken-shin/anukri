@@ -1,0 +1,78 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useParams, useSearchParams } from 'react-router-dom';
+import { Settings } from '@/components/icons';
+import { Nothing, Page, PageHeader } from '@/components/common/Page';
+import { ChatsTab } from '@/components/workspace/ChatsTab';
+import { KnowledgeTab } from '@/components/workspace/KnowledgeTab';
+import { SettingsDialog } from '@/components/workspace/SettingsDialog';
+import { SourcesTab } from '@/components/workspace/SourcesTab';
+import { Button } from '@/components/ui/button';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useProjectStore } from '@/stores/projectStore';
+import { useSessionStore } from '@/stores/sessionStore';
+
+const TABS = { chats: 'Chats', sources: 'Sources', knowledge: 'Knowledge' };
+
+/** One workspace (T8.7): what was said, what it reads, and what it knows. */
+export function WorkspacePage() {
+  const { workspaceId: id = '' } = useParams();
+  // In the address, so another page can link to a tab, and Back returns to it.
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('tab') ?? 'chats';
+  const [settings, setSettings] = useState(false);
+
+  const { projects, loading, touchProject, filesByProject, fetchProjectFiles } = useProjectStore();
+  const sessions = useSessionStore((s) => s.sessions);
+  const workspace = projects.find((p) => p.id === id);
+  const chats = useMemo(() => sessions.filter((s) => s.project_id === id), [sessions, id]);
+  const files = filesByProject[id] ?? [];
+
+  useEffect(() => {
+    setSettings(false);
+    touchProject(id);
+    fetchProjectFiles(id);
+    useSessionStore.getState().fetchProjectSessions(id);
+  }, [id, touchProject, fetchProjectFiles]);
+
+  if (!workspace) return <Page>{!loading && <Nothing>This workspace is not there any more.</Nothing>}</Page>;
+
+  return (
+    <Page>
+      <PageHeader
+        className="mb-5"
+        title={workspace.name}
+        description={
+          [workspace.description, workspace.isolated ? 'Isolated memory' : 'Shared memory'].filter(Boolean).join(' · ')
+        }
+        actions={
+          <Button variant="ghost" onClick={() => setSettings(true)} className="-mr-3 text-muted-foreground">
+            <Settings />
+            Settings
+          </Button>
+        }
+      />
+      <Tabs value={tab} onValueChange={(v) => setParams({ tab: v }, { replace: true })} className="gap-0">
+        <TabsList variant="line" className="mb-7 h-auto w-full justify-start gap-6 border-b p-0">
+          {Object.entries(TABS).map(([value, label]) => (
+            <TabsTrigger key={value} value={value} className="flex-none px-0 pt-0 pb-2.5 group-data-[orientation=horizontal]/tabs:after:-bottom-px">
+              {label}
+              {value === 'sources' && files.length > 0 && (
+                <span className="text-xs font-normal text-muted-foreground tabular-nums">{files.length}</span>
+              )}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <TabsContent value="chats">
+          <ChatsTab workspaceId={id} chats={chats} />
+        </TabsContent>
+        <TabsContent value="sources">
+          <SourcesTab project={workspace} files={files} />
+        </TabsContent>
+        <TabsContent value="knowledge">
+          <KnowledgeTab key={`${id}-${workspace.isolated}`} workspace={workspace} />
+        </TabsContent>
+      </Tabs>
+      {settings && <SettingsDialog workspace={workspace} onClose={() => setSettings(false)} />}
+    </Page>
+  );
+}

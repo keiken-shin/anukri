@@ -195,17 +195,6 @@ pub async fn create_graph_node(input: CreateNodeInput, db: State<'_, Database>) 
 }
 
 #[tauri::command]
-pub async fn update_node_metadata(id: String, metadata: String, db: State<'_, Database>) -> Result<(), String> {
-    let conn = db.conn.lock().map_err(|e| e.to_string())?;
-    let now = crate::core::now_rfc3339();
-    conn.execute(
-        "UPDATE graph_nodes SET metadata = ?1, updated_at = ?2 WHERE id = ?3",
-        params![metadata, now, id],
-    ).map_err(|e| e.to_string())?;
-    Ok(())
-}
-
-#[tauri::command]
 pub async fn create_graph_edge(input: CreateEdgeInput, db: State<'_, Database>) -> Result<GraphEdge, String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let id = uuid::Uuid::new_v4().to_string();

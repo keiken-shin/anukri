@@ -1,26 +1,20 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { invoke } from '@tauri-apps/api/core';
-import { MessageSquare, MoreHorizontal, Search, SquarePen, Trash2 } from '@/components/icons';
+import { MessageSquare, Search, SquarePen, Trash2 } from '@/components/icons';
 import { toast } from 'sonner';
-import { PageHeader } from '@/components/common/PageHeader';
-import { Button } from '@/components/ui/button';
+import { Nothing, Page, PageHeader } from '@/components/common/Page';
+import { List, ListRow } from '@/components/common/ListRow';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import { KINDS, kindOf } from '@/components/drafts/kinds';
 import { useConfirmStore } from '@/stores/confirmStore';
 import { useDraftStore, type Draft } from '@/stores/draftStore';
 import { useProjectStore } from '@/stores/projectStore';
 import { useSessionStore } from '@/stores/sessionStore';
 import { useUiStore } from '@/stores/uiStore';
-import { cn, formatRelativeTime } from '@/utils';
+import { formatRelativeTime } from '@/utils';
 
 const ALL = 'all';
 
@@ -88,14 +82,13 @@ export function DraftsPage() {
   const filtered = project !== ALL || kind !== ALL || query !== '';
 
   return (
-    <div className="max-w-4xl px-12 py-12">
+    <Page>
       <PageHeader
-        label="Workspace"
         title="Drafts"
-        description="The longer things the model wrote for you, with every version. A draft stays here when its chat is deleted, and you can take it into any chat."
+        description="The longer things the model wrote for you, with every version. A draft stays when its chat is deleted."
       />
 
-      <div className="mb-6 flex flex-wrap items-center gap-2">
+      <div className="mb-4 flex flex-wrap items-center gap-2">
         <div className="relative min-w-48 flex-1 basis-48 sm:max-w-xs">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -125,11 +118,11 @@ export function DraftsPage() {
           </Select>
           {projects.length > 0 && (
             <Select value={project} onValueChange={setProject}>
-              <SelectTrigger className="w-44" aria-label="Project">
+              <SelectTrigger className="w-44" aria-label="Workspace">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={ALL}>All projects</SelectItem>
+                <SelectItem value={ALL}>All workspaces</SelectItem>
                 {projects.map((p) => (
                   <SelectItem key={p.id} value={p.id}>
                     {p.name}
@@ -142,61 +135,35 @@ export function DraftsPage() {
       </div>
 
       {drafts === null ? null : drafts.length === 0 ? (
-        <div className="py-16 text-center text-sm text-muted-foreground">
+        <Nothing>
           {filtered
             ? 'No drafts match.'
             : 'No drafts yet. When the model writes something longer for you, such as a report or a page, it is kept here.'}
-        </div>
+        </Nothing>
       ) : (
-        <div className="divide-y divide-border">
+        <List>
           {drafts.map((d) => {
             const spec = kindOf(d.kind);
-            const Icon = spec.icon;
             const where = projectName(d.project_id);
             return (
-              <div
+              <ListRow
                 key={d.id}
-                role="button"
-                tabIndex={0}
-                onClick={() => openDraft({ id: d.id })}
-                onKeyDown={(e) => {
-                  if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
-                    e.preventDefault();
-                    openDraft({ id: d.id });
-                  }
-                }}
-                className={cn(
-                  '-mx-3 flex cursor-pointer items-center gap-3 rounded-md px-3 py-3 outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring',
-                  openId === d.id && 'bg-accent',
-                )}
-              >
-                <div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-                  <Icon className="size-4" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm font-medium">{d.title}</div>
-                  <div className="truncate text-xs text-muted-foreground">
-                    {spec.label}
-                    {d.language && ` · ${d.language}`} · Version {d.latest}
-                    {where && ` · ${where}`} · {d.origin_title ? `from "${d.origin_title}"` : 'from a deleted chat'}
-                  </div>
-                </div>
-                <div className="w-16 shrink-0 text-right text-xs text-muted-foreground tabular-nums">
-                  {formatRelativeTime(d.updated_at)} ago
-                </div>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      className="shrink-0 text-muted-foreground"
-                      aria-label={`More for ${d.title}`}
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <MoreHorizontal />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
+                icon={spec.icon}
+                title={d.title}
+                detail={[
+                  spec.label,
+                  d.language,
+                  `Version ${d.latest}`,
+                  where,
+                  d.origin_title ? `from "${d.origin_title}"` : 'from a deleted chat',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+                end={`${formatRelativeTime(d.updated_at)} ago`}
+                active={openId === d.id}
+                onOpen={() => openDraft({ id: d.id })}
+                menu={
+                  <>
                     {d.origin_session_id && (
                       <DropdownMenuItem onSelect={() => navigate(`/chat/${d.origin_session_id}`)}>
                         <MessageSquare />
@@ -212,13 +179,13 @@ export function DraftsPage() {
                       <Trash2 />
                       Delete
                     </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </div>
+                  </>
+                }
+              />
             );
           })}
-        </div>
+        </List>
       )}
-    </div>
+    </Page>
   );
 }

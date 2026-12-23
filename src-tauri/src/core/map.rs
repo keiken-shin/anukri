@@ -767,7 +767,7 @@ pub async fn get_code_map(
         )
         // Not the database's own words. "Query returned no rows" is true and
         // useless on screen.
-        .map_err(|_| "That project is not there any more.".to_string())?
+        .map_err(|_| "That workspace is not there any more.".to_string())?
     };
 
     let Some(root) = root.filter(|r| !r.trim().is_empty()) else {
@@ -777,7 +777,7 @@ pub async fn get_code_map(
     };
     let root = std::path::PathBuf::from(root);
     if !root.is_dir() {
-        return Err("That project folder is not there any more.".into());
+        return Err("That workspace folder is not there any more.".into());
     }
 
     // This is an async command, so it runs on Tauri's runtime and not on the

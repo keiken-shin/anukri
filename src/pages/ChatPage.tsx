@@ -8,7 +8,7 @@ import { Pencil, Trash2, WorkspaceIcon, ArrowDown, ChevronDown, ListPlus } from 
 import { ChatInput } from '@/components/chat/ChatInput';
 import { UserMessage } from '@/components/chat/MessageBubbles';
 import { AssistantMessageGroup } from '@/components/chat/AssistantMessageGroup';
-import { SectionLabel } from '@/components/common/PageHeader';
+import { COLUMN, SCROLL } from '@/components/common/Page';
 import { toolsOf, useSessionStore } from '@/stores/sessionStore';
 import { boxKey, useComposerStore } from '@/stores/composerStore';
 import { useMessageStore } from '@/stores/messageStore';
@@ -28,7 +28,7 @@ import { useProjectStore } from '@/stores/projectStore';
 import { refreshSiblingSummaries, nameSession } from '@/services/sessionContext';
 import { useModels } from '@/hooks/useModels';
 import type { Message, ChatMessage } from '@/types';
-import { autoTitle, parseThinking } from '@/utils';
+import { autoTitle, cn, parseThinking } from '@/utils';
 import { ROOT, threadOf } from '@/utils/thread';
 
 import { providerRegistry } from '@/providers/registry';
@@ -48,15 +48,14 @@ const PROMPT_SUGGESTIONS = [
 
 function ChatWelcome({ onSuggestion }: { onSuggestion: (text: string, attach: boolean) => void }) {
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center px-8 py-12">
-      <SectionLabel className="mb-3">Anukri</SectionLabel>
+    <div className={cn(COLUMN, 'flex flex-1 flex-col justify-center py-12')}>
       <h1 className="page-title mb-3">Let&apos;s get started.</h1>
       <p className="text-[15px] text-muted-foreground leading-relaxed mb-10 max-w-lg">
         A private workspace for reading and writing with language models. Ask questions about long documents, then write new ones from them. Your chats and documents are stored on this computer.
       </p>
 
       <div>
-        <SectionLabel className="mb-3 block">Begin with</SectionLabel>
+        <h2 className="section-label mb-3">Begin with</h2>
         <ItemGroup className="gap-2">
           {PROMPT_SUGGESTIONS.map((s) => (
             <Item key={s.label} asChild variant="outline" size="sm" className="bg-card hover:bg-accent">
@@ -102,6 +101,8 @@ export function ChatPage() {
   // that is when its step count and status become final.
   const [runRows, setRunRows] = useState<RunRow[]>([]);
   const [runsRead, setRunsRead] = useState(0);
+  // What the app kept from an answer is known a little after the answer.
+  const learned = useRunStore((s) => s.learned);
   const runStatus = activeRun?.status;
   useEffect(() => {
     if (!sessionId) {
@@ -119,7 +120,7 @@ export function ChatPage() {
     return () => {
       live = false;
     };
-  }, [sessionId, runStatus, runsRead]);
+  }, [sessionId, runStatus, runsRead, learned]);
 
   // Runs whose changes still wait for an answer, asked from Rust so they are
   // offered again after a restart. A run that is still going is not in it:
@@ -140,7 +141,7 @@ export function ChatPage() {
   const runById = useMemo(() => new Map(runRows.map((r) => [r.id, r])), [runRows]);
 
   // The small jobs after an answer: name the chat (T5.5), and summarize the
-  // project's other chats for the next question. After, not before: they need
+  // workspace's other chats for the next question. After, not before: they need
   // the same model server, and nobody should wait for them.
   const namedRef = useRef<Set<string>>(new Set());
   useEffect(() => {
@@ -543,7 +544,7 @@ export function ChatPage() {
                 <>
                   <BreadcrumbItem>
                     <BreadcrumbLink asChild>
-                      <Link to={`/projects/${project.id}`} className="flex items-center gap-1.5">
+                      <Link to={`/workspaces/${project.id}`} className="flex items-center gap-1.5">
                         <WorkspaceIcon className="size-3.5" />
                         {project.name}
                       </Link>
@@ -622,7 +623,7 @@ export function ChatPage() {
       {/* Messages / Welcome */}
       <div 
         ref={scrollContainerRef}
-        className="flex-1 overflow-y-auto relative"
+        className={cn('relative flex-1', SCROLL)}
         onScroll={handleScroll}
       >
         {!hasMessages ? (
@@ -632,7 +633,7 @@ export function ChatPage() {
             />
           </div>
         ) : (
-          <div className="px-8 py-8 max-w-3xl mx-auto w-full">
+          <div className={cn(COLUMN, 'py-8')}>
             {(() => {
               const groupedMessages: { type: 'user' | 'assistant_group', msg?: Message, messages?: Message[], index: number }[] = [];
               let currentGroup: { type: 'assistant_group', messages: Message[], index: number } | null = null;
@@ -737,6 +738,9 @@ export function ChatPage() {
         )}
       </div>
 
+      {/* Everything that waits for the person stands in one place: above the
+          box, in the same column, one card under the other. */}
+      <div className={cn(COLUMN, 'relative flex shrink-0 flex-col gap-2 pt-3 pb-6')}>
       {/* The plan, which the model and the person share. Re-read after every
           step, because the model rewrites it as it works. */}
       {sessionId && (
@@ -760,8 +764,6 @@ export function ChatPage() {
         <ChangesReview key={id} runId={id} onChecked={() => setRunsRead((n) => n + 1)} />
       ))}
 
-      {/* Chat Input */}
-      <div className="relative mx-auto w-full max-w-3xl px-8 pt-4 pb-6">
         {showScrollButton && hasMessages && (
           <Button
             variant="outline"

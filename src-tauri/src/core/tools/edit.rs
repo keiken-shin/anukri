@@ -47,7 +47,7 @@ pub fn definitions() -> Vec<Value> {
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "path": { "type": "string", "description": "Path relative to the project folder." },
+                        "path": { "type": "string", "description": "Path relative to the workspace folder." },
                         "old_text": { "type": "string", "description": "The exact text to replace. Must appear exactly once." },
                         "new_text": { "type": "string", "description": "What to put in its place. Empty string deletes the old text." }
                     },
@@ -64,7 +64,7 @@ pub fn definitions() -> Vec<Value> {
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "path": { "type": "string", "description": "Path relative to the project folder." },
+                        "path": { "type": "string", "description": "Path relative to the workspace folder." },
                         "content": { "type": "string", "description": "The whole contents of the file." }
                     },
                     "required": ["path", "content"]
@@ -75,7 +75,7 @@ pub fn definitions() -> Vec<Value> {
             "type": "function",
             "function": {
                 "name": COMMAND,
-                "description": "Run one command in the project folder, such as the tests or the \
+                "description": "Run one command in the workspace folder, such as the tests or the \
                                 build. One command only: pipes, redirection and chaining are not \
                                 available, and no shell is used.",
                 "parameters": {
@@ -185,7 +185,7 @@ fn edit_file(args: &Value, ctx: &ToolContext) -> Value {
                 Ok(()) => json!({
                     "path": display_path(ctx, &resolved),
                     "changed": true,
-                    "note": "The change is in a scratch copy of the project. Nothing has been changed in the project folder yet."
+                    "note": "The change is in a scratch copy of the project. Nothing has been changed in the workspace folder yet."
                 }),
                 Err(e) => json!({ "error": format!("Could not write the file: {}", e) }),
             }
@@ -223,7 +223,7 @@ fn write_file(args: &Value, ctx: &ToolContext) -> Value {
         Ok(()) => json!({
             "path": display_path(ctx, &target),
             "created": !existed,
-            "note": "The change is in a scratch copy of the project. Nothing has been changed in the project folder yet."
+            "note": "The change is in a scratch copy of the project. Nothing has been changed in the workspace folder yet."
         }),
         Err(e) => json!({ "error": format!("Could not write the file: {}", e) }),
     }
@@ -234,7 +234,7 @@ async fn run_command(args: &Value, ctx: &ToolContext) -> Value {
         return json!({ "error": "run_command needs a `command`." });
     };
     let Some(root) = ctx.root.as_ref() else {
-        return json!({ "error": "This chat has no project folder, so there is nowhere to run a command." });
+        return json!({ "error": "This chat has no workspace folder, so there is nowhere to run a command." });
     };
 
     // Parsed here as well as in the gate, because this is the thing that is

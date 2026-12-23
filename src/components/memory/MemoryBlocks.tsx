@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { MemoryIcon, Undo2 } from '@/components/icons';
+import { Undo2 } from '@/components/icons';
 import { toast } from 'sonner';
 import { cn } from '@/utils';
 import { useSavedText } from '@/hooks/useSavedText';
+import { useRunStore } from '@/stores/runStore';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
-import { Field, FieldDescription, FieldGroup, FieldLabel, FieldSeparator } from '@/components/ui/field';
+import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { SaveState } from './SaveState';
 
 /**
@@ -30,20 +31,50 @@ export interface Block {
   history: number;
 }
 
-const NAMES: Record<string, { title: string; help: string }> = {
-  user_facts: { title: 'About you', help: 'Things about you worth keeping. Shared by every chat, in a project or not.' },
-  task_state: { title: 'Where the work stands', help: 'What is done and what is next, so the next chat knows.' },
-  // Retired: only a note from before is still shown, so it can be moved.
-  persona: {
-    title: 'How the model behaves (old note)',
-    help: 'Still sent to the model. Instructions and personas now do this job: move the text there, then empty this.',
-  },
-};
-
 type Where = { sessionId: string | null; projectId: string | null };
+type Name = { title: string; help: string };
 
-function BlockField({ block, where, onChange }: { block: Block; where: Where; onChange: (b: Block) => void }) {
-  const { title, help } = NAMES[block.label] ?? { title: block.label, help: '' };
+function nameOf(label: string, where: Where, isolated: boolean): Name {
+  switch (label) {
+    case 'user_facts':
+      return {
+        title: 'About you',
+        help: !where.projectId
+          ? 'Your work, your tools, and how you like your answers. Every chat sees this, but not the ones in isolated workspaces.'
+          : isolated
+            ? 'Only the chats in this workspace see this.'
+            : 'The same note as on the Memory page. Every chat sees it.',
+      };
+    case 'task_state':
+      return {
+        title: 'About the work',
+        help: where.projectId
+          ? 'What was decided, what is done and what is next.'
+          : 'For chats outside a workspace. A workspace has its own.',
+      };
+    // Retired: only a note from before is still shown, so it can be moved.
+    case 'persona':
+      return {
+        title: 'How the model behaves (old note)',
+        help: 'Still sent to the model. Instructions and personas now do this job: move the text there, then empty this.',
+      };
+    default:
+      return { title: label, help: '' };
+  }
+}
+
+function BlockField({
+  block,
+  where,
+  isolated,
+  onChange,
+}: {
+  block: Block;
+  where: Where;
+  isolated: boolean;
+  onChange: (b: Block) => void;
+}) {
+  const { title, help } = nameOf(block.label, where, isolated);
   const id = `memory-${block.label}`;
   const { value, change, state, error } = useSavedText(`memory:${block.id}`, block.content, async (content) => {
     if ([...content].length > block.char_cap) throw new Error('it is too long. Make it shorter.');
@@ -64,9 +95,12 @@ function BlockField({ block, where, onChange }: { block: Block; where: Where; on
     <Field data-invalid={over || undefined}>
       <div className="flex items-baseline justify-between">
         <FieldLabel htmlFor={id}>{title}</FieldLabel>
-        <span className={cn('text-xs tabular-nums', over ? 'text-destructive' : 'text-muted-foreground')}>
-          {used} / {block.char_cap}
-        </span>
+        {/* A count matters only when the note is nearly full. */}
+        {used > block.char_cap * 0.8 && (
+          <span className={cn('text-xs tabular-nums', over ? 'text-destructive' : 'text-muted-foreground')}>
+            {used} / {block.char_cap}
+          </span>
+        )}
       </div>
       <FieldDescription>{help}</FieldDescription>
       <Textarea
@@ -76,33 +110,37 @@ function BlockField({ block, where, onChange }: { block: Block; where: Where; on
         rows={4}
         spellCheck={false}
         aria-invalid={over || undefined}
-        placeholder="Empty. Nothing from this note goes to the model."
+        placeholder="Nothing yet"
         className="resize-y"
       />
-      <div className="flex min-h-8 items-center gap-3">
-        <SaveState state={state} error={error} />
-        {block.history > 0 && (
-          <Button variant="link" size="sm" onClick={restore} className="px-0 text-muted-foreground">
-            <Undo2 />
-            Restore previous version
-          </Button>
-        )}
-      </div>
+      {(block.history > 0 || error || state !== 'idle') && (
+        <div className="flex min-h-7 items-center gap-3">
+          <SaveState state={state} error={error} />
+          {block.history > 0 && (
+            <Button variant="ghost" size="sm" onClick={restore} className="-mr-2 ml-auto h-7 px-2 text-xs text-muted-foreground">
+              <Undo2 />
+              Restore the version before
+            </Button>
+          )}
+        </div>
+      )}
     </Field>
   );
 }
 
-export function MemoryBlocks({ projectId = null }: { projectId?: string | null }) {
+export function MemoryBlocks({ projectId = null, isolated = false }: { projectId?: string | null; isolated?: boolean }) {
   const [blocks, setBlocks] = useState<Block[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const where: Where = { sessionId: null, projectId };
 
+  // The app can add a note while this is open.
+  const learned = useRunStore((s) => s.learned);
   useEffect(() => {
     invoke<Block[]>('get_memory_blocks', { sessionId: null, projectId })
       // The retired note shows only while it still holds text.
       .then((all) => setBlocks(all.filter((b) => b.label !== 'persona' || b.content)))
       .catch((e) => setError(String(e)));
-  }, [projectId]);
+  }, [projectId, learned]);
 
   if (error) {
     return (
@@ -121,28 +159,16 @@ export function MemoryBlocks({ projectId = null }: { projectId?: string | null }
   }
 
   return (
-    <div className="space-y-6">
-      <Alert>
-        <MemoryIcon />
-        <AlertDescription>
-          These notes go into every chat here, and the model can edit them itself. Each one has a size limit, so
-          memory can never crowd out the conversation. When one fills up, it is shortened, and the earlier version
-          can be restored.
-        </AlertDescription>
-      </Alert>
-
-      <FieldGroup>
-        {blocks.map((b, i) => (
-          <div key={b.id} className="contents">
-            {i > 0 && <FieldSeparator />}
-            <BlockField
-              block={b}
-              where={where}
-              onChange={(next) => setBlocks((all) => all && all.map((x) => (x.id === next.id ? next : x)))}
-            />
-          </div>
-        ))}
-      </FieldGroup>
-    </div>
+    <FieldGroup className="gap-7">
+      {blocks.map((b) => (
+        <BlockField
+          key={b.id}
+          block={b}
+          where={where}
+          isolated={isolated}
+          onChange={(next) => setBlocks((all) => all && all.map((x) => (x.id === next.id ? next : x)))}
+        />
+      ))}
+    </FieldGroup>
   );
 }

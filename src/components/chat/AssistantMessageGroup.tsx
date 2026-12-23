@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Item, ItemContent, ItemDescription, ItemFooter, ItemTitle } from '@/components/ui/item';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { ActionButton, MarkdownRenderer, VariantSwitch, timeOf } from './MessageBubbles';
+import { ActionButton, RememberButton, MarkdownRenderer, VariantSwitch, timeOf } from './MessageBubbles';
 import { SaveAnswerMenu } from './SaveAnswerMenu';
 import { FileCard, madeFiles } from './FileCard';
 import { DraftCard } from '@/components/drafts/DraftCard';
@@ -372,6 +372,7 @@ export function AssistantMessageGroup({
               {copied ? <Check /> : <Copy />}
             </ActionButton>
             <SaveAnswerMenu markdown={withSourceList(finalContent, sources)} />
+            <RememberButton messageId={(finalMessage as Message).id} />
             {isLast && onRegenerate && (
               <ActionButton label="Answer again" onClick={onRegenerate}>
                 <RotateCcw />

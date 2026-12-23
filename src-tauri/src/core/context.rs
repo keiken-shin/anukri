@@ -309,7 +309,7 @@ pub fn fit_tool_results(history: &mut [ChatMessage], room: usize, chars_per_toke
 /// prefix of the numbers, so a file can never take one of theirs.
 fn render_files(files: &[crate::core::ledger::ProjectFileText], after: usize) -> String {
     let mut out = format!(
-        "# Project files\nThese files were added to this project and are here in full. {}\n",
+        "# Workspace files\nThese files were added to this workspace and are here in full. {}\n",
         docs::CITE_RULE
     );
     for (i, f) in files.iter().enumerate() {
@@ -356,7 +356,7 @@ pub fn assemble(db: &Database, input: Inputs) -> Assembled {
     if let Some(i) = input.project_instructions.as_ref().filter(|p| !p.trim().is_empty()) {
         candidates.push(Section {
             kind: Kind::ProjectInstructions,
-            text: format!("# Project\n{}", i.trim()),
+            text: format!("# Workspace\n{}", i.trim()),
         });
     }
 
@@ -415,7 +415,7 @@ pub fn assemble(db: &Database, input: Inputs) -> Assembled {
             .join("\n");
         candidates.push(Section {
             kind: Kind::EarlierSessions,
-            text: format!("# Earlier chats in this project\n{}", body),
+            text: format!("# Earlier chats in this workspace\n{}", body),
         });
     }
 

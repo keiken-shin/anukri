@@ -24,7 +24,7 @@ const WORDS: Record<string, { doing: string; did: (a: Args) => string }> = {
 };
 
 function folder(path: unknown): string {
-  return !path || path === '.' ? 'the project folder' : String(path);
+  return !path || path === '.' ? 'the workspace folder' : String(path);
 }
 
 const plain = (name: string) => name.replace(/_/g, ' ');

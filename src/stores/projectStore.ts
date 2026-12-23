@@ -8,7 +8,7 @@ interface ProjectStore {
   loading: boolean;
 
   fetchProjects: () => Promise<void>;
-  createProject: (name?: string, description?: string, instructions?: string) => Promise<Project>;
+  createProject: (name: string, description?: string, isolated?: boolean) => Promise<Project>;
   updateProject: (id: string, data: Partial<Project>) => Promise<void>;
   deleteProject: (id: string) => Promise<void>;
   touchProject: (id: string) => Promise<void>;
@@ -37,9 +37,9 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     }
   },
 
-  createProject: async (name = 'Untitled Project', description, instructions) => {
+  createProject: async (name, description, isolated = false) => {
     const project = await invoke<Project>('create_project', {
-      input: { name, description, instructions },
+      input: { name, description, isolated },
     });
     set((state) => ({ projects: [project, ...state.projects] }));
     return project;

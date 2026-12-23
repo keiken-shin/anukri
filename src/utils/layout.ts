@@ -5,7 +5,12 @@ export interface LayoutOptions {
   nodeRadius?: number;
   linkDistance?: number;
   strength?: number;
+  /** Leave the nodes that have a place where they are, and find one for the rest. */
+  keepPlaced?: boolean;
 }
+
+/** The app writes a new idea at 0,0: it has no place on the canvas yet. */
+export const isPlaced = (p: { x: number; y: number }) => p.x !== 0 || p.y !== 0;
 
 export function applyForceLayout(
   nodes: FlowNode[],
@@ -18,6 +23,7 @@ export function applyForceLayout(
     nodeRadius = 60, // approximate size of a node
     linkDistance = 150,
     strength = -600,
+    keepPlaced = false,
   } = options;
 
   // We need to copy nodes because d3-force mutates the objects directly
@@ -25,6 +31,8 @@ export function applyForceLayout(
     id: n.id,
     x: n.position.x || (Math.random() - 0.5) * 100,
     y: n.position.y || (Math.random() - 0.5) * 100,
+    // d3 does not move a node with `fx` and `fy`.
+    ...(keepPlaced && isPlaced(n.position) ? { fx: n.position.x, fy: n.position.y } : {}),
     flowNode: n
   }));
 

@@ -94,8 +94,8 @@ export function TaskList({
   const left = tasks.filter((t) => t.status === 'todo' || t.status === 'doing').length;
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-8 pb-2">
-      <div className="rounded-lg border border-border bg-card p-3 shadow-sm">
+    <div className="min-h-0 shrink-0">
+      <div className="rounded-xl border border-border bg-card p-3 shadow-sm">
         <div className="mb-2 flex items-center gap-2 text-xs font-medium text-muted-foreground">
           <ListChecks className="size-3.5" />
           <span>Plan</span>

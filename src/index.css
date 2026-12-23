@@ -496,10 +496,8 @@
 
 /* Section label: small caps label above a group */
 .section-label {
-  font-size: 11px;
-  font-weight: 550;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 13px;
+  font-weight: 500;
   color: var(--muted-foreground);
 }
 

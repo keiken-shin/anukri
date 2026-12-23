@@ -43,14 +43,14 @@ export function PermissionPrompt({
   const isCommand = request.toolName === 'run_command';
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-8 pt-3 pb-3">
-      <div className="rounded-lg border border-border bg-card p-4 shadow-sm">
+    <div className="min-h-0 shrink-0">
+      <div className="rounded-xl border border-border bg-card p-4 shadow-sm">
         <div className="flex items-start gap-3">
           <ShieldQuestion className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
           <div className="min-w-0 flex-1">
             <p className="text-sm font-medium text-foreground">{request.summary}?</p>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              Nothing has changed in your project yet.
+              Nothing has changed in your files yet.
             </p>
 
             <pre

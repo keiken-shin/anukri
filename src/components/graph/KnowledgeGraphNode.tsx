@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
-import { NODE_CATEGORY_COLORS } from '@/types';
+import { NODE_CATEGORY_COLORS, categoryName } from '@/types';
 import type { NodeCategory } from '@/types';
 import { cn } from '@/utils';
 
@@ -58,19 +58,15 @@ export const KnowledgeGraphNode = memo(function KnowledgeGraphNode({ data, selec
       />
 
       {/* Label */}
-      <span className="text-foreground whitespace-nowrap max-w-[130px] truncate">
+      <span className="text-foreground whitespace-nowrap max-w-[180px] truncate">
         {data.label}
       </span>
 
       {/* Category badge, or whatever the caller gave instead */}
       <span
-        className={cn(
-          'text-[9px] text-muted-foreground tracking-wide ml-0.5',
-          !data.badge && 'uppercase',
-          data.badge && 'tabular-nums',
-        )}
+        className="ml-0.5 text-[10px] font-normal text-muted-foreground tabular-nums"
       >
-        {data.badge ?? data.category}
+        {data.badge ?? categoryName(data.category)}
       </span>
 
       {/* Handles — invisible but required for React Flow connections */}

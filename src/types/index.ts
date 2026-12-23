@@ -33,6 +33,8 @@ export interface Project {
    * behaves exactly as the app did before Phase 1.
    */
   workspace_root?: string;
+  /** Keeps its memory and its graph to itself (T8.2). */
+  isolated?: boolean;
   last_opened_at?: string;
   created_at: string;
   updated_at: string;
@@ -259,6 +261,9 @@ export type SessionTag ='RESEARCH' | 'WRITING' | 'READING' | 'DESIGN' | 'CODING'
 export const SESSION_TAGS: SessionTag[] = ['RESEARCH', 'WRITING', 'READING', 'DESIGN', 'CODING', 'OTHER'];
 
 export const NODE_CATEGORIES: NodeCategory[] = ['ENTITY', 'TOPIC', 'DECISION', 'ACTION', 'QUESTION', 'INSIGHT', 'TOOL'];
+
+/** "Decision", as a person reads it. */
+export const categoryName = (c: NodeCategory) => c.charAt(0) + c.slice(1).toLowerCase();
 
 export const NODE_CATEGORY_COLORS: Record<NodeCategory, string> = {
   ENTITY:   '#E8853D', // amber   — concrete named things

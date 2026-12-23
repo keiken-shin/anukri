@@ -8,16 +8,16 @@ import type { Project } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { FieldDescription, FieldLegend, FieldSet } from '@/components/ui/field';
+import { Section } from '@/components/common/Page';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from '@/components/ui/item';
 
 /** How often the list is refreshed while files are being read. */
 const POLL_MS = 2000;
 
 /**
- * A folder the project reads its documents from, in place: nothing is
+ * A folder the workspace reads its documents from, in place: nothing is
  * copied, and the app never writes to it. New and changed files are read
- * when the project opens, at start-up, and on "Sync now".
+ * when the workspace opens, at start-up, and on "Sync now".
  */
 export function LinkedFolder({ project }: { project: Project }) {
   const { updateProject } = useProjectStore();
@@ -41,7 +41,7 @@ export function LinkedFolder({ project }: { project: Project }) {
     await refresh();
   }, [project.id, refresh]);
 
-  // Opening the project picks up what changed in the folder.
+  // Opening the workspace picks up what changed in the folder.
   useEffect(() => {
     sync();
   }, [sync, root]);
@@ -67,18 +67,20 @@ export function LinkedFolder({ project }: { project: Project }) {
   const ready = docs.filter((d) => d.status === 'ready').length;
 
   return (
-    <FieldSet>
-      <FieldLegend variant="label">Folder</FieldLegend>
-      <FieldDescription>Read in place. Nothing in it changes unless you apply a change yourself. Every PDF, Word, Excel and text file in it, and in its subfolders, becomes searchable.</FieldDescription>
-      {!root ? (
-        <div>
-          <Button variant="outline" onClick={choose}>
+    <Section
+      title="Folder"
+      description="Every document and text file in it is searchable. The files stay where they are, and nothing changes in them unless you apply a change yourself."
+      actions={
+        !root && (
+          <Button variant="outline" size="sm" onClick={choose}>
             <FolderOpen />
             Link a folder
           </Button>
-        </div>
-      ) : (
-        <div className="rounded-lg border">
+        )
+      }
+    >
+      {root && (
+        <div className="rounded-xl border">
           <Item size="sm" className="rounded-b-none">
             <ItemMedia variant="icon">
               <Folder />
@@ -147,6 +149,6 @@ export function LinkedFolder({ project }: { project: Project }) {
           )}
         </div>
       )}
-    </FieldSet>
+    </Section>
   );
 }

@@ -4,6 +4,8 @@ import { useDraftStore } from '@/stores/draftStore';
 import { useUiStore } from '@/stores/uiStore';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import type { Note } from '@/services/learn';
+import { useGraphStore } from './graphStore';
 import { useMessageStore } from './messageStore';
 import { toolDoing } from '@/utils/toolWords';
 
@@ -115,7 +117,8 @@ type RunEvent =
       eval_tokens: number | null;
       done_reason: string | null;
     }
-  | { kind: 'run_finished'; run_id: string; status: RunStatus; steps_used: number; error: string | null };
+  | { kind: 'run_finished'; run_id: string; status: RunStatus; steps_used: number; error: string | null }
+  | { kind: 'learned'; run_id: string; session_id: string; notes: Note[]; ideas: number; links: number };
 
 /** The `runs` row as Rust returns it. */
 export interface RunRow {
@@ -134,6 +137,8 @@ interface RunStore {
   runs: Record<string, RunState>;
   runIdBySession: Record<string, string>;
   listening: boolean;
+  /** Goes up each time the app keeps something from a chat, so whatever shows it reads it again. */
+  learned: number;
 
   /** Attach the single event listener. Safe to call repeatedly. */
   start: () => Promise<UnlistenFn | undefined>;
@@ -167,6 +172,7 @@ export const useRunStore = create<RunStore>((set, get) => ({
   runs: {},
   runIdBySession: {},
   listening: false,
+  learned: 0,
 
   start: async () => {
     if (get().listening) return;
@@ -214,7 +220,12 @@ export const useRunStore = create<RunStore>((set, get) => ({
               [event.run_id]: {
                 ...run,
                 stepsUsed: event.idx,
-                activity: event.step_kind === 'tool' ? toolDoing(event.tool_name) : 'Thinking',
+                activity:
+                  event.step_kind === 'tool'
+                    ? toolDoing(event.tool_name)
+                    : event.step_kind === 'recap'
+                      ? 'Summarizing the start of this chat'
+                      : 'Thinking',
               },
             },
           };
@@ -360,6 +371,12 @@ export const useRunStore = create<RunStore>((set, get) => ({
         msg.setIsStreaming(false);
         msg.setStreamingSessionId(null);
         msg.setStreamingContent('');
+        break;
+      }
+
+      case 'learned': {
+        set((s) => ({ learned: s.learned + 1 }));
+        if (event.ideas + event.links > 0) void useGraphStore.getState().refresh();
         break;
       }
     }

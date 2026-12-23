@@ -15,7 +15,7 @@ import {
 export const EDIT_TOOLS = ['edit_file', 'write_file', 'run_command'];
 
 /**
- * T9.36. What the model may do with the project's folder, always on screen.
+ * T9.36. What the model may do with the workspace's folder, always on screen.
  *
  * It used to be seven switches in a menu, all off, forgotten at every restart.
  * Reading needs no switch: it is why the folder was linked. Changing files is
@@ -42,7 +42,7 @@ export function FileAccess({
       sessionId: sessionId || null,
       projectId: projectId ?? null,
     }).catch(() => null);
-    setBlocked(r && !r.can_edit ? (r.edit_blocked_reason ?? 'The project folder was not found.') : null);
+    setBlocked(r && !r.can_edit ? (r.edit_blocked_reason ?? "The workspace's folder was not found.") : null);
   };
 
   const Icon = canEdit ? FolderPen : FolderSearch;
@@ -54,8 +54,8 @@ export function FileAccess({
           variant="ghost"
           size="sm"
           className="h-7 gap-1 px-2 text-xs font-normal text-muted-foreground"
-          aria-label={`Project files: ${label}`}
-          title="What the model may do with the project's files"
+          aria-label={`Workspace files: ${label}`}
+          title="What the model may do with the files in the folder"
         >
           <Icon className="size-3.5" />
           <span className="@max-md:hidden">{label}</span>
@@ -63,7 +63,7 @@ export function FileAccess({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent side={direction === 'up' ? 'top' : 'bottom'} align="start" className="w-80">
-        <DropdownMenuLabel className="text-xs text-muted-foreground">Project files</DropdownMenuLabel>
+        <DropdownMenuLabel className="text-xs text-muted-foreground">Workspace files</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={canEdit ? 'edit' : 'read'} onValueChange={(v) => onChange(v === 'edit')}>
           <DropdownMenuRadioItem value="read" className="items-start py-2">
             <span className="flex flex-col">

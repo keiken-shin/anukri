@@ -23,6 +23,7 @@ import { useProjectStore } from "@/stores/projectStore";
 import { useUiStore } from "@/stores/uiStore";
 import { useComposerStore } from "@/stores/composerStore";
 import { useConfirmStore } from "@/stores/confirmStore";
+import { deleteWorkspace } from "@/components/workspace/deleteWorkspace";
 import {
   Sidebar,
   SidebarContent,
@@ -156,7 +157,7 @@ export function AppSidebar() {
   const navigate = useNavigate();
   const { openSearch, openSettings } = useUiStore();
   const { sessions, updateSession, deleteSession } = useSessionStore();
-  const { projects, touchProject, updateProject, deleteProject } = useProjectStore();
+  const { projects, touchProject, updateProject } = useProjectStore();
   const { state } = useSidebar();
   const collapsed = state === "collapsed";
   const path = location.pathname;
@@ -193,14 +194,8 @@ export function AppSidebar() {
   };
 
   const removeProject = async (id: string) => {
-    const yes = await useConfirmStore.getState().confirm({
-      title: "Delete project?",
-      message: "The project, its files and its settings are deleted. Its chats are kept, outside any project.",
-      kind: "warning",
-    });
-    if (!yes) return;
-    if (path.startsWith(`/projects/${id}`)) navigate("/projects");
-    await deleteProject(id);
+    const w = projects.find((p) => p.id === id);
+    if (w) await deleteWorkspace(w, () => path.startsWith(`/workspaces/${id}`) && navigate("/workspaces"));
   };
 
   const handleNewChat = useCallback(() => {
@@ -230,16 +225,16 @@ export function AppSidebar() {
 
   // Open the project of the chat being read, so the current place is visible.
   const currentProjectId = useMemo(() => {
-    const m = path.match(/^\/(?:chat|projects)\/([^/]+)/);
+    const m = path.match(/^\/(?:chat|workspaces)\/([^/]+)/);
     if (!m) return null;
-    if (path.startsWith("/projects/")) return m[1];
+    if (path.startsWith("/workspaces/")) return m[1];
     return sessions.find((s) => s.id === m[1])?.project_id ?? null;
   }, [path, sessions]);
 
   const nav = [
-    { label: "Projects", icon: WorkspaceIcon, to: "/projects", exact: true },
-    { label: "Memories", icon: MemoryIcon, to: "/memories" },
-    { label: "Knowledge Graph", icon: GraphIcon, to: "/knowledge-graph" },
+    { label: "Workspaces", icon: WorkspaceIcon, to: "/workspaces", exact: true },
+    { label: "Memory", icon: MemoryIcon, to: "/memory" },
+    { label: "Graph", icon: GraphIcon, to: "/graph" },
     { label: "Drafts", icon: DraftsIcon, to: "/drafts" },
   ];
 
@@ -318,7 +313,7 @@ export function AppSidebar() {
 
         {!collapsed && projects.length > 0 && (
           <SidebarGroup>
-            <SidebarGroupLabel>Projects</SidebarGroupLabel>
+            <SidebarGroupLabel>Workspaces</SidebarGroupLabel>
             <SidebarMenu>
               {projects.slice(0, PROJECTS_SHOWN).map((p) => {
                 const chats = sessions.filter((s) => s.project_id === p.id);
@@ -338,9 +333,9 @@ export function AppSidebar() {
                           <SidebarMenuButton
                             onClick={() => {
                               touchProject(p.id);
-                              navigate(`/projects/${p.id}`);
+                              navigate(`/workspaces/${p.id}`);
                             }}
-                            isActive={path === `/projects/${p.id}`}
+                            isActive={path === `/workspaces/${p.id}`}
                             className="pl-8"
                           >
                             <span className="truncate">{p.name}</span>
@@ -354,7 +349,7 @@ export function AppSidebar() {
                             </SidebarMenuAction>
                           </CollapsibleTrigger>
                           <ItemActions
-                            label="Project actions"
+                            label="Workspace actions"
                             onRename={() => setEditingProjectId(p.id)}
                             onDelete={() => removeProject(p.id)}
                           />
@@ -393,7 +388,7 @@ export function AppSidebar() {
                           {chats.length > PROJECT_CHATS_SHOWN && (
                             <SidebarMenuSubItem>
                               <SidebarMenuSubButton
-                                onClick={() => navigate(`/projects/${p.id}`)}
+                                onClick={() => navigate(`/workspaces/${p.id}`)}
                                 className="cursor-pointer text-xs text-muted-foreground"
                               >
                                 View all {chats.length} chats
@@ -408,8 +403,8 @@ export function AppSidebar() {
               })}
               {projects.length > PROJECTS_SHOWN && (
                 <SidebarMenuItem>
-                  <SidebarMenuButton onClick={() => navigate("/projects")} className="text-xs text-muted-foreground">
-                    All {projects.length} projects
+                  <SidebarMenuButton onClick={() => navigate("/workspaces")} className="text-xs text-muted-foreground">
+                    All {projects.length} workspaces
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               )}

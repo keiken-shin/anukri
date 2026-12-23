@@ -539,7 +539,7 @@ function PersonasPanel() {
         <SettingField
           id="setting-default-persona"
           title="Default persona"
-          description="Used by new chats outside a project. A project can choose its own."
+          description="Used by new chats outside a workspace. A workspace can choose its own."
         >
           <Select value={settings.default_persona_id || ''} onValueChange={(v) => updateSetting('default_persona_id', v)}>
             <SelectTrigger id="setting-default-persona" className="w-56">
@@ -612,8 +612,8 @@ function PrivacyPanel() {
         <FieldSeparator />
         <SettingField
           id="setting-auto-remember"
-          title="Auto-remember"
-          description="Let Anukri keep small notes about your preferences and ongoing work. You can read and delete them in Memories."
+          title="Learn from chats"
+          description="After an answer, keep short notes about you and the work, and add to the graph. You can undo each note, and change them on the Memory page."
         >
           <Switch
             id="setting-auto-remember"

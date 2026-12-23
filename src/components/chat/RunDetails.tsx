@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { ChevronRight, Scissors } from '@/components/icons';
+import { toast } from 'sonner';
+import { ChevronRight, MemoryIcon, Scissors } from '@/components/icons';
+import type { Note } from '@/services/learn';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Button } from '@/components/ui/button';
 import { toolDid } from '@/utils/toolWords';
@@ -22,6 +24,8 @@ export interface RunRow {
   unfound_sources: number | null;
   /** What the project's checks said after the changes were applied, as JSON. */
   checks: string | null;
+  /** The notes the app kept by itself after this answer, as JSON. */
+  learned: string | null;
 }
 
 /** One row of the `steps` table. */
@@ -40,12 +44,43 @@ interface StepRow {
   ended_at: string | null;
 }
 
-function parseChecks(json: string | null): CheckResult[] {
+function parseList<T>(json: string | null): T[] {
   try {
     return json ? JSON.parse(json) : [];
   } catch {
     return [];
   }
+}
+
+/** What the app put in memory by itself (T8.1), each with its way back. */
+function Remembered({ runId, json }: { runId: string; json: string | null }) {
+  const [notes, setNotes] = useState<Note[]>(() => parseList(json));
+  useEffect(() => setNotes(parseList(json)), [json]);
+
+  const undo = async (index: number) => {
+    try {
+      setNotes(await invoke<Note[]>('forget_note', { runId, index }));
+    } catch (e) {
+      toast.error('Could not take the note back', { description: String(e) });
+    }
+  };
+
+  if (notes.length === 0) return null;
+  return (
+    <ul className="mt-0.5 ml-1.5 flex flex-col gap-0.5">
+      {notes.map((n, i) => (
+        <li key={n.text} className="flex items-baseline gap-1.5 text-xs text-muted-foreground">
+          <MemoryIcon className="size-3.5 shrink-0 translate-y-[3px]" />
+          <span className="min-w-0">
+            {n.old ? 'Changed in memory' : 'Remembered'}: {n.text}{' '}
+            <button type="button" onClick={() => undo(i)} className="cursor-pointer font-medium text-foreground underline-offset-2 hover:underline" aria-label={`Undo: ${n.text}`}>
+              Undo
+            </button>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 /** Seconds between two RFC 3339 stamps, or null while a step is still open. */
@@ -108,7 +143,7 @@ export function RunDetails({ run }: { run: RunRow }) {
 
   const { line, warn } = summarise(run);
   const unfound = run.unfound_sources ?? 0;
-  const checks = parseChecks(run.checks);
+  const checks = parseList<CheckResult>(run.checks);
   const failedChecks = checks.filter((c) => !c.ok).length;
   const total = showSeconds(seconds(run.started_at, run.ended_at));
 
@@ -150,6 +185,8 @@ export function RunDetails({ run }: { run: RunRow }) {
           not be found in the documents. Check {unfound === 1 ? 'it' : 'them'} yourself.
         </p>
       )}
+
+      <Remembered runId={run.id} json={run.learned} />
 
       <CollapsibleContent className="mt-1 ml-2 border-l pl-4">
         {checks.length > 0 && (

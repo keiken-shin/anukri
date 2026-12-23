@@ -17,11 +17,9 @@ import { ReadState } from '@/components/documents/ReadState';
 import type { IncludeMode, Project, ProjectFile } from '@/types';
 import { LinkedFolder } from './LinkedFolder';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Spinner } from '@/components/ui/spinner';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
-import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field';
+import { Section } from '@/components/common/Page';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
 
@@ -33,7 +31,7 @@ const MODE_LABEL: Record<IncludeMode, string> = {
 };
 
 const MODE_HELP: Record<IncludeMode, string> = {
-  inline: 'The whole file goes into every chat in this project.',
+  inline: 'The whole file goes into every chat in this workspace.',
   search: 'Only the passages that match each question go in. Best for long documents.',
   summary: 'Only the summary goes in.',
   reference: 'Never sent on its own. The assistant can still search it when asked.',
@@ -43,17 +41,16 @@ function emptyDoc(file: ProjectFile): DocumentInfo {
   return { object_id: file.object_id, owner: file.project_id, name: file.name, status: 'reading', error: null, pages: 0, chars: 0, chunks: 0, embed_model: null, path: null };
 }
 
-interface ProjectFilesTabProps {
+interface SourcesTabProps {
   project: Project;
   files: ProjectFile[];
 }
 
-export function ProjectFilesTab({ project, files }: ProjectFilesTabProps) {
+export function SourcesTab({ project, files }: SourcesTabProps) {
   const { addProjectFile, deleteProjectFile, updateProjectFileMode, updateProjectFileSummary } = useProjectStore();
   const { settings } = useSettingsStore();
   const { providers } = useProviderStore();
 
-  const [autoSummarize, setAutoSummarize] = useState(false);
   const [summarizing, setSummarizing] = useState<Record<string, boolean>>({});
   const [expandedSummary, setExpandedSummary] = useState<Record<string, boolean>>({});
   // What the document reader made of each file, by object id.
@@ -136,7 +133,6 @@ export function ProjectFilesTab({ project, files }: ProjectFilesTabProps) {
         if (doc && doc.chars > INLINE_MAX_CHARS) {
           await updateProjectFileMode(project.id, file.id, 'search');
         }
-        if (doc && autoSummarize) handleSummarize(file);
       } catch (e) {
         console.error('Failed to add file:', e);
         toast.error(`Could not add ${path.split(/[\\/]/).pop()}`, { description: e instanceof Error ? e.message : String(e) });
@@ -144,41 +140,26 @@ export function ProjectFilesTab({ project, files }: ProjectFilesTabProps) {
     }
   };
 
-  return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-10 px-10 py-8">
-      <LinkedFolder project={project} />
+  // A summary is made when it is asked for: by choosing to send only that.
+  const setMode = async (file: ProjectFile, mode: IncludeMode) => {
+    await updateProjectFileMode(file.project_id, file.id, mode);
+    if (mode === 'summary' && !file.summary) void handleSummarize(file);
+  };
 
-      <FieldSet>
-        <FieldLegend variant="label">Files</FieldLegend>
-        <FieldDescription>
-          PDF, Word, Excel and text files. Long documents are searched: only the passages that match each question go
-          to the model.
-        </FieldDescription>
-        <div className="flex items-center gap-4">
-          <Button onClick={handleAddFile}>
+  return (
+    <div className="flex flex-col gap-10">
+      <Section
+        title="Files"
+        description="PDF, Word, Excel and text files. In a long one, only the passages that match a question go to the model."
+        actions={
+          <Button variant="outline" size="sm" onClick={handleAddFile}>
             <Plus />
             Add files
           </Button>
-          <Field orientation="horizontal" className="w-auto">
-            <Checkbox id="auto-summarize" checked={autoSummarize} onCheckedChange={(v) => setAutoSummarize(v === true)} />
-            <FieldLabel htmlFor="auto-summarize" className="font-normal">
-              Summarize new files
-            </FieldLabel>
-          </Field>
-        </div>
-
-        {files.length === 0 ? (
-          <Empty className="border border-dashed py-8">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <FileText />
-              </EmptyMedia>
-              <EmptyTitle className="text-sm">No files added</EmptyTitle>
-              <EmptyDescription className="text-xs">Add files here, or link a folder above.</EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        ) : (
-          <ItemGroup className="divide-y rounded-lg border">
+        }
+      >
+        {files.length > 0 && (
+          <ItemGroup className="divide-y rounded-xl border">
             {files.map((f) => (
               <Collapsible
                 key={f.id}
@@ -210,7 +191,7 @@ export function ProjectFilesTab({ project, files }: ProjectFilesTabProps) {
                   <ItemActions>
                     <Select
                       value={f.include_mode || 'inline'}
-                      onValueChange={(v) => updateProjectFileMode(f.project_id, f.id, v as IncludeMode)}
+                      onValueChange={(v) => void setMode(f, v as IncludeMode)}
                     >
                       {/* The label alone, not `SelectValue`: the item now
                           carries its explanation too, and that belongs in the
@@ -240,17 +221,18 @@ export function ProjectFilesTab({ project, files }: ProjectFilesTabProps) {
                         ))}
                       </SelectContent>
                     </Select>
-                    <Button
+                    {/* Only where the summary is what the model gets. */}
+                    {f.include_mode === 'summary' && <Button
                       variant="ghost"
                       size="icon-sm"
                       onClick={() => handleSummarize(f)}
                       disabled={summarizing[f.id]}
                       aria-label={`Summarize ${f.name}`}
-                      title="Summarize"
+                      title="Summarize again"
                       className="text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 disabled:opacity-100"
                     >
                       {summarizing[f.id] ? <Spinner /> : <Sparkles />}
-                    </Button>
+                    </Button>}
                     <Button
                       variant="ghost"
                       size="icon-sm"
@@ -272,7 +254,9 @@ export function ProjectFilesTab({ project, files }: ProjectFilesTabProps) {
             ))}
           </ItemGroup>
         )}
-      </FieldSet>
+      </Section>
+
+      <LinkedFolder project={project} />
     </div>
   );
 }

@@ -923,12 +923,12 @@ pub fn folder_of(db: &Database, project_id: &str) -> Option<std::path::PathBuf> 
 fn source_bytes(app: &tauri::AppHandle, db: &Database, object_id: &str) -> Result<Vec<u8>, String> {
     let Some(d) = document(db, object_id) else { return read_object_bytes(app, object_id) };
     let Some(rel) = d.path else { return read_object_bytes(app, object_id) };
-    let root = folder_of(db, &d.owner).ok_or("The project's folder is not there any more.")?;
+    let root = folder_of(db, &d.owner).ok_or("The workspace's folder is not there any more.")?;
     // The stored path came from our own walk, but it is checked again: a
     // folder file must never be read from outside its folder.
     let full = std::fs::canonicalize(root.join(&rel)).map_err(|_| format!("\"{}\" is not in the folder any more.", rel))?;
     if !full.starts_with(&root) {
-        return Err("That file is outside the project's folder.".into());
+        return Err("That file is outside the workspace's folder.".into());
     }
     std::fs::read(full).map_err(|e| format!("Could not open \"{}\": {}", rel, e))
 }

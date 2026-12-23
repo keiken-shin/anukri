@@ -10,7 +10,12 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  MemoryIcon,
 } from '@/components/icons';
+import { useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
+import { rememberMessage } from '@/services/learn';
+import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/utils';
 import type { Message } from '@/types';
 import { Button } from '@/components/ui/button';
@@ -50,6 +55,31 @@ export function ActionButton({
       </TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>
+  );
+}
+
+/** "Remember this": the app writes a note or two from one message (T8.1). */
+export function RememberButton({ messageId }: { messageId: string }) {
+  const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle');
+  const navigate = useNavigate();
+  const remember = async () => {
+    setState('busy');
+    try {
+      const notes = await rememberMessage(messageId);
+      setState('done');
+      toast('Saved to memory', {
+        description: notes.map((n) => n.text).join(' '),
+        action: { label: 'Open', onClick: () => navigate('/memory') },
+      });
+    } catch (e) {
+      setState('idle');
+      toast.error('Not saved to memory', { description: e instanceof Error ? e.message : String(e) });
+    }
+  };
+  return (
+    <ActionButton label={state === 'done' ? 'Remembered' : 'Remember this'} onClick={remember} disabled={state === 'busy'}>
+      {state === 'busy' ? <Spinner /> : state === 'done' ? <Check /> : <MemoryIcon />}
+    </ActionButton>
   );
 }
 
@@ -313,6 +343,7 @@ export function UserMessage({ message, onEdit, variantIndex, totalVariants, onSw
               {totalVariants !== undefined && totalVariants > 1 && variantIndex !== undefined && (
                 <VariantSwitch index={variantIndex} total={totalVariants} onSwitch={onSwitchVariant} />
               )}
+              <RememberButton messageId={message.id} />
               {onEdit && (
                 <ActionButton label="Edit message" onClick={() => setEditing(true)}>
                   <Pencil />
