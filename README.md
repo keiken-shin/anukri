@@ -25,24 +25,26 @@ The mark is a bindu (the point of intent) and a shirorekha (the Devanagari headl
 
 **Documents**
 
-- Add PDF (with a text layer), Word, Excel, text and Markdown files to a project or a chat.
-- Link a folder to a project. The files are read in place and never changed, and "Sync now" picks up new and edited ones.
+- Add PDF, Word, Excel, text and Markdown files to a project or a chat.
+- Scanned PDFs are read page by page when the model server has `glm-ocr`.
+- Link a folder to a project. The files are read in place, and only an edit that you approve changes them.
+- "Sync now" picks up new and edited ones.
 - Long documents are not sent whole. They are cut into passages, and only the passages that match each question go to the model.
 - Matching uses both meaning and rare shared words, so a part number or a valve name is found even when the wording differs.
-- Every claim in an answer can carry a numbered source. Click it to read the passage, with its file and page.
+- Every claim in an answer can carry a numbered source. Click it to see the passage with the closest sentence marked, and to open the file at that page.
 - Save any answer as a Word file (real headings, lists and tables), Markdown, or PDF.
 
 **Work in projects**
 
 - A project keeps its own chats, files, instructions and graph.
 - New chats in a project see short summaries of the earlier ones.
-- Memory notes go into every chat: how the model should behave, facts about you, and where the work stands. The model can update them, each has a size limit, and an older version can be restored.
+- Memory notes go into every chat: facts about you, and where the work stands. The model can update them, each has a size limit, and an older version can be restored.
 
 **Everything else**
 
 - Personas, so a chat can start with the voice and rules you set.
 - A knowledge graph of the ideas in your chats, per project and across all of them.
-- Artifacts and a canvas for longer pieces the model writes.
+- Drafts for longer pieces: they open beside the chat, you can edit them by hand, and every version is kept.
 - Code highlighting and LaTeX in answers.
 - Light, dark and system themes, and three accent colors: Neel (indigo, the default), Peacock and Graphite.
 - `Ctrl+N` starts a new chat and `Ctrl+K` searches (`Cmd` on a Mac).

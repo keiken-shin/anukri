@@ -797,7 +797,7 @@ State is one of: planned, in progress, done, deferred, blocked.
 - T1.11 Move `web_search` to the async HTTP client. **done.** Not in the original plan. `reqwest::blocking` panics when called from the async loop.
 - T1.12 End-to-end check against the real app. **done.** `scripts/e2e/phase1.mjs`, driven over WebView2 CDP with the repo's own Playwright.
 - T0.9 (scheduled here) Treat `done_reason: "length"` as a failure. **done.** The step is recorded as an error, the run stops, and the partial text is kept.
-- T1.13 Add a linter. **deferred, not done.** The repo has none. TypeScript's unused-code checks report 70 findings, nearly all pre-existing in files this phase did not touch, so this is its own task. Dead code inside the touched files was removed.
+- T1.13 Add a linter. **done 2026-12-22**. TypeScript now refuses unused code, and the old findings are removed. Clippy is the linter for Rust. Before: The repo has none. TypeScript's unused-code checks report 70 findings, nearly all pre-existing in files this phase did not touch, so this is its own task. Dead code inside the touched files was removed.
 - T1.14 Write tools (`edit_file`, `run_command`). **deliberately not done.** They need the worktree isolation and permission gate of D7. Scheduled with that work, not here.
 
 ### Phase 2
@@ -816,10 +816,10 @@ State is one of: planned, in progress, done, deferred, blocked.
 - T2.13 Deleting a project removes its memory blocks. **done.** Not in the plan.
 - T2.14 End-to-end check, `scripts/e2e/phase2.mjs`. **done.** 21 of 21.
 - T2.19 Tool definitions get their own token ratio and leave calibration. **done.** Found by T2.14.
-- T2.15 Re-budget tool results added during a run. **deferred.** Each tool output is already capped at about 7500 tokens.
+- T2.15 Re-budget tool results added during a run. **done 2026-12-22**. Old tool results leave the prompt first when a long run fills the window. Before: Each tool output is already capped at about 7500 tokens.
 - T2.16 Chats inside a project do not see the global blocks. **decided 2026-12-10:** `user_facts` is global everywhere. Moved to R1.6.
 - T2.17 The old `memories` list never reaches a prompt. **decided 2026-12-10:** move its rows into `user_facts` and remove the list. This machine has 0 rows. Moved to R1.8.
-- T2.18 Image attachments are not counted in the budget. **deferred.** Calibration already ignores the samples they distort.
+- T2.18 Image attachments are not counted in the budget. **done 2026-12-22**. Measured on `qwen3.8:27b`: one token for each 32 by 32 pixels, at most about 4000. The size is read from the file. Before: Calibration already ignores the samples they distort.
 
 ### Release R1, company pilot (Monday 2026-12-14)
 - R1.1 Read PDF (text layer), Word and Excel into text, alongside text and Markdown. **done 2026-12-10**, verified in the app.
@@ -839,7 +839,7 @@ State is one of: planned, in progress, done, deferred, blocked.
 - R1.12 Images in chat, read by the vision model. **done 2026-12-17, checked in the installed build.** A test picture with known text was pasted into a new chat with `qwen3.8:27b`; the answer gave the gauge name and the reading correctly, and the picture shows in the message.
 - R1.13 Video files. **deferred, not Monday.** Needs frames plus speech-to-text, and Ollama has no speech model.
 - R1.14 YouTube links. **deferred, not Monday.** Needs the internet, which conflicts with R1.9; needs your decision on whether that is allowed.
-- R1.15 Scanned PDFs, through `glm-ocr`. **deferred, not Monday.** Needs PDF pages rendered to images first.
+- R1.15 Scanned PDFs, through `glm-ocr`. **done 2026-12-22**. No rendering was needed: a scanned page is a JPEG inside the PDF. A 2-page test scan was read in 13 s, and a question about it was answered with the right values. Limits: black and white fax scans (CCITT, JBIG2) are refused with a clear message, and only a clean test scan was tried.
 - R1.16 Installer code signing. **deferred.** Without it Windows SmartScreen warns on install; your IT may need to allow it.
 - R1.17 Several users at once on one GPU. **partly done 2026-12-17: measured on the local GPU, not yet on the real server.** Three people asking at the same moment on this PC (one 24 GB GPU, `qwen3.8:27b` at a 32K window, Ollama 0.40.21 with default settings): Ollama answered them one after another. Alone, the first word came in 0.8 s and a 200-word answer took 3.9 s. Together, the first words came at 0.9 s, 5 s and 10 s. So the wait grows with each person in line, by the length of each answer ahead. Real answers with documents are longer, so expect longer waits. The setup guide (`docs/setup-guide.md`) says how to raise `OLLAMA_NUM_PARALLEL` if the server has memory to spare. **Still open:** the same measurement on the team's real server.
 - R1.18 The embedding model was listed as a chat model and became the default once it was the newest pull, so every message would fail. **fixed 2026-12-10**: models that cannot chat are left out of the list, and a stale choice is replaced. Seen and verified in the app.
@@ -862,7 +862,7 @@ State is one of: planned, in progress, done, deferred, blocked.
   A saved Word, Markdown or PDF answer gets a "Sources" list for the numbers it cites.
   Evidence: in the real app with qwen3.8, every [n] in three answers was a given source; the relief-valve answer cites page 12; the part number was found in all three files that hold it; page 52 was read whole and cited.
   Known limits: PDF headings are found by a heuristic, not from the PDF's bookmarks; the chip shows the passage but does not mark the sentence or open the file at that page (R1.26).
-- R1.26 Open the source file at the cited page from a source chip, and mark the cited sentence. **deferred, not Monday.**
+- R1.26 Open the source file at the cited page from a source chip, and mark the cited sentence. **done 2026-12-22**. A PDF opens at the page in Edge. Other files open in their own program.
   Needs a per-file opener permission and a way to pick the sentence; the passage text is enough to check a claim.
 - R1.27 The search placed a strong passage that got in on leftover room after weaker ones from other files, so a short prompt would cut it first (found while testing R1.25: the relief-valve page came 8th of 8). **fixed 2026-12-10**: passages are ordered by score after the per-file cap; it now comes 5th. Rust test proven to fail without the fix.
 - R1.28 The answer view called a React hook after an early return, which can crash the chat when a message group goes from empty to filled (older than R1, seen in passing). **fixed 2026-12-10**, type checked and seen in the app.
@@ -886,7 +886,7 @@ State is one of: planned, in progress, done, deferred, blocked.
 - T4.4 Re-point the graph page at the map. DONE 2026-12-19. An Ideas / Code switch; Phase 5's T5.3 wants both.
 
 ### Phase 5
-- T5.1 Run view. **done 2026-12-20.** Under every answer: what the run did, how many steps against its cap, and why it stopped. `messages.run_id` (migration 015) ties an answer to its run, so the link is exact rather than guessed from timestamps. A run that wrote no answer is listed at the end of the chat, so it cannot vanish. The step list is fetched only when opened. A plain one-step answer fades in with the other message buttons; anything a person needs to know stays on screen.
+- T5.1 Run view. **done 2026-12-20.** Under every answer: what the run did, how many steps against its cap, and why it stopped. `messages.run_id` (migration 015) ties an answer to its run, so the link is exact rather than guessed from timestamps. A run that wrote no answer is listed at the end of the chat, so it cannot vanish. The step list is fetched only when opened. **Changed 2026-12-22:** a plain one-step answer showed this line only under the pointer. That left an empty gap, so the line is now always shown.
 - T5.2 Harness task list. **done 2026-12-20.** `tasks` table (migration 016), one list per chat, in the prompt on every step. One tool, `set_tasks`, which rewrites the whole list: a weak model loses an index between steps, and a list sent in full cannot drift. The person sees the same list above the box and can tick, reword or remove a task. Both sides write through the same validation.
 - T5.3 Memory index view on the graph page. **done 2026-12-20.** The page now names its two indexes for what they are: **Memory index** (what the chats have said) and **Code map** (what the project contains). The data behind the memory view is the extracted concept graph, as D5 says.
 - T5.4 Kind B dedupe on write. **done 2026-12-20.** `create_graph_node` reduces a label to letters, digits and single spaces and returns the node that is already there instead of adding a second one. The connection is locked for both the look-up and the insert, so nothing slips between them. Deliberately mechanical: it can never merge two nodes a person would call different. "Token budget" and "context budget" still land as two; telling those apart needs the embedding model, which is the upgrade if duplicates persist.
@@ -1018,7 +1018,7 @@ the new plain voice the first time.
   IBM Plex Sans is removed, and so are the four faces tried and rejected
   (Atkinson Mono, IBM Plex Serif, Literata, the older Atkinson). All three are
   self-hosted through `@fontsource`; nothing is fetched from the internet.
-- T7.11 Our own iconography, and quiet scrollbars. **partly done 2026-12-19.**
+- T7.17 (first filed as a second T7.11) Our own iconography, and quiet scrollbars. **partly done 2026-12-19. The rest of the icon set waits on your decision.**
   - **Icons.** `src/components/icons/Panel.tsx` holds the first icon we drew
     ourselves: the panel toggle, as a rounded frame with a solid rounded pane
     inside it. Lucide is sharp and technical, 2px strokes and small radii,
@@ -1208,12 +1208,12 @@ the new plain voice the first time.
     - Draft headings were near-white on the paper in dark mode. A new `on-paper` style gives everything on the paper the paper's colors.
   Checked in the running app with the real model (qwen3.8:27b): a document made, changed with one exact edit, compared, sent back to version 1, and asked about; an HTML page made, changed twice, compared line by line, sent back to version 1, shown in Preview, and saved through `save_text` (722 bytes, version 1's text); both survived app restarts; a fork used the same draft; the library listed, searched and filtered; a draft used in a new chat got one new version there; deleting the origin chat kept the draft with all 7 versions; deleting a draft showed the exact warning and closed its open panel. Looked at in light and dark. `cargo test` 281 passed, clippy, tsc and the build clean.
   **Not checked:** clicking through the real Save window for a draft, because the user was working in the app at the time. The same save code opened the real Save window in T7.8.
-- T7.11 **Edit a draft by hand.** Type in the draft beside the chat; each save is a version made by "you". **Not done.** Follow-up from T7.10.
-- T7.12 **Aim a request at one part of a draft.** Click a section, then ask; the model is told which part. **Not done.** Follow-up from T7.10.
-- T7.13 **Drafts in Search.** Search finds text inside drafts, not only their titles. **Not done.** Follow-up from T7.10.
-- T7.14 **A drafts list on the project page.** The library can already filter by project; the project page has no list of its own. **Not done.** Follow-up from T7.10.
+- T7.11 **Edit a draft by hand.** Type in the draft beside the chat; each save is a version made by "you". **done 2026-12-22**. Unsaved text is kept, and Ctrl S makes a version. Checked in the app.
+- T7.12 **Aim a request at one part of a draft.** Click a section, then ask; the model is told which part. **done 2026-12-22**. Select words in the draft and press "Ask about this part". Checked in the app with the real model.
+- T7.13 **Drafts in Search.** Search finds text inside drafts, not only their titles. **done 2026-12-22**. Checked in the app.
+- T7.14 **A drafts list on the project page.** The library can already filter by project; the project page has no list of its own. **done 2026-12-22**. Checked in the app.
 - T7.15 **Old file cards as drafts.** Answers from before T7.10 still show their `create_file` cards, and old Canvas code shows as a plain code block. Converting them is optional. **Not done, on purpose for now.**
-- T7.16 **"Show what changed" shows a document as plain text with marks**, not as formatted text. Marks inside formatted headings and lists would split them. It reads, but it is plainer than the draft. **Not done.**
+- T7.16 **"Show what changed" shows a document as plain text with marks**, not as formatted text. Marks inside formatted headings and lists would split them. It reads, but it is plainer than the draft. **done 2026-12-22**. The formatted text is shown: a changed paragraph by word, and a list by item. Checked in the app.
 
 Not covered by the prototype, and so still to be designed when Phase 3 builds
 them: the permission prompt, the diff approval, and the run view. The brief
@@ -1223,7 +1223,7 @@ puts these in its section 9, "design only as a second pass".
 - T9.1 Tools toggled before the first message are ignored. **fixed 2026-12-17.** Cause: a chat box with no chat yet keeps its switches under an empty id, and the first message creates the chat under a new id, so the switches were looked up under the wrong key. They now move to the new chat when it is created. Checked in the app: Web search switched on in a new chat, and the model searched on the first message.
 - T9.2 Regenerate after a tool call does nothing. **fixed 2026-12-17.** Reproduced in the app: after a tool call the answer's parent is the tool result, and "Answer again" only looked one step up for the question, so it stopped silently. It now walks up to the question. Checked: a second answer appeared ("2 / 2"), and it called the tool again.
 - T9.3 File "Summarize" fails on a provider id mismatch. **fixed in Phase 2, checked in the app 2026-12-17**: a correct summary appeared under the file. One more fix on the way: it fell back to `localhost` for the Ollama address, where the chat uses the provider's address, so on a team setup with a separate GPU server it would miss; it now uses the same address as the chat.
-- T9.4 Ordered list numbering and font ligatures render wrong. deferred.
+- T9.4 Ordered list numbering and font ligatures render wrong. **done 2026-12-22.** A list that starts at 4 shows 4. The code font joins no letters: `=>` and `!==` were looked at in the app.
 - T9.5 Pipelines page double sidebar. deferred, the page is being hidden.
 - T9.6 Clean the stale 7.5 GB `src-tauri/target`. **done 2026-12-17**: it had grown to 22.3 GB in the main checkout; `cargo clean` removed it. It is only a build cache and the next build makes it again.
 - T9.7 The chat header leaves a wide gap between the chat title and the model name, because the hidden rename and delete buttons still take up space. **done 2026-12-16** with T6.11: the header is now a breadcrumb with a menu for rename and delete, and the model sits right after the title. Seen in the light and dark screenshots.
@@ -1240,7 +1240,7 @@ puts these in its section 9, "design only as a second pass".
   The way through, used on 2026-12-18, is to set
   `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9223` in the
   environment before starting the app; WebView2 reads it and Tauri's own args
-  are kept. **Not fixed.** It should either be written into the e2e section of
+  are kept. **done 2026-12-22**: `npm run app:debug` starts the app with the port, and the shipped app has no port. Before: It should either be written into the e2e section of
   the testing notes or given an npm script, so the checks do not depend on
   somebody remembering. Leaving the port in the shipped config is the wrong
   fix: it would open a debugging port on every user's machine.
@@ -1250,7 +1250,7 @@ puts these in its section 9, "design only as a second pass".
   simply never answered keeps its worktree and its entry in the person's
   `git worktree list` indefinitely. That is correct while the diff is waiting:
   the alternative is throwing away work the person has not looked at. What is
-  missing is housekeeping for the person who never answers. **Not fixed.**
+  missing is housekeeping for the person who never answers. **done 2026-12-22**: changes that nobody answers are kept 30 days, then removed. Before:
   Decide the rule first - by age, by count, or on the next run for the same
   chat - rather than guessing one now.
 - T9.16 **The code map has no relevance ranking.** Found 2026-12-19 while
@@ -1259,14 +1259,14 @@ puts these in its section 9, "design only as a second pass".
   else. On this repository the whole map fits and the model answers in one
   step. On a repository twice the size, the file the question is about may be
   the one trimmed to a bare name, and the model would quietly fall back to
-  searching. **Not fixed.** Ranking needs the question, which is the two-model
+  searching. **done 2026-12-22**: when the map does not fit, files that share words with the question keep their definitions first. Tested in Rust, not measured on a large repository. Before: Ranking needs the question, which is the two-model
   split in Phase 5. Measure on a larger repository first.
 - T9.17 **References between symbols are not collected.** The Phase 4 plan
   said "symbols, definitions, references, and imports". Definitions and
   imports are built and proven; references are not. `grep_files` already
   answers "who calls this", and a reference graph that is right most of the
   time would be worse than none, because a wrong edge is a false claim about
-  the person's own code. **Not done, named rather than dropped quietly.**
+  the person's own code. **Not done, on purpose.** Looked at again 2026-12-22, with the same answer.
 - T9.18 **Only two of D4's three checkers run on their own.** Found 2026-12-20
   while reading `checks.rs` for Phase 5's run view. Ollama's `tools` field
   constrains every tool call, and `git apply --check` gates a diff before it is
@@ -1276,7 +1276,7 @@ puts these in its section 9, "design only as a second pass".
   are no check results for the run view to show. The Phase 3 commit message
   said all three ran; that line was corrected before the commit was pushed.
   Running them after each approved change, and recording the result on the run,
-  is the work. **Not done.**
+  is the work. **done 2026-12-22**. After Apply, the project's own typecheck and tests run in the project, and the result is saved on the run and shown under the answer. Checked in the app with a real `npm test`.
 - T9.19 **`fork_session` dropped two columns in silence.** Found 2026-12-20
   while adding `messages.run_id`. The fork copied nine of the eleven columns a
   message has: `sources` had been missing since migration 013, so a forked
@@ -1368,7 +1368,7 @@ puts these in its section 9, "design only as a second pass".
     `scripts/gate/` already does for this project.
 
   Size if it is done right: one Rust file of about 80 lines with its tests,
-  one migration line, one line in `RunDetails.tsx`. **Not done.**
+  one migration line, one line in `RunDetails.tsx`. **done 2026-12-22**. `core/cite.rs` checks each source number and each quotation, and the answer says how many could not be found.
 - T9.25 **The app cannot say "your documents do not cover this".** Noticed
   2026-12-20 beside T9.22. Renumbered from T9.24 the same day: two different
   items had been given that number.
@@ -1382,7 +1382,7 @@ puts these in its section 9, "design only as a second pass".
   block it already writes, that nothing matched, so "I cannot find this in
   your documents" becomes the obvious thing to say.
   Kept apart from T9.22 on purpose: that one is a check after the answer, this
-  is one line of prompt before it. **Not done.**
+  is one line of prompt before it. **done 2026-12-22**. When nothing matches, the passage block says so in plain words.
 - T9.23 **A screenshot of this app over CDP can be a frozen frame.** Found
   2026-12-20, the hard way: a light-mode check "passed" on a picture of the
   dark app. `Page.captureScreenshot` on WebView2 returns the last frame the
@@ -1408,10 +1408,10 @@ puts these in its section 9, "design only as a second pass".
   checks context lines, but **that has not been tested**. Basing the copy on
   `git stash create` instead would include uncommitted tracked changes and
   still miss untracked files. This is a design decision, not an oversight, and
-  it should be decided rather than guessed. **Not done.**
+  it should be decided rather than guessed. **done 2026-12-22**. Decision: the scratch copy starts from the files as they are now, with uncommitted and new files in it, and the diff is made against that. Tested in Rust, also for a project in a subfolder of a repository, where files were skipped before.
 - T9.20 **The task list has no way to add a task by hand.** The person can tick
   one off, reword it and take it out, but a new one has to be asked for in the
-  chat. Small, and worth doing when the list is used in anger. **Not done.**
+  chat. Small, and worth doing when the list is used in anger. **done 2026-12-22**. "Add a plan step" in the chat menu, and "Add a step" on the list. In the first version the message box took the cursor back, so the step was sent to the model; the app test caught it, and it is fixed.
 - T9.11 The build warns that the identifier `com.anukri.app` ends in `.app`, which clashes with app bundles on macOS. **not done, on purpose for now.** Changing it moves every user's data folder again (the rename just moved it to `com.anukri.app`). It only matters if a macOS build is ever made; decide then.
 - T9.12 The e2e scripts only found the dev app (`localhost:1420`). **fixed 2026-12-17**: they now find the dev app or the installed one (`tauri.localhost`) and take addresses from the page.
 - T9.13 The Save menu under an answer opened downward onto the chat box, which floats over the bottom of the chat, so its PDF row sat under the box's text. **fixed 2026-12-18**: it opens upward, and flips down by itself when there is no room above. Found by the export test's position check.
@@ -1437,8 +1437,44 @@ puts these in its section 9, "design only as a second pass".
   The task list had the same fault, though its comment said it was read fresh on every step.
   The prompt now keeps its parts, and before every step after the first, the task list and the drafts are read again and put back in their places (`Assembled::system_with`).
   Test: `the_task_list_and_the_drafts_are_read_again_each_step`. Checked with the real model: one request, one new version.
-- T9.28 **Saving an answer that is all HTML code as Word gives a Word file full of code.** Found 2026-12-21 while doing T7.8. Such a piece is now usually a code draft, saved as its own file, so this matters less. **Not done.**
-- T9.29 **The Save button under an older answer shows only when the pointer is over that answer.** Found 2026-12-21 while doing T7.8. The latest answer has the header button and Ctrl S. **Not done.**
+- T9.28 **Saving an answer that is all HTML code as Word gives a Word file full of code.** Found 2026-12-21 while doing T7.8. Such a piece is now usually a code draft, saved as its own file, so this matters less. **done 2026-12-22**. An answer that is only code gets one button, for example "Save as .js". Seen in the app; the Save window itself was not clicked.
+- T9.29 **The Save button under an older answer shows only when the pointer is over that answer.** Found 2026-12-21 while doing T7.8. The latest answer has the header button and Ctrl S. **done 2026-12-22**. The buttons are always shown.
+
+#### Found by the UX pass, 2026-12-22
+
+The full critique is in `docs/design/2026-12-22-ux-critique.md`.
+
+- T9.30 **Stop did nothing while the model wrote a draft.** **fixed 2026-12-22.** Reproduced: the run went on for about 50 seconds after the click. The flag was read only between chunks, and Ollama sends none while it writes a tool call. The wait itself now watches the flag (`or_cancelled` in `core/run.rs`). Checked in the app: stopped in 0.5 s.
+- T9.31 **`npm test` could not start on Windows.** **fixed 2026-12-22.** Node puts a Unix script called `npm` beside `npm.cmd`, and the lookup took the script. On Windows a bare name now counts only when it has a runnable extension. Checked in the app with a real `npm test`.
+- T9.32 **Enter in Search did nothing when the first result was a chat.** **fixed 2026-12-22.** The highlight stayed on a row that was no longer listed. Checked in the app with three searches.
+- T9.33 **Empty checkboxes in a draft were solid black squares in dark mode, with a bullet beside them.** **fixed 2026-12-22**, seen in the app.
+- T9.34 **At the smallest window with a draft open, Send was off screen.** **fixed 2026-12-22.** The room meter gives way first. Seen in the app at 900 x 600.
+- T9.35 **Wrong words.** **fixed 2026-12-22.** The folder text said "never changed", though an approved edit changes it. The delete text named a "Recent" list that does not exist. Three tools showed code names in the menu.
+- T9.36 **File tools are off, hidden, and forgotten at restart; the project page's menu says to link a folder that is linked.** **done 2026-12-22**. Reading the project files is on by default in a project with a folder. One choice in the message box, "Read only" or "Can edit", is saved with the chat (`sessions.tools`, migration 018). Web search is its own switch. Checked in the app, also after a reload.
+- T9.37 **Half-written messages and memory notes are lost when you change page.** **done 2026-12-22**. Each chat keeps its unsent text and files. Memory notes, instructions and drafts save by themselves and say so. Checked in the app.
+- T9.38 **Start cards send at once, before a file or notes can be added.** **done 2026-12-22**. A card fills the box and waits. Checked in the app.
+- T9.39 **The proof panel does not scroll to or mark the proving sentence.** **done 2026-12-22**. The panel scrolls to the closest sentence and marks it, and says that it is the closest match (`proof.ts`, with a check). Checked in the app in light and dark.
+- T9.40 **Four places set how the model behaves.** **done 2026-12-22**. A project has one Instructions field, in its Settings tab. The memory note `persona` is retired: the model cannot write it, and it is still sent and shown only while it has text.
+- T9.41 **The run view shows raw tool names and JSON, and "Done" beside "Working. Step 0 of 32".** The change review is an uncolored git diff, and applying it gives no message. **done 2026-12-22**. Steps and tools have plain words, the wait shows what happens and for how long, the diff has colors, and applying says so and shows the check results. Checked in the app.
+- T9.42 **The graph opens too small to read.** **done 2026-12-22**. The graph fits its box, and Arrange spreads it so that names do not cover each other. Checked in the app.
+- T9.43 **Page columns do not line up.** **done 2026-12-22**. Checked in the app.
+- T9.44 **The model name shows twice, and "Save as Word" is the loudest button on every chat.** **done 2026-12-22**. The model is named only in the box, and Save is an outline button.
+- T9.45 **Chat names are cut in the middle of a word.** **done 2026-12-22**. Cause: naming used a helper model that was not installed. It now falls back to a model that is there, and the first name ends at a whole word. Checked in the app.
+- T9.46 **Settings shows a 256K context for a model that runs at 32K.** **done 2026-12-22**. It says "32K of 256K".
+- T9.47 **A dead model server gives a raw error with no next step.** **done 2026-12-22**. The box and the answer say that Ollama cannot be reached, with "Ask again" and "Change the address". Checked in the app.
+- T9.48 **Ctrl N does not put the cursor in the message box.** **done 2026-12-22**. Checked in the app.
+
+#### Found while fixing the list above, 2026-12-22
+
+- T9.49 **Editing the first question of a chat added it as a new question at the end, and an edited question lost its files.** **fixed 2026-12-22.** Reproduced in the app. Both wordings are now versions of one question, and the files stay. One function builds the thread (`src/utils/thread.ts`, with a check).
+- T9.50 **Earlier versions of an edited question could not be reached.** **fixed 2026-12-22**: "1 / 2" under the question. Checked in the app.
+- T9.51 **"Answer again" forgot the files of the question.** **fixed 2026-12-22.** Checked in the app.
+- T9.52 **While an answer was written, tool results showed without a name.** **fixed 2026-12-22.** Seen in the app.
+- T9.53 **The first message of a new project chat could vanish from the page.** **fixed 2026-12-22.** Checked in the app.
+- T9.54 **The default model and the default persona were not used, and the memory switch did nothing.** **fixed 2026-12-22.** The default model was checked in the app after a reload; the other two only in code.
+- T9.55 **The embedding model took 4.6 GB of graphics memory.** **fixed 2026-12-22**: 1.2 GB, with a window of 4096 tokens.
+- T9.56 **Summaries of other chats delayed every question in a project.** **fixed 2026-12-22**: they are made after the answer.
+- T9.57 **A chat from this minute said "less than amin ago".** **fixed 2026-12-22.**
 
 ### Dropped on purpose
 - Multi-vendor adapters for Claude Code, Codex, and ACP. dropped. No longer the product.
