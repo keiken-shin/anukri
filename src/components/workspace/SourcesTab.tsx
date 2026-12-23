@@ -150,7 +150,7 @@ export function SourcesTab({ project, files }: SourcesTabProps) {
     <div className="flex flex-col gap-10">
       <Section
         title="Files"
-        description="PDF, Word, Excel and text files. In a long one, only the passages that match a question go to the model."
+        description="PDF, Word, Excel and text files. Anukri reads them for you. From a long one, it takes only the parts that fit your question."
         actions={
           <Button variant="outline" size="sm" onClick={handleAddFile}>
             <Plus />

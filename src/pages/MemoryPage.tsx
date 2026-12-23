@@ -21,15 +21,15 @@ export function MemoryPage() {
   return (
     <Page>
       <PageHeader
-        title="Memory"
-        description='Short notes that go into your chats, so you do not have to say things twice. You can write them, ask for one with "Remember this" under a message, or let the app do it.'
+        title="Notes"
+        description='The little things worth remembering, so you never have to say them twice. Write your own, press "Remember this", or let Anukri note them down.'
       />
       <div className="flex flex-col gap-10">
         <div className="flex items-center justify-between gap-8 rounded-xl border px-4 py-3">
           <div>
-            <Label htmlFor="auto-remember">Learn from chats</Label>
+            <Label htmlFor="auto-remember">Take notes as you chat</Label>
             <p className="mt-0.5 text-sm text-muted-foreground">
-              After an answer, the app keeps what is worth keeping. You see each note under the answer and can undo it.
+              When something is worth keeping, Anukri writes it down. You see it right under the answer, and you can always undo it.
             </p>
           </div>
           <Switch id="auto-remember" checked={on} onCheckedChange={(v) => updateSetting('auto_remember', v)} />
@@ -38,14 +38,14 @@ export function MemoryPage() {
         <MemoryBlocks />
 
         {projects.length > 0 && (
-          <Section title="In your workspaces" description="Each workspace keeps its own notes about its work.">
+          <Section title="In your workspaces" description="Every workspace has notes of its own.">
             <List>
               {projects.map((p) => (
                 <ListRow
                   key={p.id}
                   icon={p.isolated ? IsolatedIcon : SharedIcon}
                   title={p.name}
-                  detail={p.isolated ? 'Isolated: it does not see the notes above' : 'Shared: it sees "About you" too'}
+                  detail={p.isolated ? 'Isolated: keeps its notes to itself' : 'Shared: knows you too'}
                   onOpen={() => navigate(`/workspaces/${p.id}?tab=knowledge`)}
                 />
               ))}

@@ -32,7 +32,7 @@ export interface Block {
 }
 
 type Where = { sessionId: string | null; projectId: string | null };
-type Name = { title: string; help: string };
+type Name = { title: string; help: string; example?: string };
 
 function nameOf(label: string, where: Where, isolated: boolean): Name {
   switch (label) {
@@ -40,17 +40,21 @@ function nameOf(label: string, where: Where, isolated: boolean): Name {
       return {
         title: 'About you',
         help: !where.projectId
-          ? 'Your work, your tools, and how you like your answers. Every chat sees this, but not the ones in isolated workspaces.'
+          ? 'Who you are, what you work with, and how you like your answers. Anukri keeps this in mind in every chat, except in isolated workspaces.'
           : isolated
-            ? 'Only the chats in this workspace see this.'
-            : 'The same note as on the Memory page. Every chat sees it.',
+            ? 'This stays in this workspace. No other chat sees it.'
+            : 'The same note as on your Notes page. Change it here, and it changes there too.',
+        example: 'For example: I design gearboxes, I think in metric, and I like short answers.',
       };
     case 'task_state':
       return {
-        title: 'About the work',
+        title: where.projectId ? 'About this workspace' : 'Everything else',
         help: where.projectId
-          ? 'What was decided, what is done and what is next.'
-          : 'For chats outside a workspace. A workspace has its own.',
+          ? 'Where things stand: what you decided, what is done, and what comes next.'
+          : 'What to keep in mind for your chats outside a workspace.',
+        example: where.projectId
+          ? 'For example: We chose the steel housing. Next is the cost estimate.'
+          : 'For example: I am planning a trip to Kyoto in April.',
       };
     // Retired: only a note from before is still shown, so it can be moved.
     case 'persona':
@@ -74,7 +78,7 @@ function BlockField({
   isolated: boolean;
   onChange: (b: Block) => void;
 }) {
-  const { title, help } = nameOf(block.label, where, isolated);
+  const { title, help, example } = nameOf(block.label, where, isolated);
   const id = `memory-${block.label}`;
   const { value, change, state, error } = useSavedText(`memory:${block.id}`, block.content, async (content) => {
     if ([...content].length > block.char_cap) throw new Error('it is too long. Make it shorter.');
@@ -110,7 +114,7 @@ function BlockField({
         rows={4}
         spellCheck={false}
         aria-invalid={over || undefined}
-        placeholder="Nothing yet"
+        placeholder={example ?? 'Nothing yet'}
         className="resize-y"
       />
       {(block.history > 0 || error || state !== 'idle') && (

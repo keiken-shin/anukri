@@ -62,7 +62,7 @@ export function ChatsTab({ workspaceId, chats }: { workspaceId: string; chats: S
         dropdownDirection="down"
       />
       {rows.length === 0 ? (
-        <Nothing>No chats yet. Ask something above to start the first one.</Nothing>
+        <Nothing>No chats yet. Ask something above, and your first one starts.</Nothing>
       ) : (
         <List>
           {rows.map((r) =>

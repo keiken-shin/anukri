@@ -64,10 +64,10 @@ export function WorkspacePage() {
             type="button"
             onClick={() => setSettings(true)}
             className="mb-2.5 ml-auto flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
-            title={workspace.isolated ? 'It keeps its memory and graph to itself' : 'It shares its memory and graph with your other chats'}
+            title={workspace.isolated ? 'It keeps its notes and graph to itself' : 'What Anukri learns here helps in your other chats too'}
           >
             <Scope className="size-4" />
-            {workspace.isolated ? 'Isolated' : 'Shared memory'}
+            {workspace.isolated ? 'Isolated' : 'Shared'}
           </button>
         </TabsList>
         <TabsContent value="chats">

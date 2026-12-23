@@ -51,7 +51,7 @@ function ChatWelcome({ onSuggestion }: { onSuggestion: (text: string, attach: bo
     <div className={cn(COLUMN, 'flex flex-1 flex-col justify-center py-12')}>
       <h1 className="page-title mb-3">Let&apos;s get started.</h1>
       <p className="text-[15px] text-muted-foreground leading-relaxed mb-10 max-w-lg">
-        A private place for reading and writing with language models. Ask questions about long documents, then write new ones from them. Your chats and documents are stored on this computer.
+        A private place to read, think and write. Ask about your long documents, then write new ones from them. Your chats and documents are stored on this computer.
       </p>
 
       <div>

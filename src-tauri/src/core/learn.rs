@@ -419,7 +419,7 @@ pub async fn remember_message(
     // message goes in as it is.
     let now = blocks::get(&db, &ctx.scope, WORK)?.content;
     let Some(note) = keep(WORK, &opening(&text), "", &now, &text) else {
-        return Err("It is in memory already, or it has a password or key in it. You can write a note yourself on the Memory page.".into());
+        return Err("This is noted already, or it has a password or key in it. You can write a note yourself on the Notes page.".into());
     };
     let done = memory::run(memory::APPEND, &json!({ "block": WORK, "text": note.text }), &ctx, &db).await;
     match done["error"].as_str() {

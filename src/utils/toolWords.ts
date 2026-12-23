@@ -19,8 +19,8 @@ const WORDS: Record<string, { doing: string; did: (a: Args) => string }> = {
   find_in_documents: { doing: 'Searching the documents', did: (a) => `Looked for "${a.text ?? ''}" in the documents` },
   write_draft: { doing: 'Writing a draft', did: (a) => `Wrote the draft${a.title ? ` "${a.title}"` : ''}` },
   edit_draft: { doing: 'Changing the draft', did: () => 'Changed the draft' },
-  memory_append: { doing: 'Making a note', did: () => 'Added a note to memory' },
-  memory_replace: { doing: 'Changing a note', did: () => 'Changed a note in memory' },
+  memory_append: { doing: 'Making a note', did: () => 'Made a note' },
+  memory_replace: { doing: 'Changing a note', did: () => 'Changed a note' },
   set_tasks: { doing: 'Updating the plan', did: () => 'Updated the plan' },
 };
 

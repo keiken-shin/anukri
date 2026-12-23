@@ -110,7 +110,7 @@ export function KnowledgeGraphPanel() {
           nodes={shown}
           edges={edges}
           view={sessionId ?? ''}
-          empty={reading ? 'Reading this chat...' : 'Nothing from this chat yet. The app adds ideas after an answer.'}
+          empty={reading ? 'Reading this chat...' : 'Nothing from this chat yet. Ideas appear here as you talk.'}
         />
       </div>
     </div>

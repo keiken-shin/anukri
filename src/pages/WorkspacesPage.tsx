@@ -40,7 +40,7 @@ function NewWorkspace({ onClose }: { onClose: () => void }) {
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>New workspace</DialogTitle>
-          <DialogDescription>One place for the chats, files and notes of one piece of work.</DialogDescription>
+          <DialogDescription>Give a piece of your work a place of its own.</DialogDescription>
         </DialogHeader>
         <form
           className="grid gap-5"
@@ -60,9 +60,9 @@ function NewWorkspace({ onClose }: { onClose: () => void }) {
             <Input id="workspace-about" value={description} onChange={(e) => setDescription(e.target.value)} />
           </div>
           <div className="grid gap-2">
-            <span className="text-sm font-medium">What may it remember?</span>
+            <span className="text-sm font-medium">Should it share what it learns?</span>
             <MemoryScope isolated={isolated} onChange={setIsolated} />
-            <p className="text-xs text-muted-foreground">You can change this later in the workspace's settings.</p>
+            <p className="text-xs text-muted-foreground">You can change your mind later, in the workspace's settings.</p>
           </div>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={onClose}>
@@ -103,7 +103,7 @@ export function WorkspacesPage() {
     <Page>
       <PageHeader
         title="Workspaces"
-        description="A workspace keeps the chats, files and notes of one piece of work together."
+        description="A place for each thing you work on, with its chats, files and notes together."
         actions={
           <Button onClick={() => setAdding(true)}>
             <Plus /> New workspace
@@ -120,7 +120,7 @@ export function WorkspacesPage() {
       )}
 
       {shown.length === 0 ? (
-        <Nothing>{q ? 'No workspace matches.' : 'No workspaces yet. Create one, or start a new chat without one.'}</Nothing>
+        <Nothing>{q ? 'No workspace matches.' : 'No workspaces yet. Make one for something you are working on, or just start a chat.'}</Nothing>
       ) : (
         <List>
           {shown.map((p) => (

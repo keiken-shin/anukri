@@ -195,7 +195,7 @@ export function GraphPage() {
           description={
             isCode
               ? "The code in a workspace's folder: which file uses which."
-              : 'Names, decisions and next steps from your chats, and how they are linked. It fills itself, and a new chat can use it.'
+              : 'The names, decisions and next steps from your chats, and how they connect. It grows as you talk, and new chats can draw on it.'
           }
           actions={
             <>
@@ -263,7 +263,7 @@ export function GraphPage() {
             view={of}
             editable
             onSelect={setSelected}
-            empty="Nothing yet. The graph fills itself as you chat."
+            empty="Nothing here yet. It grows as you talk."
           />
         )}
         {!isCode && selected && (

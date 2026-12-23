@@ -34,12 +34,12 @@ The mark is a bindu (the point of intent) and a shirorekha (the Devanagari headl
 - Every claim in an answer can carry a numbered source. Click it to see the passage with the closest sentence marked, and to open the file at that page.
 - Save any answer as a Word file (real headings, lists and tables), Markdown, or PDF.
 
-**Workspaces and memory**
+**Workspaces and notes**
 
 - A workspace keeps the chats, files, instructions and notes of one piece of work together.
 - When you make one, you choose: shared (it uses and adds to what the app knows) or isolated (nothing comes in, nothing goes out).
 - New chats in a workspace see short summaries of the earlier ones.
-- Memory notes go into every chat: facts about you, and where the work stands. You write them, press "Remember this" under a message, or let the app do it after an answer. You can undo each automatic one. Each has a size limit, and an older version can be restored.
+- Your notes go into every chat, so you never have to say things twice: who you are, and where your work stands. You write them, press "Remember this" under a message, or let Anukri note things down as you talk. You can undo each automatic one. Each has a size limit, and an older version can be restored.
 
 **Everything else**
 

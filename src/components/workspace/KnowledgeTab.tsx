@@ -20,13 +20,13 @@ export function KnowledgeTab({ workspace }: { workspace: Project }) {
     <div className="flex flex-col gap-10">
       <Section
         title="Notes"
-        description="These go into every chat here. The app adds to them after an answer, and you can write in them too."
+        description="What Anukri keeps in mind in every chat here. It adds to them as you talk, and so can you."
       >
         <MemoryBlocks projectId={workspace.id} isolated={workspace.isolated} />
       </Section>
       <Section
         title="Graph"
-        description="The names, decisions and next steps from the chats here, and how they are linked."
+        description="The names, decisions and next steps from your chats here, and how they connect."
         actions={
           own.length > 0 && (
             <Button variant="ghost" size="sm" className="-mr-3 text-muted-foreground" onClick={() => navigate(`/graph?of=${workspace.id}`)}>
@@ -40,7 +40,7 @@ export function KnowledgeTab({ workspace }: { workspace: Project }) {
             nodes={own}
             edges={edges}
             view={workspace.id}
-            empty="Nothing yet. The graph fills itself as you chat here."
+            empty="Nothing here yet. It grows as you talk."
           />
         </div>
       </Section>

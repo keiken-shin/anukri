@@ -69,7 +69,7 @@ export function LinkedFolder({ project }: { project: Project }) {
   return (
     <Section
       title="Folder"
-      description="Every document and text file in it is searchable. The files stay where they are, and nothing changes in them unless you apply a change yourself."
+      description="Anukri can search every document and text file in it. Your files stay where they are, and nothing in them changes until you say so."
       actions={
         !root && (
           <Button variant="outline" size="sm" onClick={choose}>

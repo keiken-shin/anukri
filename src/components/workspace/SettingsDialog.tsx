@@ -62,7 +62,7 @@ export function SettingsDialog({ workspace, onClose }: { workspace: Project; onC
           </Field>
           <Field>
             <FieldLabel htmlFor="set-instructions">Instructions</FieldLabel>
-            <FieldDescription>The goal, the voice and the limits. They go into every chat here.</FieldDescription>
+            <FieldDescription>The goal, the voice and the limits. Every chat here follows them.</FieldDescription>
             <Textarea
               id="set-instructions"
               value={instructions.value}
@@ -98,12 +98,12 @@ export function SettingsDialog({ workspace, onClose }: { workspace: Project; onC
             </Select>
           </Field>
           <Field>
-            <FieldLabel>What may it remember?</FieldLabel>
+            <FieldLabel>Should it share what it learns?</FieldLabel>
             <MemoryScope isolated={!!workspace.isolated} onChange={(isolated) => updateProject(workspace.id, { isolated })} />
             <FieldDescription className="text-xs">
               {workspace.isolated
-                ? 'If you share it, your other chats can use its graph, and its own "About you" note is put aside.'
-                : 'If you isolate it, it starts with an empty "About you" note. What it already gave to your other chats stays there.'}
+                ? 'If you share it, your other chats can use the ideas in its graph. Its own "About you" note is put aside.'
+                : 'If you isolate it, it starts with an empty "About you" note. What your other chats already learned from it stays with them.'}
             </FieldDescription>
           </Field>
         </FieldGroup>

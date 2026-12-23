@@ -85,7 +85,7 @@ export function DraftsPage() {
     <Page>
       <PageHeader
         title="Drafts"
-        description="The longer things the model wrote for you, with every version. A draft stays when its chat is deleted."
+        description="The longer things you and Anukri wrote, with every version kept. A draft stays, even when you delete its chat."
       />
 
       {(filtered || typed || !!drafts?.length) && (
@@ -140,7 +140,7 @@ export function DraftsPage() {
         <Nothing>
           {filtered
             ? 'No drafts match.'
-            : 'No drafts yet. When the model writes something longer for you, such as a report or a page, it is kept here.'}
+            : 'No drafts yet. Ask for something longer, such as a report or a page, and you find it here.'}
         </Nothing>
       ) : (
         <List>

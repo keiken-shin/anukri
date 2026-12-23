@@ -57,7 +57,7 @@ export interface Room {
 const GROUPS: [PartId, string, string[]][] = [
   ['tools', 'Tools the model can use', ['tools']],
   ['rules', 'Instructions and persona', ['persona', 'project_instructions', 'project_checks']],
-  ['memory', 'Memory and plan', ['memory', 'graph', 'tasks', 'earlier_sessions']],
+  ['memory', 'Notes and plan', ['memory', 'graph', 'tasks', 'earlier_sessions']],
   ['drafts', 'Drafts', ['drafts']],
   ['talk', 'This conversation', ['recap', 'conversation']],
   ['documents', 'Documents and files', ['documents', 'files', 'code_map']],

@@ -344,7 +344,7 @@ function ModelsPanel({ open }: { open: boolean }) {
       <FieldSeparator className="my-8" />
 
       <FieldSet>
-        <FieldLegend variant="label">Memory</FieldLegend>
+        <FieldLegend variant="label">Context and helper</FieldLegend>
         <FieldGroup>
           <Field>
             <div className="flex items-baseline justify-between">
@@ -353,7 +353,7 @@ function ModelsPanel({ open }: { open: boolean }) {
             </div>
             <FieldDescription>
               How much the model can read at once: your question, the passages from your documents, and the chat so far.
-              More room helps with long documents, but needs more memory and slows the first word.
+              More room helps with long documents, but needs more graphics memory and slows the first word.
             </FieldDescription>
             <Slider
               id="setting-context"
@@ -379,7 +379,7 @@ function ModelsPanel({ open }: { open: boolean }) {
           <SettingField
             id="setting-extraction-model"
             title="Helper model"
-            description="Does the small jobs: summaries, file summaries, naming a chat, shortening a full memory note, and building the memory index. A small model is enough, and it keeps the chat model free."
+            description="Does the small jobs: summaries, file summaries, naming a chat, taking notes, and filling the graph. A small model is enough, and it keeps the chat model free."
           >
             <Select
               value={settings.extraction_model || ACTIVE_MODEL}
@@ -612,8 +612,8 @@ function PrivacyPanel() {
         <FieldSeparator />
         <SettingField
           id="setting-auto-remember"
-          title="Learn from chats"
-          description="After an answer, keep short notes about you and the work, and add to the graph. You can undo each note, and change them on the Memory page."
+          title="Take notes as you chat"
+          description="Anukri writes down what is worth keeping about you and your work, and adds to the graph. You can undo each note, or change it on the Notes page."
         >
           <Switch
             id="setting-auto-remember"

@@ -67,17 +67,17 @@ export function RememberButton({ messageId }: { messageId: string }) {
     try {
       const notes = await rememberMessage(messageId);
       setState('done');
-      toast('Saved to memory', {
+      toast('Noted', {
         description: notes.map((n) => n.text).join(' '),
         action: { label: 'Open', onClick: () => navigate('/memory') },
       });
     } catch (e) {
       setState('idle');
-      toast.error('Not saved to memory', { description: e instanceof Error ? e.message : String(e) });
+      toast.error('Could not note that down', { description: e instanceof Error ? e.message : String(e) });
     }
   };
   return (
-    <ActionButton label={state === 'done' ? 'Remembered' : 'Remember this'} onClick={remember} disabled={state === 'busy'}>
+    <ActionButton label={state === 'done' ? 'Noted' : 'Remember this'} onClick={remember} disabled={state === 'busy'}>
       {state === 'busy' ? <Spinner /> : state === 'done' ? <Check /> : <MemoryIcon />}
     </ActionButton>
   );

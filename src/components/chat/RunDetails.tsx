@@ -52,7 +52,7 @@ function parseList<T>(json: string | null): T[] {
   }
 }
 
-/** What the app put in memory by itself (T8.1), each with its way back. */
+/** What the app noted down by itself (T8.1), each with its way back. */
 function Remembered({ runId, json }: { runId: string; json: string | null }) {
   const [notes, setNotes] = useState<Note[]>(() => parseList(json));
   useEffect(() => setNotes(parseList(json)), [json]);
@@ -72,7 +72,7 @@ function Remembered({ runId, json }: { runId: string; json: string | null }) {
         <li key={n.text} className="flex items-baseline gap-2 text-xs text-muted-foreground">
           <MemoryIcon className="size-3.5 shrink-0 translate-y-[3px]" />
           <span className="min-w-0">
-            {n.old ? 'Changed in memory' : 'Remembered'}: {n.text}{' '}
+            {n.old ? 'Note updated' : 'Noted'}: {n.text}{' '}
             <button type="button" onClick={() => undo(i)} className="cursor-pointer font-medium text-foreground underline-offset-2 hover:underline" aria-label={`Undo: ${n.text}`}>
               Undo
             </button>

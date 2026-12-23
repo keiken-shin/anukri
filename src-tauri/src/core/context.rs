@@ -80,18 +80,18 @@ impl Kind {
         match self {
             Kind::Tools => "tool definitions",
             Kind::Persona => "persona",
-            Kind::Memory => "memory",
+            Kind::Memory => "your notes",
             Kind::Recap => "summary of the older messages",
             Kind::Tasks => "task list",
             Kind::Drafts => "drafts",
             Kind::ProjectInstructions => "workspace instructions",
-            Kind::ProjectChecks => "working on this project",
+            Kind::ProjectChecks => "checks for this workspace",
             Kind::Graph => "links from earlier chats",
             Kind::CodeMap => "code map",
             Kind::Conversation => "conversation",
             Kind::Documents => "document passages",
             Kind::Files => "workspace files",
-            Kind::EarlierSessions => "earlier sessions",
+            Kind::EarlierSessions => "earlier chats here",
         }
     }
 }

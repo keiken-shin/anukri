@@ -6,13 +6,13 @@ const CHOICES = [
   {
     value: 'shared',
     title: 'Shared',
-    help: 'Uses what the app knows from your other chats. What it learns here can be used there too.',
+    help: 'Anukri already knows you here, and what it learns helps in your other chats too.',
     icon: SharedIcon,
   },
   {
     value: 'isolated',
     title: 'Isolated',
-    help: 'Has its own memory and graph. Nothing comes in, nothing goes out.',
+    help: 'Starts fresh, with notes and a graph of its own. Nothing comes in, nothing goes out.',
     icon: IsolatedIcon,
   },
 ];
@@ -23,7 +23,7 @@ export function MemoryScope({ isolated, onChange }: { isolated: boolean; onChang
     <RadioGroup
       value={isolated ? 'isolated' : 'shared'}
       onValueChange={(v) => onChange(v === 'isolated')}
-      aria-label="What may it remember?"
+      aria-label="Should it share what it learns?"
       className="grid-cols-2"
     >
       {CHOICES.map((c) => (

@@ -233,7 +233,7 @@ export function AppSidebar() {
 
   const nav = [
     { label: "Workspaces", icon: WorkspaceIcon, to: "/workspaces", exact: true },
-    { label: "Memory", icon: MemoryIcon, to: "/memory" },
+    { label: "Notes", icon: MemoryIcon, to: "/memory" },
     { label: "Graph", icon: GraphIcon, to: "/graph" },
     { label: "Drafts", icon: DraftsIcon, to: "/drafts" },
   ];
