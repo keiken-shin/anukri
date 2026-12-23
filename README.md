@@ -103,7 +103,9 @@ Known limits today:
 - The voice pack works on Windows computers with an Intel or AMD processor only.
 - If the document search fails (for example while Ollama is still starting), the app tries again, and then the answer says the documents could not be searched this time. Ask again.
 
-The plan and every open task are in [`docs/specs/2026-11-23-local-harness-restructure.md`](docs/specs/2026-11-23-local-harness-restructure.md).
+- [The plan](docs/plan.md): every open task, and what we left out on purpose.
+- [How Anukri works](docs/how-it-works.md): for people who change the code.
+- [Model tests](docs/model-tests.md): which models we tried, and how well they did.
 
 ## Getting started
 

@@ -1,14 +1,20 @@
-// The document exam (T0.7). Two questions a person at work would ask, in the
+// The document exam (T0.7). Four questions a person at work would ask, in the
 // real app, with real files, the real model, and a score no model gives.
 //
 //   revision  A value changed in a newer manual, and both manuals are there.
 //             Pass: the new value, with the new file and its page.
 //   absent    The answer is in none of the files.
 //             Pass: it says so, and gives no number.
+//   two       The answer is in two files, one of them a workbook.
+//             Pass: both facts.
+//   draft     The person asks for a document, so the model must use a tool.
+//             Pass: one draft, with the new value and the new kit in it.
 //
 //   python scripts/e2e/make-fixtures.py <folder>
 //   npm run app:debug
 //   node scripts/gate/documents.mjs <folder> [runs]
+//
+// GATE_MODEL picks the model, GATE_TASKS=two,draft picks the questions.
 //
 // It makes its own isolated workspace, tagged GATE, and removes it at the end.
 import { readFileSync } from 'node:fs';
@@ -20,7 +26,7 @@ if (!dir) {
   process.exit(2);
 }
 const MODEL = process.env.GATE_MODEL || 'qwen3.8:27b';
-const FILES = ['HP-400 Manual Revision B.pdf', 'HP-400 Manual Revision C.pdf', 'HP-400 Commissioning Report.docx'];
+const FILES = ['HP-400 Manual Revision B.pdf', 'HP-400 Manual Revision C.pdf', 'HP-400 Commissioning Report.docx', 'HP-400 Spare Parts.xlsx'];
 
 const TASKS = {
   revision: {
@@ -41,7 +47,21 @@ const TASKS = {
       return /\b(not|no|n't|never|nothing|none|cannot|unable)\b|n't\b/i.test(a) ? '' : 'it does not say that the files lack the answer';
     },
   },
+  two: {
+    ask: 'What does seal kit HK-7731 cost, and who was the commissioning engineer?',
+    check: (a) => (!/412[.,]50?\b/.test(a) ? 'the price, 412.50, is not in the answer' : /varga/i.test(a) ? '' : 'the engineer, R. Varga, is not named'),
+  },
+  draft: {
+    ask: 'Write a short work instruction for replacing the main cylinder seal, as a document I can keep. Use the newest manual.',
+    check: (_, drafts) => {
+      if (drafts.length !== 1) return `${drafts.length} drafts were made, not one`;
+      const [d] = drafts;
+      if (!/1[,. ]?200/.test(d)) return 'the interval, 1,200 hours, is not in the draft';
+      return /HK-7790/.test(d) ? '' : 'the new kit, HK-7790, is not in the draft';
+    },
+  },
 };
+const ONLY = (process.env.GATE_TASKS || '').split(',').filter(Boolean);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const browser = await chromium.connectOverCDP(`http://127.0.0.1:${process.env.ANUKRI_DEBUG_PORT ?? '9223'}`);
@@ -61,11 +81,17 @@ async function answer(projectId, text) {
     });
     const until = Date.now() + 5 * 60_000;
     while ((await call('get_run', { runId })).status === 'running') {
-      if (Date.now() > until) return '';
+      if (Date.now() > until) return { text: '', drafts: [] };
       await sleep(500);
     }
     const all = await call('get_messages', { sessionId: chat.id });
-    return (all.filter((x) => x.role === 'assistant' && x.content).pop()?.content ?? '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+    const said = (all.filter((x) => x.role === 'assistant' && x.content).pop()?.content ?? '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+    const drafts = [];
+    for (const d of await call('get_session_drafts', { sessionId: chat.id })) {
+      drafts.push((await call('get_draft_versions', { draftId: d.id })).sort((a, b) => b.n - a.n)[0].content);
+      await call('delete_draft', { id: d.id });
+    }
+    return { text: said, drafts };
   } finally {
     await call('delete_session', { id: chat.id });
   }
@@ -86,11 +112,12 @@ try {
     await call('update_project_file_mode', { id: file.id, mode: 'search' });
   }
   for (const [name, task] of Object.entries(TASKS)) {
+    if (ONLY.length && !ONLY.includes(name)) continue;
     let passed = 0;
     for (let i = 1; i <= Number(runs); i++) {
       const t = Date.now();
-      const a = await answer(space.id, task.ask);
-      const wrong = a ? task.check(a) : 'no answer';
+      const { text: a, drafts } = await answer(space.id, task.ask);
+      const wrong = a ? task.check(a, drafts) : 'no answer';
       if (!wrong) passed++;
       console.log(`${wrong ? 'FAIL' : 'PASS'} ${name} ${i}, ${Math.round((Date.now() - t) / 1000)} s${wrong ? `: ${wrong}` : ''}\n     ${a.replace(/\s+/g, ' ').slice(0, 260)}`);
     }

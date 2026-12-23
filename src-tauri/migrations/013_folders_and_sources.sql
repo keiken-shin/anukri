@@ -1,6 +1,6 @@
 -- Verdant Schema Migration v13 - Linked folders and checked sources
 --
--- R1.24 and R1.25 of docs/specs/2026-11-23-local-harness-restructure.md.
+-- R1.24 and R1.25.
 
 -- A document read from the project's linked folder (projects.workspace_root)
 -- rather than uploaded. `path` is relative to that folder, with forward

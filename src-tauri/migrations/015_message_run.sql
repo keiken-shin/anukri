@@ -1,6 +1,6 @@
 -- Anukri Schema Migration v15 - which run wrote this message
 --
--- Phase 5, T5.1 of docs/specs/2026-11-23-local-harness-restructure.md.
+-- T5.1.
 --
 -- The `runs` and `steps` tables already record why a run stopped, how many
 -- steps it used against its cap, and whether an answer was cut off. None of it

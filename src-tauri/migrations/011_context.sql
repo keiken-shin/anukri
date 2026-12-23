@@ -1,7 +1,5 @@
 -- Verdant Schema Migration v11 — Memory blocks and token calibration
 --
--- Phase 2 of docs/specs/2026-11-23-local-harness-restructure.md.
-
 -- Memory blocks (decision D3).
 --
 -- The `memories` table is an ever-growing list that nothing ever read into a

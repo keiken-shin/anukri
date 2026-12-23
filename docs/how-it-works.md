@@ -1,0 +1,84 @@
+# How Anukri works
+
+For people who change the code.
+The numbers P1 to P4 and D1 to D7 also stand in code comments.
+
+## The idea
+
+A local model is weaker than a cloud model, but its tokens are free.
+Anukri spends them on looking things up and on checking, so that a small model becomes reliable.
+It makes three promises:
+
+1. **Private.** Nothing leaves the computer except calls to the model server that the person set. The web is off until someone turns it on in a chat.
+2. **Grounded.** A claim in an answer can be traced to a file, a page and a passage.
+3. **Honest.** The person can see how much the model can hold, what it was given, and what was left out.
+
+Anukri does not run models itself (Ollama does), and it does not drive cloud agents.
+
+## Four principles
+
+- **P1. The room in the prompt is scarce.** One module decides what goes in, and it reports what it left out.
+- **P2. Tokens are free.** Spend them on tools and on checks.
+- **P3. Constrain the output.** Tool calls and structured answers are held to a JSON schema. This makes them fast and readable for the code. It does not make them true.
+- **P4. The app holds the plan.** The task list is in the database, not in the model's head, and the model sees it at every step.
+
+What makes answers right is looking things up.
+In our test, one read-only tool took a task from 0 of 5 to 5 of 5, and a schema with retries took it nowhere ([model tests](model-tests.md)).
+
+## The parts
+
+The screen is React (`src/`). Everything else is Rust in the same program (`src-tauri/src/`), and one SQLite file holds the data.
+
+| Part | Files in `src-tauri/src/core` |
+|---|---|
+| The loop: one question becomes many model calls and tool calls. It goes on when the page changes. | `run.rs`, `events.rs`, `ledger.rs` |
+| The prompt builder | `context.rs`, `calibration.rs`, `recap.rs` |
+| Tools the model can use | `tools/` |
+| Documents: reading, search, sources | `docs.rs`, `cite.rs`, `docx.rs` |
+| Notes and the graph | `blocks.rs`, `learn.rs`, `graph.rs` |
+| Changes to a person's files | `permission.rs`, `approval.rs`, `worktree.rs`, `exec.rs`, `checks.rs`, `map.rs` |
+| Drafts, and the preview of model-written pages | `drafts.rs`, `canvas.rs` |
+| Sound, voice and dictation | `sound.rs`, `voice.rs`, `dictate.rs` |
+| The model server | `ollama.rs`, `models.rs` |
+
+## Rules that hold
+
+**The prompt.** The window is 32,768 tokens, and a quarter of it is kept for the answer.
+A section goes in whole, or it stays out and is named. Only the conversation is shortened, one whole message at a time, and the start of it is then given as a summary.
+The order of the sections is the order of `Kind` in `context.rs`.
+
+**Documents.** A document is cut into pieces of 1,800 characters.
+Before each answer, the pieces closest to the question go into the prompt, each with its file, its page and a number.
+The answer names the numbers. `cite.rs` then checks, without a model, that each number and each quotation is real.
+
+**Notes and the graph.** After an answer, the helper model may keep a few notes, and it checks the graph that rules drafted from the text.
+Rules decide what is saved, and a name that is not in the text is dropped.
+A workspace is shared or isolated. Nothing goes into or out of an isolated one.
+An incognito chat reads and writes neither, and it is deleted when it ends, when the app closes, or at the next start.
+
+**A person's files.** The model edits a scratch copy (a git worktree), never the real folder.
+The person sees the difference and says yes or no. After a yes, the project's own tests run.
+Commands run without a shell. Some are allowed, some ask, and some never run.
+
+**Model-written pages** run on their own origin, with no way to the network or to the app.
+
+## Decisions
+
+| | Decision | Why |
+|---|---|---|
+| D1 | The loop is in Rust, inside the app | One program to ship. A run stops when the app closes. |
+| D2 | Tokens are estimated from characters, and corrected with the real count after each answer | No tokenizer to ship |
+| D3 | Notes are small blocks with a size limit | They always fit in the prompt, and an older version can come back |
+| D4 | Checks are mechanical: the schema, `git apply --check`, and the project's own tests | A model that judges its own work is weak proof |
+| D5 | Rules find the graph, and the model corrects it | Rules miss little, and a model can tell a good name from a bad one |
+| D6 | The code map reads Rust, TypeScript and JavaScript | Those are the languages of this app |
+| D7 | Work on files happens in a git worktree | Windows 11 Home has no Windows Sandbox |
+
+## Tests
+
+```bash
+cargo test --lib     # in src-tauri
+npx tsc --noEmit
+npm run check        # small checks of the screen code
+npm run app:debug    # the real app, with a port that the scripts in scripts/e2e and scripts/gate can use
+```

@@ -1,7 +1,6 @@
 -- Anukri Schema Migration v17 - drafts, with every version kept
 --
--- T7.10 of docs/specs/2026-11-23-local-harness-restructure.md, designed in
--- docs/superpowers/specs/2026-12-21-drafts-design.md.
+-- T7.10.
 --
 -- A draft is a longer thing the model makes for the person (a report, a
 -- procedure, a page, a script) that they keep and improve. Every change is a

@@ -1,6 +1,4 @@
 -- Verdant Schema Migration v12 - Document search and memory history
---
--- Release R1 of docs/specs/2026-11-23-local-harness-restructure.md.
 
 -- Earlier versions of a memory block, so a compaction or an edit by the model
 -- can be undone. A block is rewritten in place, so without this a fact the

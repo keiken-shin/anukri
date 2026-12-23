@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Pictures that scripts/e2e takes
+/phase2-context-panel.png

@@ -1,6 +1,6 @@
 -- Anukri Schema Migration v16 - the task list the harness owns
 --
--- Phase 5, T5.2 of docs/specs/2026-11-23-local-harness-restructure.md.
+-- T5.2.
 --
 -- Principle P4: "The harness plans. The model does one small step." A plan
 -- that lives only in the model's reply is lost the moment the context is

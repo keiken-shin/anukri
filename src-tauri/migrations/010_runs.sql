@@ -1,6 +1,5 @@
 -- Verdant Schema Migration v10 — Runs, steps, and a workspace root
 --
--- Phase 1 of docs/specs/2026-11-23-local-harness-restructure.md.
 -- The agent loop moves out of React and into Rust, so the loop needs somewhere
 -- to record what it did. It also needs a directory it is allowed to look at.
 

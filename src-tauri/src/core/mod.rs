@@ -1,8 +1,8 @@
 //! The agent harness.
 //!
-//! Phase 1 of `docs/specs/2026-11-23-local-harness-restructure.md`.
+//! How the parts fit together: `docs/how-it-works.md`.
 //!
-//! The Phase 0 reality gate measured what actually makes a local model
+//! A first test (`docs/model-tests.md`) measured what actually makes a local model
 //! reliable, and the answer was narrower than the plan assumed:
 //! schema-constrained output plus a checked retry gave **zero** correctness
 //! lift (0.67 against 0.67), while adding one read-only `list_dir` tool took
@@ -50,7 +50,7 @@ pub mod worktree;
 /// This is only the starting point. `calibration` corrects it per model from
 /// the `prompt_eval_count` every reply carries.
 ///
-/// See `docs/gate/2026-11-23-gate-results.md`.
+/// See `docs/model-tests.md`.
 pub const CHARS_PER_TOKEN: f64 = 3.22;
 
 /// Characters per token for the tool definitions, measured on `qwen3.8:27b`

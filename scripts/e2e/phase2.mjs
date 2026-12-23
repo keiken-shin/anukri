@@ -128,8 +128,8 @@ try {
   // template's own fixed tokens are over a tenth of the count, which says
   // nothing about the estimate.
   const { readFileSync } = await import('node:fs');
-  const filler = readFileSync(`${import.meta.dirname}/../../docs/specs/2026-11-23-local-harness-restructure.md`, 'utf8')
-    .slice(0, 8000);
+  const filler = readFileSync(`${import.meta.dirname}/../../docs/setup-guide.md`, 'utf8')
+    .repeat(3).slice(0, 8000);
   const fileText = `Team notes. The build server is called Pumpernickel.\n\n${filler}`;
   created.objectId = await call('store_object', { data: Array.from(new TextEncoder().encode(fileText)) });
   const file = await call('create_project_file', {

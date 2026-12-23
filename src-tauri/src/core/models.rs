@@ -21,7 +21,7 @@ pub struct Offer {
 
 /// Chat models, and the graphics memory each one needs with room for a long
 /// chat. The first one that fits is offered. All of them can use tools and
-/// look at pictures. Only the first is tested in depth (docs/gate).
+/// look at pictures. Only the first is tested in depth (docs/model-tests.md).
 const CHAT: [(u64, Offer); 3] = [
     (20, Offer { name: "qwen3.8:27b", bytes: 17_740_000_000 }),
     (8, Offer { name: "qwen3.5:9b", bytes: 6_550_000_000 }),

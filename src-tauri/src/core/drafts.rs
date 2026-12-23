@@ -1,5 +1,5 @@
 //! Drafts: the longer things the model makes for the person, kept with every
-//! version. One store for every kind (T7.10, docs/superpowers/specs/2026-12-21-drafts-design.md).
+//! version. One store for every kind (T7.10).
 //!
 //! What differs per kind lives in `KINDS` here and in `src/components/drafts/kinds.ts`,
 //! and nowhere else.
