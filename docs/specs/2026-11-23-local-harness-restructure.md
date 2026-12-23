@@ -1586,6 +1586,7 @@ The full critique is in `docs/design/2026-12-22-ux-critique.md`.
 - T9.69 **Enter in the first moment after a new chat opens sends nothing.** **fixed 2026-12-23.** The box could not send until the list of models was there. Enter now waits, says so, and the message goes by itself. The same holds while a file is still being read.
 - T9.70 **Source marks for a short attached file led nowhere.** found and **fixed 2026-12-23.** A short file goes to the model whole, but had no source number, so the model made numbers up. It now has one number, like a workspace file (T9.24), and the panel marks the sentence. Answers saved before the fix keep their dead marks.
 - T9.71 **Two chats that answered at the same time mixed their text on screen.** found and **fixed 2026-12-23.** All chats shared one place for the running text. Each run now keeps its own. The saved answers were always right.
+- T9.72 The two pictures in the README show the old logo and the old look of the app. **open, found 2026-12-23.** They need a new pair, taken with the test manuals and no private chats.
 
 **Tried in the real app on 2026-12-23, after they stood as "not tested" for some days.** All of them work: attach a file with the Windows file picker, save to Word and to PDF with the Windows save window, a default persona in a new chat, the notes switch off and on, a YouTube video without captions (the answer says that it read only the description), and the last Delete button for chats and for a workspace.
 
