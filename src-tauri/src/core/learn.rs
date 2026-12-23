@@ -412,10 +412,31 @@ pub async fn remember_message(
     let (ctx, num_ctx) = context_for(&db, &session_id, &endpoint, &model_id).await;
     let text: String = visible_text(&content).chars().take(READ_CHARS).collect();
     let notes = take_notes(&db, &ctx, num_ctx, &text, &text, true).await?;
-    if notes.is_empty() {
-        return Err("Nothing new to keep was found in this message. You can write the note yourself on the Memory page.".into());
+    if !notes.is_empty() {
+        return Ok(notes);
     }
-    Ok(notes)
+    // The person asked, so the model does not get to say no: the start of the
+    // message goes in as it is.
+    let now = blocks::get(&db, &ctx.scope, WORK)?.content;
+    let Some(note) = keep(WORK, &opening(&text), "", &now, &text) else {
+        return Err("It is in memory already, or it has a password or key in it. You can write a note yourself on the Memory page.".into());
+    };
+    let done = memory::run(memory::APPEND, &json!({ "block": WORK, "text": note.text }), &ctx, &db).await;
+    match done["error"].as_str() {
+        Some(e) => Err(e.to_string()),
+        None => Ok(vec![note]),
+    }
+}
+
+/// The start of a message on one line, without its Markdown marks.
+fn opening(text: &str) -> String {
+    let flat = text.replace(['*', '#', '`', '>'], "").split_whitespace().collect::<Vec<_>>().join(" ");
+    let flat = flat.trim_start_matches("- ");
+    if flat.chars().count() <= 200 {
+        return flat.to_string();
+    }
+    let cut: String = flat.chars().take(200).collect();
+    format!("{}...", cut.rsplit_once(' ').map_or(cut.as_str(), |(a, _)| a))
 }
 
 /// The tool context and the window for a job that no run started.
@@ -548,6 +569,15 @@ mod tests {
         noted(&d, "r", "read_file", &json!({ "path": "x" }));
         let got = notes_of(&d, "r");
         assert_eq!(got.iter().map(|n| (n.text.as_str(), n.old.as_str())).collect::<Vec<_>>(), [("Works in Oslo.", ""), ("b c", "a")]);
+    }
+
+    #[test]
+    fn what_the_person_asked_to_keep_fits_in_a_note() {
+        let long = format!("## Plan\n\n- **Use** `DuckDB` {}", "for telemetry ".repeat(40));
+        let line = opening(&long);
+        assert!(line.starts_with("Plan - Use DuckDB for telemetry") && line.ends_with("..."), "{line}");
+        assert!(keep(WORK, &line, "", "", &long).is_some());
+        assert!(keep(WORK, &line, "", &line, &long).is_none(), "not twice");
     }
 
     #[test]

@@ -8,7 +8,7 @@ export async function deleteWorkspace(w: Project, before?: () => void) {
     title: `Delete ${w.name}?`,
     message:
       'Its files, notes and settings are deleted. Its chats are kept, outside any workspace.' +
-      (w.isolated ? ' Its own memory and graph are deleted too.' : ''),
+      (w.isolated ? ' They are not isolated any more. Its own memory and graph are deleted.' : ''),
     confirmText: 'Delete',
     kind: 'danger',
   });

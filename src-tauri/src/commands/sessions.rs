@@ -198,7 +198,10 @@ pub async fn search_sessions(query: String, db: State<'_, Database>) -> Result<V
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     let pattern = format!("%{}%", query);
     let sql = format!(
-        "SELECT {SESSION_COLS} FROM sessions WHERE title LIKE ?1 OR preview LIKE ?1 ORDER BY updated_at DESC LIMIT 20"
+        "SELECT {SESSION_COLS} FROM sessions WHERE title LIKE ?1 OR preview LIKE ?1
+         OR EXISTS (SELECT 1 FROM messages m WHERE m.session_id = sessions.id
+                    AND m.role IN ('user', 'assistant') AND m.content LIKE ?1)
+         ORDER BY title LIKE ?1 DESC, updated_at DESC LIMIT 20"
     );
     let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
     let sessions = stmt.query_map(params![pattern], map_session).map_err(|e| e.to_string())?;

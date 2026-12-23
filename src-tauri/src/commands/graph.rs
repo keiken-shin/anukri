@@ -64,13 +64,13 @@ pub struct GraphData {
 
 fn category_to_color(category: &str) -> String {
     match category {
-        "ENTITY"   => "#E8853D".to_string(),  // amber  — concrete named things
-        "TOPIC"    => "#5A67D8".to_string(),  // indigo — abstract themes/subjects
-        "DECISION" => "#D97706".to_string(),  // gold   — choices made
-        "ACTION"   => "#059669".to_string(),  // emerald— tasks/next steps
-        "QUESTION" => "#8B5CF6".to_string(),  // violet — open questions
-        "INSIGHT"  => "#EC4899".to_string(),  // pink   — conclusions/learnings
-        "TOOL"     => "#64748B".to_string(),  // slate  — technologies/libraries
+        "ENTITY"   => "#E8853D".to_string(),  // amber - concrete named things
+        "TOPIC"    => "#5A67D8".to_string(),  // indigo - abstract themes/subjects
+        "DECISION" => "#D97706".to_string(),  // gold - choices made
+        "ACTION"   => "#059669".to_string(),  // emerald - tasks/next steps
+        "QUESTION" => "#8B5CF6".to_string(),  // violet - open questions
+        "INSIGHT"  => "#EC4899".to_string(),  // pink - conclusions/learnings
+        "TOOL"     => "#64748B".to_string(),  // slate - technologies/libraries
         _          => "#5A67D8".to_string(),  // default indigo
     }
 }

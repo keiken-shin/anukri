@@ -10,7 +10,7 @@ type GraphNodeData = {
   category: NodeCategory;
   color?: string;
   selected?: boolean;
-  /** 0.0–1.0 — controls visual prominence. Low relevance nodes are de-emphasized. */
+  /** 0.0-1.0 - controls visual prominence. Low relevance nodes are de-emphasized. */
   relevance?: number;
   /**
    * Small text at the end of the node, in place of the category.
@@ -30,7 +30,7 @@ export const KnowledgeGraphNode = memo(function KnowledgeGraphNode({ data, selec
 
   // Visual encoding for relevance:
   // - High (≥0.7):  full opacity, slightly larger dot
-  // - Mid (0.4–0.7): normal
+  // - Mid (0.4-0.7): normal
   // - Low (<0.4):   reduced opacity, muted styling
   const isHighRelevance = relevance >= 0.7;
   const isLowRelevance = relevance < 0.35;
@@ -48,7 +48,7 @@ export const KnowledgeGraphNode = memo(function KnowledgeGraphNode({ data, selec
         isLowRelevance && 'opacity-50'
       )}
     >
-      {/* Color dot — grows for high-relevance nodes */}
+      {/* Color dot - grows for high-relevance nodes */}
       <div
         className={cn(
           'rounded-full shrink-0 transition-all',

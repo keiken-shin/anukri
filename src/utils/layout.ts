@@ -9,6 +9,10 @@ export interface LayoutOptions {
   keepPlaced?: boolean;
 }
 
+/** A node is a wide pill, but d3 keeps circles apart. So the layout is worked
+ *  out in a space that is this much narrower, and stretched at the end. */
+const WIDE = 1.6;
+
 /** The app writes a new idea at 0,0: it has no place on the canvas yet. */
 export const isPlaced = (p: { x: number; y: number }) => p.x !== 0 || p.y !== 0;
 
@@ -29,10 +33,10 @@ export function applyForceLayout(
   // We need to copy nodes because d3-force mutates the objects directly
   const simulationNodes = nodes.map(n => ({
     id: n.id,
-    x: n.position.x || (Math.random() - 0.5) * 100,
+    x: n.position.x / WIDE || (Math.random() - 0.5) * 100,
     y: n.position.y || (Math.random() - 0.5) * 100,
     // d3 does not move a node with `fx` and `fy`.
-    ...(keepPlaced && isPlaced(n.position) ? { fx: n.position.x, fy: n.position.y } : {}),
+    ...(keepPlaced && isPlaced(n.position) ? { fx: n.position.x / WIDE, fy: n.position.y } : {}),
     flowNode: n
   }));
 
@@ -53,7 +57,7 @@ export function applyForceLayout(
     // A pull to the middle, not a centering of the whole: ideas from different
     // chats have no link between them, and pushed each other so far apart that
     // nothing could be read on one screen. Stronger up and down, because the
-    // window is wide and so are the nodes.
+    // window is wide.
     .force('x', forceX(0).strength(0.05))
     .force('y', forceY(0).strength(0.12))
     .stop();
@@ -64,7 +68,7 @@ export function applyForceLayout(
   return simulationNodes.map(n => ({
     ...n.flowNode,
     position: {
-      x: Math.round(n.x),
+      x: Math.round(n.x * WIDE),
       y: Math.round(n.y)
     }
   }));
