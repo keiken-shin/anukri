@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="24" height="24" viewBox="0 0 24 24">
+  <!-- Draw in "lines" and "soft". Hide or delete "guides" before you export. The rules: ../icons.md -->
+  <g id="guides" inkscape:groupmode="layer" inkscape:label="guides" fill="none" stroke="#e4572e" stroke-width="0.1">
+    <rect id="box" width="24" height="24"/>
+    <rect id="safe-area" x="4" y="4" width="16" height="16" stroke-dasharray="0.5 0.5"/>
+    <circle id="round" cx="12" cy="12" r="7.9"/>
+    <rect id="tall" x="5" y="3.8" width="14" height="16.4" rx="4.4"/>
+    <rect id="wide" x="3.4" y="4.4" width="17.2" height="15.2" rx="4.6"/>
+    <path id="middle" d="M12 0v24M0 12h24"/>
+  </g>
+  <g id="soft" inkscape:groupmode="layer" inkscape:label="soft" fill="#1f2328" stroke="none" opacity="0.32">
+    <circle cx="11" cy="11" r="2.8"/>
+  </g>
+  <g id="lines" inkscape:groupmode="layer" inkscape:label="lines" fill="none" stroke="#1f2328" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="11" cy="11" r="6.3"/>
+    <path d="M16 16l3.2 3.2"/>
+  </g>
+</svg>

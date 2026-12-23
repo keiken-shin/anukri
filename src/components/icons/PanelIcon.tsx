@@ -1,4 +1,4 @@
-import { cn } from '@/utils';
+import type { SVGProps } from 'react';
 
 /**
  * Our own icons, drawn to sit with the rest of the app rather than next to
@@ -12,7 +12,7 @@ import { cn } from '@/utils';
  * touching the component around it.
  */
 
-type PanelIconProps = React.SVGProps<SVGSVGElement> & {
+type PanelIconProps = SVGProps<SVGSVGElement> & {
   /** Which side the pane grows towards when the button is hovered. */
   side?: 'left' | 'right';
 };
@@ -47,7 +47,7 @@ export function PanelIcon({ side = 'left', ...props }: PanelIconProps) {
         strokeWidth="1.6"
       />
       <rect
-        className={cn('panel-icon-pane', side === 'left' ? 'pane-left' : 'pane-right')}
+        className={`panel-icon-pane ${side === 'left' ? 'pane-left' : 'pane-right'}`}
         x={side === 'left' ? 6.3 : 15.8}
         y="7.4"
         width="1.9"

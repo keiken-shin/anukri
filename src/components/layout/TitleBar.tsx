@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { cn } from '@/utils';
-import { PanelIcon } from '@/components/icons/Panel';
+import { PanelIcon } from '@/components/icons';
 import { AnukriMark } from '@/components/brand/AnukriMark';
 import { useUiStore } from '@/stores/uiStore';
 
