@@ -17,7 +17,7 @@ import { helperModel } from '@/services/helperModel';
 import { useRunStore } from '@/stores/runStore';
 import { PermissionPrompt } from '@/components/chat/PermissionPrompt';
 import { ChangesReview } from '@/components/chat/ChangesReview';
-import { RunDetails, type RunRow } from '@/components/chat/RunDetails';
+import { RunDetails, RunNotes, type RunRow } from '@/components/chat/RunDetails';
 import { TaskList } from '@/components/chat/TaskList';
 import { SaveAsWordButton, onlyCode, saveDocumentAs, saveTextAs, suggestTitle } from '@/components/chat/SaveAnswerMenu';
 import { parseSources, withSourceList } from '@/components/chat/Citations';
@@ -33,47 +33,9 @@ import { ROOT, threadOf } from '@/utils/thread';
 import { providerRegistry } from '@/providers/registry';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Item, ItemContent, ItemGroup, ItemTitle } from '@/components/ui/item';
+import { ChatWelcome } from '@/components/chat/ChatWelcome';
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb';
 import { ChatMenu } from '@/components/chat/ChatMenu';
-
-/** `attach`: the prompt is about a file, so the file window opens with it. */
-const PROMPT_SUGGESTIONS = [
-  { label: 'Summarize the key decisions in a document', text: 'Summarize the key decisions in the attached document.', attach: true },
-  { label: 'Draft a technical design document from my notes', text: 'Draft a technical design document from these notes:\n', attach: false },
-  { label: 'Compare two versions of a specification', text: 'Compare the two attached versions of the specification and list the changes.', attach: true },
-  { label: 'Explain an error log in plain words', text: 'Explain this error log in plain words:\n', attach: false },
-];
-
-function ChatWelcome({ onSuggestion }: { onSuggestion: (text: string, attach: boolean) => void }) {
-  // Someone with chats knows what this is, and does not need it explained again.
-  const back = useSessionStore((s) => s.sessions.length > 0);
-  return (
-    <div className={cn(COLUMN, 'flex flex-1 flex-col justify-center py-12')}>
-      <h1 className="page-title mb-3">{back ? 'What is on your mind?' : "Let's get started."}</h1>
-      <p className="text-[15px] text-muted-foreground leading-relaxed mb-10 max-w-lg">
-        {back
-          ? 'Ask anything, or give Anukri something to read.'
-          : 'A private place to read, think and write. Ask about your long documents, then write new ones from them. Your chats and documents are stored on this computer.'}
-      </p>
-
-      <div>
-        <h2 className="section-label mb-3">Begin with</h2>
-        <ItemGroup className="gap-2">
-          {PROMPT_SUGGESTIONS.map((s) => (
-            <Item key={s.label} asChild variant="outline" size="sm" className="bg-card hover:bg-accent">
-              <button type="button" onClick={() => onSuggestion(s.text, s.attach)}>
-                <ItemContent>
-                  <ItemTitle className="font-normal text-foreground/80">{s.label}</ItemTitle>
-                </ItemContent>
-              </button>
-            </Item>
-          ))}
-        </ItemGroup>
-      </div>
-    </div>
-  );
-}
 
 const EMPTY_MESSAGES: any[] = [];
 
@@ -597,7 +559,7 @@ export function ChatPage() {
         onScroll={handleScroll}
       >
         {!hasMessages ? (
-          <div className="flex h-full">
+          <div className="flex min-h-full">
             <ChatWelcome
               onSuggestion={(text, attach) => useComposerStore.getState().suggest(boxKey(sessionId), text, attach)}
             />
@@ -699,7 +661,10 @@ export function ChatPage() {
             {runsWithoutAnswer.length > 0 && (
               <div className="mb-6 flex flex-col gap-1">
                 {runsWithoutAnswer.map((r) => (
-                  <RunDetails key={r.id} run={r} />
+                  <div key={r.id}>
+                    <RunDetails run={r} />
+                    <RunNotes run={r} />
+                  </div>
                 ))}
               </div>
             )}

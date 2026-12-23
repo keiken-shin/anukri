@@ -66,9 +66,8 @@ function App() {
         </Route>
       </Routes>
       <ConfirmDialog />
-      {/* Under the chat's header: at the bottom right it lay over the Send
-          button, and higher up over the chat's name and Save as Word. */}
-      <Toaster position="top-center" offset={{ top: 112 }} closeButton />
+      {/* Under a page's own buttons, and clear of the Send button. */}
+      <Toaster position="top-right" offset={{ top: 132, right: 24 }} closeButton />
     </BrowserRouter>
   );
 }

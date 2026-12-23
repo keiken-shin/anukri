@@ -126,8 +126,9 @@ export function DraftBody({
 
   return (
     // `overflow-auto` on both axes, and `min-w-0`, so a long line scrolls
-    // inside the panel and can never widen the page (T9.26).
-    <div className="min-h-0 min-w-0 flex-1 overflow-auto p-3" tabIndex={0}>
+    // inside the panel and can never widen the page (T9.26). `relative` keeps
+    // the hidden words inside too, or the whole panel scrolls with them.
+    <div className="relative min-h-0 min-w-0 flex-1 overflow-auto p-3" tabIndex={0}>
       {isCode ? (
         <pre className="w-max min-w-full rounded-md border bg-muted/40 p-4 font-mono text-xs leading-relaxed">
           {showChanges && previous !== null ? (

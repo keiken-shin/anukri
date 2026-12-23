@@ -5,7 +5,7 @@ import { useDraftStore, type Draft } from '@/stores/draftStore';
 import type { DraftWrite } from './writes';
 import { useUiStore } from '@/stores/uiStore';
 import { cn } from '@/utils';
-import { kindOf } from './kinds';
+import { kindName, kindOf } from './kinds';
 
 /** A draft version in the chat. Clicking it opens that version beside the chat. */
 export function DraftCard({ write }: { write: DraftWrite }) {
@@ -33,15 +33,15 @@ export function DraftCard({ write }: { write: DraftWrite }) {
   const Icon = spec.icon;
 
   return (
-    <Item asChild variant="outline" className={cn('my-3 cursor-pointer bg-card shadow-xs hover:bg-accent', isOpen && 'border-primary ring-1 ring-primary/20')}>
+    <Item asChild variant="outline" className={cn('my-3 cursor-pointer bg-card text-left shadow-xs hover:bg-accent', isOpen && 'border-primary ring-1 ring-primary/20')}>
       <button type="button" onClick={() => openDraft({ id: draft.id, n: write.version })}>
         <ItemMedia variant="icon">
           <Icon />
         </ItemMedia>
-        <ItemContent className="min-w-0">
-          <ItemTitle className="truncate">{draft.title}</ItemTitle>
-          <ItemDescription className="truncate">
-            {spec.label} · Version {write.version}
+        <ItemContent className="min-w-0 items-start">
+          <ItemTitle className="max-w-full truncate">{draft.title}</ItemTitle>
+          <ItemDescription className="max-w-full truncate text-left">
+            {kindName(draft)} · Version {write.version}
             {write.change && ` · ${write.change}`}
           </ItemDescription>
         </ItemContent>

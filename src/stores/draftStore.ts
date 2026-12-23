@@ -11,6 +11,8 @@ export interface Draft {
   language: string | null;
   latest: number;
   latest_change: string;
+  /** The start of the newest version, for its picture in the list. */
+  excerpt: string;
   created_at: string;
   updated_at: string;
 }

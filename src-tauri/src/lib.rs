@@ -67,7 +67,12 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
-        .register_uri_scheme_protocol(core::canvas::SCHEME, |_, _| core::canvas::serve())
+        .register_uri_scheme_protocol(core::canvas::SCHEME, |ctx, req| {
+            core::canvas::serve(&ctx.app_handle().state::<Database>(), req.uri().path())
+        })
+        .register_uri_scheme_protocol(core::canvas::THUMB_SCHEME, |ctx, req| {
+            core::canvas::serve(&ctx.app_handle().state::<Database>(), req.uri().path())
+        })
         .setup(|app| {
             let app_dir = data_dir(app.handle()).expect("Failed to get app data dir");
             // A test folder (ANUKRI_DATA_DIR) only gets its database renamed;

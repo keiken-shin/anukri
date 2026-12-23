@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { invoke } from '@tauri-apps/api/core';
-import { MessageSquare, Search, SquarePen, Trash2 } from '@/components/icons';
+import { MessageSquare, MoreHorizontal, Search, SquarePen, Trash2 } from '@/components/icons';
 import { toast } from 'sonner';
 import { Nothing, Page, PageHeader } from '@/components/common/Page';
 import { ItemMenu } from '@/components/common/ItemMenu';
-import { List, ListRow } from '@/components/common/ListRow';
+import { DraftThumb } from '@/components/drafts/DraftThumb';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
-import { KINDS, kindOf } from '@/components/drafts/kinds';
+import { KINDS, kindName } from '@/components/drafts/kinds';
 import { useConfirmStore } from '@/stores/confirmStore';
 import { useDraftStore, type Draft } from '@/stores/draftStore';
 import { useProjectStore } from '@/stores/projectStore';
@@ -90,7 +91,7 @@ export function DraftsPage() {
       />
 
       {(filtered || typed || !!drafts?.length) && (
-      <div className="mb-4 flex flex-wrap items-center gap-2">
+      <div className="mb-6 flex flex-wrap items-center gap-2">
         <div className="relative min-w-48 flex-1 basis-48">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -104,7 +105,7 @@ export function DraftsPage() {
         {/* The two lists move as a pair: when the panel is open beside the
             list there is no room for three in a row, and one dropdown alone
             on a second line looks like a mistake. */}
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Select value={kind} onValueChange={setKind}>
             <SelectTrigger className="w-36" aria-label="Kind">
               <SelectValue />
@@ -144,54 +145,59 @@ export function DraftsPage() {
             : 'No drafts yet. Ask for something longer, such as a report or a page, and you find it here.'}
         </Nothing>
       ) : (
-        <List>
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(12.5rem,100%),1fr))] gap-x-5 gap-y-7">
           {drafts.map((d) => {
-            const spec = kindOf(d.kind);
             const where = projectName(d.project_id);
             return (
-              <ListRow
-                key={d.id}
-                icon={spec.icon}
-                title={d.title}
-                detail={[
-                  spec.label,
-                  d.language,
-                  `Version ${d.latest}`,
-                  where,
-                  d.origin_title ? `from "${d.origin_title}"` : 'from a deleted chat',
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-                end={`${formatRelativeTime(d.updated_at)} ago`}
-                active={openId === d.id}
-                onOpen={() => openDraft({ id: d.id })}
-                menu={(dots) => (
-                  <ItemMenu trigger={dots}>
-                    {() => (
-                      <>
-                        {d.origin_session_id && (
-                          <DropdownMenuItem onSelect={() => navigate(`/chat/${d.origin_session_id}`)}>
-                            <MessageSquare />
-                            Open the chat
-                          </DropdownMenuItem>
-                        )}
-                        <DropdownMenuItem onSelect={() => useInNewChat(d)}>
-                          <SquarePen />
-                          Use in a new chat
+              <li key={d.id} className="group/tile relative min-w-0 rounded-xl">
+                <DraftThumb draft={d} active={openId === d.id} />
+                <button
+                  type="button"
+                  onClick={() => openDraft({ id: d.id })}
+                  title={d.origin_title ? `From "${d.origin_title}"` : 'From a deleted chat'}
+                  className="mt-2.5 block w-full cursor-pointer truncate px-0.5 text-left text-sm font-medium outline-none after:absolute after:-inset-1.5 after:rounded-2xl focus-visible:after:ring-2 focus-visible:after:ring-ring"
+                >
+                  {d.title}
+                </button>
+                <p className="truncate px-0.5 text-xs text-muted-foreground">
+                  {[kindName(d), `${formatRelativeTime(d.updated_at)} ago`, d.latest > 1 && `Version ${d.latest}`, where].filter(Boolean).join(' · ')}
+                </p>
+                <ItemMenu
+                  trigger={
+                    <Button
+                      variant="secondary"
+                      size="icon-sm"
+                      aria-label={`More for ${d.title}`}
+                      className="absolute top-2 right-2 z-10 bg-card opacity-0 shadow-sm transition-opacity group-hover/tile:opacity-100 hover:bg-accent focus-visible:opacity-100 aria-expanded:opacity-100"
+                    >
+                      <MoreHorizontal />
+                    </Button>
+                  }
+                >
+                  {() => (
+                    <>
+                      {d.origin_session_id && (
+                        <DropdownMenuItem onSelect={() => navigate(`/chat/${d.origin_session_id}`)}>
+                          <MessageSquare />
+                          Open the chat
                         </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem variant="destructive" onSelect={() => remove(d)}>
-                          <Trash2 />
-                          Delete
-                        </DropdownMenuItem>
-                      </>
-                    )}
-                  </ItemMenu>
-                )}
-              />
+                      )}
+                      <DropdownMenuItem onSelect={() => useInNewChat(d)}>
+                        <SquarePen />
+                        Use in a new chat
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem variant="destructive" onSelect={() => remove(d)}>
+                        <Trash2 />
+                        Delete
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                </ItemMenu>
+              </li>
             );
           })}
-        </List>
+        </ul>
       )}
     </Page>
   );

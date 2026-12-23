@@ -28,6 +28,8 @@ pub struct Draft {
     pub language: Option<String>,
     pub latest: i64,
     pub latest_change: String,
+    /// The start of the newest version, for its picture in the list.
+    pub excerpt: String,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -58,7 +60,7 @@ pub struct NewVersion<'a> {
 }
 
 const DRAFT_SELECT: &str = "SELECT d.id, d.origin_session_id, s.title, d.project_id, d.kind, d.title, d.language,
-        v.n, v.change, d.created_at, d.updated_at
+        v.n, v.change, substr(v.content, 1, 2000), d.created_at, d.updated_at
      FROM drafts d
      JOIN draft_versions v ON v.draft_id = d.id
         AND v.n = (SELECT MAX(n) FROM draft_versions WHERE draft_id = d.id)
@@ -75,8 +77,9 @@ fn map_draft(r: &rusqlite::Row) -> rusqlite::Result<Draft> {
         language: r.get(6)?,
         latest: r.get(7)?,
         latest_change: r.get(8)?,
-        created_at: r.get(9)?,
-        updated_at: r.get(10)?,
+        excerpt: r.get(9)?,
+        created_at: r.get(10)?,
+        updated_at: r.get(11)?,
     })
 }
 
@@ -106,6 +109,12 @@ fn get_in(conn: &Connection, draft_id: &str) -> Result<Draft, String> {
         .optional()
         .map_err(err)?
         .ok_or_else(|| "That draft does not exist. It may have been deleted.".to_string())
+}
+
+/// The text of one version, for the frame that shows it as a page.
+pub fn page(db: &Database, draft_id: &str, n: i64) -> Option<String> {
+    let conn = db.conn.lock().ok()?;
+    conn.query_row("SELECT content FROM draft_versions WHERE draft_id = ?1 AND n = ?2", params![draft_id, n], |r| r.get(0)).ok()
 }
 
 /// Write the next version. `n` is read and inserted under the one lock the

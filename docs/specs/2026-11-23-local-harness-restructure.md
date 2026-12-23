@@ -1239,11 +1239,13 @@ Design approved 2026-12-23 and built the same day on the branch `feat/workspaces
   The menu opens under its three dots, and a right-click on the row opens it too.
   Moving a chat out of an isolated workspace asks first.
   The Archive page shows what was put away; it is in the side bar only when it holds something, and a new message takes a chat out of it (migration 020).
-- T8.11 Alerts can be closed, and "Noted" has "View notes". **done 2026-12-23.** It opens the notes in the chat, and from there the Notes page. An alert stands under the chat's header: before, it lay over the Send button.
+- T8.11 Alerts can be closed, and "Noted" has "View notes". **done 2026-12-23.** It opens the notes in the chat, and from there the Notes page. An alert stands at the top right, under a page's own buttons, and several of them stack (moved there 2026-12-23, asked by the user).
 - T8.12 The start screen does not explain the app again to someone who has chats, and has no bar above its title. **done 2026-12-23.** Double labels are gone from Settings.
-- T8.13 The start screen offers the last chats and drafts to go on with. proposed 2026-12-23, not started.
+- T8.13 The start screen offers the last chats and drafts to go on with. **done 2026-12-23.** `ChatWelcome.tsx`. The newest four, chats and drafts together, without what is archived. The four ways to begin are now short buttons.
 - T8.14 Choose several chats at once, to archive, move or delete them. proposed 2026-12-23, not started.
 - T8.15 The words in the full graph are too small to read before you zoom in. found 2026-12-23, not started.
+- T8.16 The Drafts page is a grid of small previews, and a page draft opens as it looks, not as code. **done 2026-12-23.** `DraftThumb.tsx`. A document, code and an HTML page each show their real first lines. The small pages run with no network, in an origin of their own (`canvas-thumb`), so one that never stops cannot blank the draft that is open. It can still blank the other small pages until it is deleted.
+- T8.17 The steps of an answer are easy to tell apart. **done 2026-12-23.** `Steps.tsx`. Closed, one line says what was done and how long it took. Open, each action is a row with its own sign, what it looked for and what it found; thoughts are small and quiet between them. The record of the run is the last step. A run that failed or stopped early still says so under its answer.
 
 ### Carried bugs, not yet scheduled
 - T9.1 Tools toggled before the first message are ignored. **fixed 2026-12-17.** Cause: a chat box with no chat yet keeps its switches under an empty id, and the first message creates the chat under a new id, so the switches were looked up under the wrong key. They now move to the new chat when it is created. Checked in the app: Web search switched on in a new chat, and the model searched on the first message.
@@ -1507,6 +1509,9 @@ The full critique is in `docs/design/2026-12-22-ux-critique.md`.
 - T9.61 **A fork lost the answer when the model had used a tool.** **fixed 2026-12-23**: it copied up to the call to the tool, and not to the end of the answer. Reproduced and checked in the app.
 - T9.62 **"Remember this" pressed again saved a copy of the start of the answer.** **fixed 2026-12-23**: it says "Already noted".
 - T9.63 **A new name or a pin moved an old chat to "Today".** **fixed 2026-12-23.**
+- T9.64 **"Show what changed" pushed the top of the draft panel out of view.** **fixed 2026-12-23**: hidden words for screen readers stood outside the box that scrolls. Reproduced and checked in the app.
+- T9.65 **The Drafts page was wider than a small window.** **fixed 2026-12-23.** Checked at 900 by 650.
+- T9.66 **A source mark that points to an earlier answer is dead.** found 2026-12-23, not started. When the model answers from what it found in an earlier turn, it writes `[1]`, but that answer has no passages of its own, so the mark is plain text and nothing warns about it.
 
 ### Dropped on purpose
 - Multi-vendor adapters for Claude Code, Codex, and ACP. dropped. No longer the product.

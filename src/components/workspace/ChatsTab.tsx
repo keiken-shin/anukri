@@ -7,7 +7,7 @@ import { ChatMenu } from '@/components/chat/ChatMenu';
 import { RenameInput } from '@/components/common/ItemMenu';
 import { List, ListRow } from '@/components/common/ListRow';
 import { Nothing } from '@/components/common/Page';
-import { kindOf } from '@/components/drafts/kinds';
+import { kindName, kindOf } from '@/components/drafts/kinds';
 import type { Draft } from '@/stores/draftStore';
 import { useSessionStore } from '@/stores/sessionStore';
 import { useUiStore } from '@/stores/uiStore';
@@ -96,7 +96,7 @@ export function ChatsTab({ workspaceId, chats }: { workspaceId: string; chats: S
                 key={r.draft.id}
                 icon={kindOf(r.draft.kind).icon}
                 title={r.draft.title}
-                detail={`Draft · Version ${r.draft.latest}`}
+                detail={`Draft · ${kindName(r.draft)}`}
                 end={`${formatRelativeTime(r.at)} ago`}
                 active={openId === r.draft.id}
                 onOpen={() => openDraft({ id: r.draft.id })}

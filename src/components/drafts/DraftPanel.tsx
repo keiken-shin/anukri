@@ -22,7 +22,7 @@ import { boxKey, useComposerStore } from '@/stores/composerStore';
 import { useUiStore } from '@/stores/uiStore';
 import { cn } from '@/utils';
 import { DraftBody } from './DraftBody';
-import { codeExtension, kindOf } from './kinds';
+import { codeExtension, isPage, kindName, kindOf } from './kinds';
 
 /** The chat on screen, if the page is one. */
 function chatIdOf(pathname: string): string | null {
@@ -81,7 +81,8 @@ export function DraftPanel() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [versions, setVersions] = useState<DraftVersion[]>([]);
   const [showChanges, setShowChanges] = useState(false);
-  const [preview, setPreview] = useState(false);
+  // A page opens as it looks; its code is one click away.
+  const [preview, setPreview] = useState(true);
   // The text while it is edited by hand, else null.
   const [typing, setTyping] = useState<string | null>(null);
   // Words picked in the draft, to ask about (T7.12).
@@ -125,7 +126,7 @@ export function DraftPanel() {
   // A new draft starts on its own text, not the last one's switches.
   useEffect(() => {
     setShowChanges(false);
-    setPreview(false);
+    setPreview(true);
     setPicked('');
     setTyping((id && unsaved.get(id)) ?? null);
   }, [id]);
@@ -201,7 +202,7 @@ export function DraftPanel() {
   const shown = shownVersion;
   const isLatest = shown.n === versions[0].n;
   const previous = versions.find((v) => v.n === shown.n - 1)?.content ?? null;
-  const isHtml = (draft.language ?? '').toLowerCase() === 'html';
+  const isHtml = isPage(draft);
 
   const goBack = async () => {
     try {
@@ -266,14 +267,18 @@ export function DraftPanel() {
       </div>
 
       <div className="flex min-h-10 flex-wrap items-center gap-x-4 gap-y-1 border-b px-3 py-1">
-        <span className="text-xs text-muted-foreground">{spec.label}</span>
+        <span className="text-xs text-muted-foreground">{kindName(draft)}</span>
         {typing !== null ? (
           <span className="text-xs text-muted-foreground">You are editing. Ctrl S saves a new version, and the old one stays.</span>
         ) : (
           <>
             <VersionMenu versions={versions} shown={shown} onShow={(n) => openDraft({ id: draft.id, n })} />
             <div className="flex items-center gap-2">
-              <Switch id="draft-changes" checked={showChanges && previous !== null} disabled={previous === null} onCheckedChange={setShowChanges} />
+              <Switch id="draft-changes" checked={showChanges && previous !== null} disabled={previous === null} onCheckedChange={(on) => {
+                setShowChanges(on);
+                // The marks are in the code, so that is what to look at.
+                if (on) setPreview(false);
+              }} />
               <Label htmlFor="draft-changes" className="text-xs font-normal text-muted-foreground">
                 Show what changed
               </Label>
@@ -290,13 +295,13 @@ export function DraftPanel() {
             aria-label="View"
             className="ml-auto"
           >
-            <ToggleGroupItem value="code" className="gap-1.5 px-2.5 text-xs">
-              <Code2 />
-              Code
-            </ToggleGroupItem>
             <ToggleGroupItem value="preview" className="gap-1.5 px-2.5 text-xs">
               <Play />
               Preview
+            </ToggleGroupItem>
+            <ToggleGroupItem value="code" className="gap-1.5 px-2.5 text-xs">
+              <Code2 />
+              Code
             </ToggleGroupItem>
           </ToggleGroup>
         )}

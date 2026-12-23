@@ -24,6 +24,18 @@ export function kindOf(kind: string): KindSpec {
   return KINDS[kind as DraftKind] ?? KINDS.document;
 }
 
+type Kinded = { kind: string; language: string | null };
+
+/** A page that can be shown as it looks, not only as code. */
+export const isPage = (d: Kinded) => kindOf(d.kind).save === 'text' && (d.language ?? '').toLowerCase() === 'html';
+
+/** What a draft is, in a word: Document, Page, or the language it is written in. */
+export function kindName(d: Kinded): string {
+  if (isPage(d)) return 'Page';
+  const spec = kindOf(d.kind);
+  return spec.save === 'text' && d.language ? d.language[0].toUpperCase() + d.language.slice(1) : spec.label;
+}
+
 const EXTENSIONS: Record<string, string> = {
   html: 'html',
   javascript: 'js',

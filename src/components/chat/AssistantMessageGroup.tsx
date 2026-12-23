@@ -1,167 +1,20 @@
-import React, { useState, useEffect } from 'react';
-import { AlertCircle, Copy, RotateCcw, Check, ChevronRight, GitBranch, Wrench, Clock, CircleCheck } from '@/components/icons';
-import { cn, parseThinking } from '@/utils';
-import { toolDid, toolDoing } from '@/utils/toolWords';
+import { useState } from 'react';
+import { AlertCircle, Copy, RotateCcw, Check, GitBranch } from '@/components/icons';
+import { parseThinking } from '@/utils';
 import { isError } from '@/services/history';
 import { useUiStore } from '@/stores/uiStore';
 import type { Message } from '@/types';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { Item, ItemContent, ItemDescription, ItemFooter, ItemTitle } from '@/components/ui/item';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { ActionButton, RememberButton, MarkdownRenderer, VariantSwitch, timeOf } from './MessageBubbles';
 import { SaveAnswerMenu } from './SaveAnswerMenu';
 import { FileCard, madeFiles } from './FileCard';
 import { DraftCard } from '@/components/drafts/DraftCard';
 import { draftWrites } from '@/components/drafts/writes';
 import { parseSources, withSourceList } from './Citations';
-import { RunDetails, type RunRow } from './RunDetails';
+import { RunDetails, RunNotes, needsLook, runTime, type RunRow } from './RunDetails';
+import { Steps, type StepEvent } from './Steps';
 import { Working } from './Working';
-
-/** Raw text or JSON a tool returned, in a small scrolling box. */
-function RawResult({ text }: { text: string }) {
-  return (
-    <ScrollArea className="mt-2 rounded-md border bg-card [&>[data-slot=scroll-area-viewport]]:max-h-60">
-      <pre className="m-0 p-3 font-mono text-xs break-words whitespace-pre-wrap text-muted-foreground">{text}</pre>
-    </ScrollArea>
-  );
-}
-
-/**
- * A tool's result as text a person can read: its longest piece of text when it
- * has one (a file, the output of a command), else one line for each part.
- */
-function resultText(v: unknown, depth = 0): string {
-  if (v === null || typeof v !== 'object') return String(v ?? '');
-  const pad = '  '.repeat(depth);
-  if (Array.isArray(v)) return v.map((x) => `${pad}${resultText(x, depth).trimStart()}`).join('\n');
-  return Object.entries(v)
-    .filter(([, x]) => x !== null && x !== '' && !(Array.isArray(x) && x.length === 0))
-    .map(([k, x]) => {
-      const text = resultText(x, depth + 1);
-      return `${pad}${k.replace(/_/g, ' ')}:${text.includes('\n') ? '\n' : ' '}${text.includes('\n') ? text : text.trimStart()}`;
-    })
-    .join('\n');
-}
-
-const ToolResultCard = ({ content, name }: { content: string; name?: string }) => {
-  let parsed: any;
-  try {
-    parsed = JSON.parse(content);
-  } catch {
-    return <RawResult text={content} />;
-  }
-
-  if (name === 'read_link' && typeof parsed.text === 'string') {
-    return (
-      <div className="mt-2 space-y-1">
-        <a href={/^https?:/i.test(parsed.url) ? parsed.url : `https://${parsed.url}`} target="_blank" rel="noreferrer" className="text-sm font-medium hover:underline">
-          {parsed.title || parsed.url}
-        </a>
-        <RawResult text={parsed.text} />
-      </div>
-    );
-  }
-
-  if (name === 'web_search') {
-    const query = parsed.query && (
-      <p className="mb-1 text-xs text-muted-foreground">
-        Searched for <span className="font-medium text-foreground">"{parsed.query}"</span>
-      </p>
-    );
-    if (parsed.status || (parsed.results && parsed.results.length === 0)) {
-      return (
-        <div className="mt-2 space-y-2">
-          {query}
-          <Item variant="outline" size="sm">
-            <ItemContent>
-              <ItemDescription className="italic">{parsed.status || 'No results found.'}</ItemDescription>
-            </ItemContent>
-          </Item>
-        </div>
-      );
-    }
-    if (Array.isArray(parsed.results)) {
-      return (
-        <div className="mt-2 space-y-2">
-          {query}
-          <div className="flex flex-col gap-2">
-            {parsed.results.map((res: any, idx: number) => (
-              <Item key={idx} variant="outline" size="sm" asChild className="bg-card hover:bg-accent">
-                <a href={res.url} target="_blank" rel="noreferrer">
-                  <ItemContent>
-                    <ItemTitle className="line-clamp-1 text-primary">{res.title || res.url}</ItemTitle>
-                    <ItemDescription className="line-clamp-2">{res.snippet}</ItemDescription>
-                  </ItemContent>
-                  <ItemFooter className="truncate text-[10px] text-muted-foreground">{res.url}</ItemFooter>
-                </a>
-              </Item>
-            ))}
-          </div>
-        </div>
-      );
-    }
-  }
-  if (typeof parsed?.error === 'string') return <p className="mt-1 text-xs text-destructive">{parsed.error}</p>;
-  return <RawResult text={resultText(parsed)} />;
-};
-
-const ToolCallNode = ({ calls, results }: { calls: any[]; results: any[] }) => {
-  const did = calls.map((tc: any) => // No result yet: it is still asking or working, so it has not done it.
-    results?.length ? toolDid(tc.function.name, tc.function.arguments) : toolDoing(tc.function.name),
-  ).join(' · ');
-  return (
-    <Collapsible>
-      <CollapsibleTrigger asChild>
-        <Button variant="ghost" size="sm" className="group/tool h-7 max-w-full justify-start gap-1.5 px-1.5 font-medium">
-          <ChevronRight className="transition-transform group-data-[state=open]/tool:rotate-90" />
-          <span className="truncate">{did}</span>
-        </Button>
-      </CollapsibleTrigger>
-      {results?.length > 0 && (
-        <CollapsibleContent className="mt-1 ml-2 flex flex-col gap-3 border-l pl-4">
-          {results.map((res: any, idx: number) => {
-            const call = calls.find((tc: any) => tc.id === res.tool_call_id);
-            return <ToolResultCard key={idx} content={res.content} name={call?.function?.name || res.name || calls[0]?.function?.name} />;
-          })}
-        </CollapsibleContent>
-      )}
-    </Collapsible>
-  );
-};
-
-const ThoughtNode = ({ content }: { content: string }) => {
-  const [expanded, setExpanded] = useState(false);
-  const [isClamped, setIsClamped] = useState(false);
-  const contentRef = React.useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (contentRef.current && contentRef.current.scrollHeight > 100) setIsClamped(true);
-  }, [content]);
-
-  return (
-    <div className="relative">
-      <div
-        ref={contentRef}
-        className={cn(
-          'prose prose-sm max-w-none leading-relaxed text-muted-foreground prose-p:my-1',
-          !expanded && 'relative max-h-24 overflow-hidden'
-        )}
-      >
-        <MarkdownRenderer content={content} />
-        {!expanded && isClamped && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-background to-transparent" />
-        )}
-      </div>
-      {isClamped && (
-        <Button variant="link" size="sm" onClick={() => setExpanded(!expanded)} className="h-auto px-0 text-xs text-foreground">
-          {expanded ? 'Show less' : 'Show more'}
-        </Button>
-      )}
-    </div>
-  );
-};
 
 /** An answer that failed: what to do, then the reason for whoever needs it. */
 function ErrorNote({ text, onRetry }: { text: string; onRetry?: () => void }) {
@@ -223,17 +76,16 @@ export function AssistantMessageGroup({
   run,
 }: AssistantMessageGroupProps) {
   const [copied, setCopied] = useState(false);
-  const [timelineExpanded, setTimelineExpanded] = useState(false);
 
   // The steps before the answer: thoughts, tool calls and their results.
-  const events: any[] = [];
+  const events: StepEvent[] = [];
   let finalContent = '';
   let finalMessage: Message | null = null;
 
   (messages ?? []).forEach((msg) => {
     if (msg.role === 'tool') {
       const anyMsg = msg as any;
-      const parentCall = events.find((e) => e.type === 'tool_call' && e.calls.some((tc: any) => tc.id === msg.tool_call_id));
+      const parentCall = events.find((e): e is Extract<StepEvent, { type: 'tool_call' }> => e.type === 'tool_call' && e.calls.some((tc: any) => tc.id === msg.tool_call_id));
       if (parentCall) {
         parentCall.results.push({ content: msg.content, tool_call_id: msg.tool_call_id, name: anyMsg.name });
       } else {
@@ -262,25 +114,12 @@ export function AssistantMessageGroup({
     const { thinking: streamThink, content: streamContent, isThinking } = parseThinking(streamingContent);
     isStreamThinking = isThinking;
     if (streamThink) {
-      events.push({ type: 'thought', content: streamThink + (isThinking ? ' █' : ''), id: 'stream-think' });
+      events.push({ type: 'thought', content: streamThink, id: 'stream-think', live: isThinking });
     }
     if (streamContent) finalContent = streamContent;
     isWriting = !!streamContent;
   }
 
-  // Open the steps while the model is thinking, so the work is visible.
-  useEffect(() => {
-    if (isStreamThinking) setTimelineExpanded(true);
-  }, [isStreamThinking]);
-
-  // And close them when the answer is done: from then on the answer is what
-  // matters, and the steps are one click away.
-  const streaming = streamingContent !== undefined;
-  useEffect(() => {
-    if (!streaming) setTimelineExpanded(false);
-  }, [streaming]);
-
-  // After every hook, so the hooks run in the same order on every render.
   if ((!messages || messages.length === 0) && streamingContent === undefined) return null;
 
   if (finalMessage && isError(finalContent)) {
@@ -288,13 +127,7 @@ export function AssistantMessageGroup({
   }
 
   const working = streamingContent !== undefined;
-  let timelineTitle = 'Steps';
-  const firstThought = events.find((e) => e.type === 'thought');
-  if (firstThought?.content) {
-    const firstLine = firstThought.content.split('\n')[0].replace(/<[^>]*>?/gm, '').trim();
-    if (firstLine) timelineTitle = firstLine.length > 60 ? firstLine.substring(0, 60) + '...' : firstLine;
-  }
-
+  const runInView = !!run && (events.length === 0 || needsLook(run));
   const handleCopy = async () => {
     await navigator.clipboard.writeText(finalContent);
     setCopied(true);
@@ -311,42 +144,14 @@ export function AssistantMessageGroup({
   return (
     <div className="group mb-6">
       {events.length > 0 && (
-        <Collapsible open={timelineExpanded} onOpenChange={setTimelineExpanded} className="mb-4">
-          <CollapsibleTrigger asChild>
-            <Button
-              variant="ghost"
-              className="group/steps -ml-1.5 h-8 max-w-full justify-start gap-2 px-1.5 has-[>svg]:px-1.5 text-sm font-medium text-muted-foreground"
-            >
-              <ChevronRight className="transition-transform group-data-[state=open]/steps:rotate-90" />
-              <span className="truncate">{timelineTitle}</span>
-            </Button>
-          </CollapsibleTrigger>
-          <CollapsibleContent className="mt-3 ml-2 flex flex-col gap-4 border-l pl-4">
-            {events.map((ev, idx) => (
-              <div key={ev.id || idx} className="relative">
-                {ev.type !== 'tool_result' && (
-                  <span className="absolute top-1 -left-[25px] rounded-full bg-background p-0.5">
-                    {ev.type === 'thought' && <Clock className="size-4 text-muted-foreground" />}
-                    {ev.type === 'tool_call' && <Wrench className="size-4 text-warning" />}
-                  </span>
-                )}
-                <div className="pl-2 text-sm">
-                  {ev.type === 'thought' && <ThoughtNode content={ev.content} />}
-                  {ev.type === 'tool_call' && <ToolCallNode calls={ev.calls} results={ev.results} />}
-                  {ev.type === 'tool_result' && <ToolResultCard content={ev.content} name={ev.name} />}
-                </div>
-              </div>
-            ))}
-            {finalContent && !working && (
-              <div className="relative mt-2">
-                <span className="absolute top-1 -left-[25px] rounded-full bg-background p-0.5">
-                  <CircleCheck className="size-4 text-success" />
-                </span>
-                <p className="pt-0.5 pl-2 text-sm font-medium">Done</p>
-              </div>
-            )}
-          </CollapsibleContent>
-        </Collapsible>
+        <Steps
+          events={events}
+          working={working}
+          thinking={isStreamThinking}
+          time={run && run.status !== 'running' ? runTime(run) : undefined}
+        >
+          {run && !runInView && <RunDetails run={run} inSteps />}
+        </Steps>
       )}
 
       {finalContent ? (
@@ -375,10 +180,11 @@ export function AssistantMessageGroup({
         </div>
       )}
 
-      {/* What the run did, under the answer it produced. Always shown, not on
-          hover: "stopped at the step limit" changes how the answer should be
-          read, so it must not be something a person has to go looking for. */}
-      {run && <RunDetails run={run} />}
+      {/* A run that went as it should is the last of the steps. One that did
+          not stays under its answer: "stopped at the step limit" changes how
+          the answer should be read, so nobody has to go looking for it. */}
+      {run && runInView && <RunDetails run={run} />}
+      {run && <RunNotes run={run} />}
 
       {finalMessage && !working && (
         // Always on screen: Save under an older answer was found only by

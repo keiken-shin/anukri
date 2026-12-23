@@ -121,8 +121,32 @@ function summarise(run: RunRow): { line: string; warn: boolean } {
   }
 }
 
+export const runTime = (run: RunRow) => showSeconds(seconds(run.started_at, run.ended_at));
+
+/** Whether a run has something to say that changes how its answer is read. */
+export function needsLook(run: RunRow): boolean {
+  return run.status !== 'done' || !!run.error || parseList(run.checks).length > 0;
+}
+
+/** What to know about an answer: marks that lead nowhere, and notes taken from it. */
+export function RunNotes({ run }: { run: RunRow }) {
+  const unfound = run.unfound_sources ?? 0;
+  if (run.status === 'running') return null;
+  return (
+    <>
+      {unfound > 0 && (
+        <p className="mt-2 text-xs text-warning">
+          {unfound === 1 ? '1 source mark or quotation' : `${unfound} source marks or quotations`} in this answer could
+          not be found in the documents. Check {unfound === 1 ? 'it' : 'them'} yourself.
+        </p>
+      )}
+      <Remembered runId={run.id} json={run.learned} />
+    </>
+  );
+}
+
 /**
- * What one run did, under the answer it produced.
+ * What one run did, under the answer it produced or at the end of its steps.
  *
  * The `runs` and `steps` tables have recorded this since Phase 1, and nothing
  * showed it. "It looped forever" and "it stopped at the cap" looked the same
@@ -133,7 +157,7 @@ function summarise(run: RunRow): { line: string; warn: boolean } {
  * call. The steps are fetched only when a person opens this, because a long
  * chat has many runs and almost none of them are ever opened.
  */
-export function RunDetails({ run }: { run: RunRow }) {
+export function RunDetails({ run, inSteps }: { run: RunRow; inSteps?: boolean }) {
   const [open, setOpen] = useState(false);
   const [steps, setSteps] = useState<StepRow[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -142,10 +166,9 @@ export function RunDetails({ run }: { run: RunRow }) {
   if (run.status === 'running') return null;
 
   const { line, warn } = summarise(run);
-  const unfound = run.unfound_sources ?? 0;
   const checks = parseList<CheckResult>(run.checks);
   const failedChecks = checks.filter((c) => !c.ok).length;
-  const total = showSeconds(seconds(run.started_at, run.ended_at));
+  const total = runTime(run);
 
   const load = async (next: boolean) => {
     setOpen(next);
@@ -161,7 +184,6 @@ export function RunDetails({ run }: { run: RunRow }) {
     <Collapsible
       open={open}
       onOpenChange={load}
-      className="mt-2"
     >
       <CollapsibleTrigger asChild>
         <Button
@@ -175,18 +197,10 @@ export function RunDetails({ run }: { run: RunRow }) {
               {failedChecks ? `${failedChecks} of ${checks.length} checks failed.` : 'Checks passed.'}
             </span>
           )}
-          {total && <span className="shrink-0 tabular-nums opacity-60">{total}</span>}
+          {/* The steps say it already, at their top. */}
+          {total && !inSteps && <span className="shrink-0 tabular-nums opacity-60">{total}</span>}
         </Button>
       </CollapsibleTrigger>
-
-      {unfound > 0 && (
-        <p className="text-xs text-warning">
-          {unfound === 1 ? '1 source mark or quotation' : `${unfound} source marks or quotations`} in this answer could
-          not be found in the documents. Check {unfound === 1 ? 'it' : 'them'} yourself.
-        </p>
-      )}
-
-      <Remembered runId={run.id} json={run.learned} />
 
       <CollapsibleContent className="mt-1 ml-2 border-l pl-4">
         {checks.length > 0 && (

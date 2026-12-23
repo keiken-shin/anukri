@@ -8,13 +8,10 @@ import {
   TriangleAlert,
 } from "@/components/icons"
 import { useSettingsStore } from "@/stores/settingsStore"
-import { useUiStore } from "@/stores/uiStore"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
 
 const Toaster = ({ ...props }: ToasterProps) => {
   const theme = useSettingsStore((s) => s.settings.theme)
-  // In the middle of the page, not of the window, so it clears the chat's name.
-  const collapsed = useUiStore((s) => s.sidebarCollapsed)
 
   return (
     <Sonner
@@ -34,7 +31,6 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--normal-border": "var(--border)",
           "--border-radius": "var(--radius)",
           fontFamily: "var(--font-sans)",
-          marginLeft: collapsed ? 28 : 120,
         } as React.CSSProperties
       }
       {...props}
