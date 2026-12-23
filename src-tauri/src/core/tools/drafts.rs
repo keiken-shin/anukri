@@ -18,7 +18,7 @@ pub const NAMES: &[&str] = &[WRITE, EDIT];
 /// open, and the window is 32768 tokens at about 3.2 characters each.
 pub const MAX_DRAFT_CHARS: usize = 60_000;
 
-const NOTE: &str = "The person sees the draft beside the chat. Do not repeat it; say in one or two sentences what you did.";
+const NOTE: &str = "The person sees the draft beside the chat. Do not repeat it; say in one or two sentences what you did, and leave the draft_id out.";
 
 pub fn definitions() -> Vec<Value> {
     vec![

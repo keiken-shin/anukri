@@ -14,10 +14,11 @@
 //   npm run app:debug
 //   node scripts/gate/documents.mjs <folder> [runs]
 //
-// GATE_MODEL picks the model, GATE_TASKS=two,draft picks the questions.
+// GATE_MODEL picks the model, GATE_TASKS=two,draft picks the questions,
+// and GATE_OUT=<file> keeps every whole answer, to read by eye.
 //
 // It makes its own isolated workspace, tagged GATE, and removes it at the end.
-import { readFileSync } from 'node:fs';
+import { appendFileSync, readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 
 const [dir, runs = '5'] = process.argv.slice(2);
@@ -114,14 +115,17 @@ try {
   for (const [name, task] of Object.entries(TASKS)) {
     if (ONLY.length && !ONLY.includes(name)) continue;
     let passed = 0;
+    let sourced = 0;
     for (let i = 1; i <= Number(runs); i++) {
       const t = Date.now();
       const { text: a, drafts } = await answer(space.id, task.ask);
       const wrong = a ? task.check(a, drafts) : 'no answer';
       if (!wrong) passed++;
+      if (/\[\d+\]/.test(a + drafts.join())) sourced++;
+      if (process.env.GATE_OUT) appendFileSync(process.env.GATE_OUT, `## ${MODEL} ${name} ${i}\n\n${[a, ...drafts].join('\n\n--- draft ---\n\n')}\n\n`);
       console.log(`${wrong ? 'FAIL' : 'PASS'} ${name} ${i}, ${Math.round((Date.now() - t) / 1000)} s${wrong ? `: ${wrong}` : ''}\n     ${a.replace(/\s+/g, ' ').slice(0, 260)}`);
     }
-    console.log(`${name}: ${passed} of ${runs}\n`);
+    console.log(`${name}: ${passed} of ${runs}, with a source number ${sourced} of ${runs}\n`);
     failed += Number(runs) - passed;
   }
 } finally {

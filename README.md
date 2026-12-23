@@ -101,6 +101,7 @@ It is being prepared for a first team that moves from Open WebUI to a local mode
 Known limits today:
 
 - The voice pack works on Windows computers with an Intel or AMD processor only.
+- Without a graphics card, answers are slow: even the smallest model needs about half a minute before the first word.
 - If the document search fails (for example while Ollama is still starting), the app tries again, and then the answer says the documents could not be searched this time. Ask again.
 
 - [The plan](docs/plan.md): every open task, and what we left out on purpose.

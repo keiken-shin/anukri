@@ -1611,8 +1611,12 @@ fn search(db: &Database, scope: &Scope, query: &[f32], k: usize, per_file: usize
 }
 
 /// How the model is told to cite, in the prompt and in every tool result.
+/// Small models list an old and a new value side by side and leave the choice
+/// to the person, so the last sentence says which one counts (T9.75).
 pub const CITE_RULE: &str = "After each fact you take from a passage, put its source number in \
-     square brackets, like [2] or [2][5]. Use only source numbers you were given; never make one up.";
+     square brackets, like [2] or [2][5]. Use only source numbers you were given; never make one up. \
+     If a newer and an older version of a document disagree, answer with the newer one first, and then \
+     say that the older one differs.";
 
 /// Render numbered hits for the prompt, each with where it came from.
 pub fn render(hits: &[Hit]) -> String {
