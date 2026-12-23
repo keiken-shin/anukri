@@ -13,6 +13,7 @@ export const SECTIONS = {
   voice: { group: 'Anukri', title: 'Voice', about: 'Talk to Anukri, and let it listen to videos and recordings.' },
   privacy: { group: 'App', title: 'Privacy and data', about: 'Where your things are, and what leaves this computer.' },
   shortcuts: { group: 'App', title: 'Shortcuts', about: 'Keys that save you a click.' },
+  about: { group: 'App', title: 'About Anukri', about: 'A quiet place to read, think and write, on your own computer.' },
 } as const;
 
 export type SectionId = keyof typeof SECTIONS;
@@ -69,6 +70,9 @@ export const SETTINGS = list({
   usage: { section: 'privacy', title: 'Usage data', about: 'Anukri sends no usage data and no crash reports to anyone.', words: 'telemetry analytics tracking statistics' },
 
   keys: { section: 'shortcuts', title: 'Keyboard shortcuts', words: 'keys ctrl hotkey enter escape new chat search save dictate' },
+
+  meaning: { section: 'about', title: 'What the name means', words: 'anukri sanskrit word dictionary hindi logo' },
+  version: { section: 'about', title: 'Version', about: 'Say this number when you report a problem.', words: 'number release update build' },
 });
 
 export type SettingId = keyof typeof SETTINGS;

@@ -1292,7 +1292,14 @@ Design approved 2026-12-23 and built the same day on the branch `feat/workspaces
   Asked for by the user, because a new install lands on the chat page with no help.
   Steps: name, look (theme and accent), the model (with help when Ollama or a model is missing), notes and voice, a greeting.
   Two looks were shown as a clickable sample: "Five strokes" (each step paints one brush stroke) and "The quiet dawn" (a painted horizon that moves up until the dot of the logo stands over the water).
-  The user then asked for more logo animations. Eight were shown the same day, six for the opening and two that repeat while the app waits. The choice is open.
+  The user then asked for more logo animations. Eight were shown the same day, six for the opening and two that repeat while the app waits. The user likes the one with the brush stroke.
+  The final choice waits for the logo (T8.25), because the animation draws it.
+- T8.24 The meaning of the name in the README and in the app. **done 2026-12-23.**
+  The README has its own part for it, with the two halves of the word, our reading, and what the Monier-Williams dictionary says, "to imitate" included.
+  Settings has a new page, About Anukri, with the same in short, and the version, which the app now reads from its own build.
+  It says nothing about the logo until T8.25 is decided.
+- T8.25 Explore the logo from the meaning of the name. **started 2026-12-23.**
+  Asked for by the user: the current mark is good, but new and original ideas come first, and the brush stroke animation is not the basis for them.
 
 ### Carried bugs, not yet scheduled
 - T9.1 Tools toggled before the first message are ignored. **fixed 2026-12-17.** Cause: a chat box with no chat yet keeps its switches under an empty id, and the first message creates the chat under a new id, so the switches were looked up under the wrong key. They now move to the new chat when it is created. Checked in the app: Web search switched on in a new chat, and the model searched on the first message.

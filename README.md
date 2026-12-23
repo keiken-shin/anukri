@@ -18,7 +18,20 @@ Then you write new documents from them and save the result as Word, Markdown or 
 It talks to an [Ollama](https://ollama.com) server: on your own computer, or one shared server with a GPU for a whole team.
 Your chats and documents stay in a database on your computer.
 
-The name is Sanskrit, अनुकृ (anukṛ): *anu*, alongside, and *kṛ*, to do.
+## The name
+
+Anukri is Sanskrit, अनुकृ (*anukṛ*). It has two parts:
+
+- *anu* (अनु): after, alongside.
+- *kṛ* (कृ): to do, to make.
+
+We read it as: first the intent, then the doing.
+You decide what you want, and Anukri works alongside you.
+
+The [Monier-Williams Sanskrit-English dictionary](https://www.sanskrit-lexicon.uni-koeln.de/scans/MWScan/2020/web/webtc/getword.php?key=anukf&filter=deva&transLit=slp1) (page 31) gives the whole word as "to do afterwards, to follow in doing; to imitate, copy; to equal; to requite; to adopt".
+So in everyday Sanskrit it often means "to imitate".
+Our reading goes back to its two parts, and to the first sense in the dictionary.
+
 The mark is a bindu (the point of intent) and a shirorekha (the Devanagari headline) with the writing hanging from it.
 
 ## What you can do

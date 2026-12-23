@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { flushSync } from 'react-dom';
-import { Cpu, Home, Keyboard, MessageSquare, Search, Shield, SoundIcon, Sun, Users, X, type Icon } from '@/components/icons';
+import { Cpu, Home, Info, Keyboard, MessageSquare, Search, Shield, SoundIcon, Sun, Users, X, type Icon } from '@/components/icons';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { usePersonaStore } from '@/stores/personaStore';
 import { useUiStore } from '@/stores/uiStore';
 import { cn } from '@/utils';
+import { AboutPanel } from './AboutPanel';
 import { AppearancePanel } from './AppearancePanel';
 import { ChatPanel } from './ChatPanel';
 import { leaveEditor } from './editor';
@@ -27,6 +28,7 @@ const PARTS: Record<SectionId, { icon: Icon; panel: () => React.ReactNode }> = {
   voice: { icon: SoundIcon, panel: VoicePanel },
   privacy: { icon: Shield, panel: PrivacyPanel },
   shortcuts: { icon: Keyboard, panel: ShortcutsPanel },
+  about: { icon: Info, panel: AboutPanel },
 };
 const IDS = Object.keys(SECTIONS) as SectionId[];
 const GROUPS = [...new Set(IDS.map((id) => SECTIONS[id].group))];
@@ -177,7 +179,6 @@ export function SettingsModal() {
                 ))}
               </TabsList>
             )}
-            <p className="mt-auto px-2 pt-3 text-xs text-muted-foreground">Anukri 0.1.0</p>
           </div>
 
           <div ref={panel} className="min-w-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
