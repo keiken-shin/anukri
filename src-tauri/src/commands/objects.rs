@@ -55,6 +55,13 @@ pub async fn read_object_base64(id: String, app: AppHandle) -> Result<String, St
     Ok(general_purpose::STANDARD.encode(data))
 }
 
+/// The bytes as they are. For a recording, which is too large to go through
+/// text and back.
+#[tauri::command]
+pub async fn read_object_bytes(id: String, app: AppHandle) -> Result<tauri::ipc::Response, String> {
+    fs::read(object_path(&app, &id)?).map(tauri::ipc::Response::new).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub async fn read_object_text(id: String, app: AppHandle) -> Result<String, String> {
     fs::read_to_string(object_path(&app, &id)?).map_err(|e| e.to_string())

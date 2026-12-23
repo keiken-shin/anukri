@@ -50,3 +50,22 @@ export function provingPart(passage: string, claim: string): [number, number] | 
   }
   return best;
 }
+
+/**
+ * The page the marked words are on, when a whole file is the passage: the last
+ * "[page 7]" before their end, because a page mark can be the start of a sentence.
+ */
+export function pageAt(passage: string, part: [number, number] | null): number {
+  const before = passage.slice(0, part?.[1] ?? 0);
+  return Number([...before.matchAll(/^\[page (\d+)\]$/gm)].pop()?.[1] ?? 0);
+}
+
+/**
+ * When the marked words of a recording were said, in seconds: the last time
+ * written before them, or at their start. Each line has its time, "[1:07]".
+ */
+export function saidAt(passage: string, part: [number, number] | null): number | null {
+  const times = [...passage.matchAll(/^\[(?:(\d+):)?(\d{1,2}):(\d\d)\]/gm)];
+  const m = part ? times.filter((t) => t.index! <= part[0]).pop() : times[0];
+  return m ? Number(m[1] ?? 0) * 3600 + Number(m[2]) * 60 + Number(m[3]) : null;
+}

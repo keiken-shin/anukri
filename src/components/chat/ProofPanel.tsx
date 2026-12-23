@@ -7,8 +7,10 @@ import { SidePanel } from '@/components/layout/SidePanel';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useUiStore } from '@/stores/uiStore';
+import { isRecording } from '@/services/documents';
 import { chipFor, claimAt, placeOf } from './Citations';
-import { provingPart } from './proof';
+import { Listen } from './Listen';
+import { pageAt, provingPart, saidAt } from './proof';
 
 /**
  * T7.4 `ProofPair`, which answers need 1 of the design brief: the reader
@@ -75,7 +77,7 @@ export function ProofPanel() {
 
   const openSource = async () => {
     try {
-      await invoke('open_source', { objectId: source!.object_id, page: source!.page });
+      await invoke('open_source', { objectId: source!.object_id, page: source!.page || pageAt(source!.text, part) });
     } catch (e) {
       toast.error('Could not open the file', { description: String(e) });
     }
@@ -130,6 +132,10 @@ export function ProofPanel() {
           <ExternalLink />
         </Button>
       </div>
+
+      {isRecording(source.file) && (
+        <Listen key={source.object_id} objectId={source.object_id} from={saidAt(source.text, part) ?? Math.max(0, source.page - 1) * 60} />
+      )}
 
       <ScrollArea className="min-h-0 flex-1">
         {/* Paper, not the sheet: a passage lifted out of a document must read

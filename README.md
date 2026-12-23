@@ -26,6 +26,7 @@ The mark is a bindu (the point of intent) and a shirorekha (the Devanagari headl
 **Documents**
 
 - Add PDF, Word, Excel, text and Markdown files to a workspace or a chat.
+- Add videos and recordings. Anukri listens to them on your computer, and a source plays from the moment the words were said. This needs a voice pack, which the app gets once when you ask for it (up to 1.3 GB).
 - Scanned PDFs are read page by page when the model server has `glm-ocr`.
 - Link a folder to a workspace. The files are read in place, and only an edit that you approve changes them.
 - "Sync now" picks up new and edited ones.

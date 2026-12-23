@@ -21,6 +21,7 @@ import { useConfirmStore } from '@/stores/confirmStore';
 import { usePersonaStore } from '@/stores/personaStore';
 import type { AccentSetting, Persona, ThemeSetting } from '@/types';
 import { cn } from '@/utils';
+import { VoicePackSetting } from '@/components/voice/VoicePack';
 import { PERSONA_AVATARS, PersonaAvatar, personaAvatarSrc } from '@/components/personas/PersonaAvatar';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -336,6 +337,14 @@ function ModelsPanel({ open }: { open: boolean }) {
             </Table>
           </div>
         )}
+      </FieldSet>
+
+      <FieldSeparator className="my-8" />
+
+      <FieldSet>
+        <FieldLegend variant="label">Voice pack</FieldLegend>
+        <FieldDescription>Lets Anukri read videos and recordings. It listens to the words, not to the picture.</FieldDescription>
+        <VoicePackSetting />
       </FieldSet>
 
       <FieldSeparator className="my-8" />

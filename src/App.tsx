@@ -19,6 +19,7 @@ import { useProjectStore } from '@/stores/projectStore';
 import { useRunStore } from '@/stores/runStore';
 import { Toaster } from '@/components/ui/sonner';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
+import { VoicePackDialog } from '@/components/voice/VoicePack';
 
 function App() {
   const { fetchSessions } = useSessionStore();
@@ -66,6 +67,7 @@ function App() {
         </Route>
       </Routes>
       <ConfirmDialog />
+      <VoicePackDialog />
       {/* Under a page's own buttons, and clear of the Send button. */}
       <Toaster position="top-right" offset={{ top: 132, right: 24 }} closeButton />
     </BrowserRouter>

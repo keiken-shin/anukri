@@ -2,6 +2,8 @@ import { cn } from '@/utils';
 import { Badge } from '@/components/ui/badge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useUiStore } from '@/stores/uiStore';
+import { isRecording } from '@/services/documents';
+import { clock } from './Listen';
 import { claimIn } from './proof';
 
 /** One numbered passage an answer was given (`Hit` in core/docs.rs). */
@@ -27,7 +29,7 @@ export function parseSources(json?: string | null): Source[] | null {
 
 /** "manual.pdf, p. 12, 4.2 Main relief valve" (`place` in core/docs.rs). */
 export function placeOf(s: Source): string {
-  return [s.file, s.page > 0 ? `p. ${s.page}` : '', s.heading ?? ''].filter(Boolean).join(', ');
+  return [s.file, s.page > 0 ? (isRecording(s.file) ? `from ${clock((s.page - 1) * 60)}` : `p. ${s.page}`) : '', s.heading ?? ''].filter(Boolean).join(', ');
 }
 
 const CITE = /\[(\d{1,3})\]/g;

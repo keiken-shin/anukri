@@ -55,6 +55,8 @@ That is all. Start a workspace, add documents, and ask.
 ## What leaves the PC
 
 - Questions, and the document passages that match them, go to the Ollama server set in Settings.
+- The voice pack, only when someone clicks "Get the voice pack": the app downloads files from `huggingface.co` and `github.com`.
+  Nothing is sent, and after that recordings are read on this PC only.
 - If someone turns on **web search** in a chat, the search words go to DuckDuckGo, and a link that is read is fetched from its own site (a YouTube link from YouTube). It is off by default.
 - Anukri itself sends nothing else, and it has no telemetry.
   Its screen cannot load fonts, pictures or scripts from the internet: a security policy blocks it.

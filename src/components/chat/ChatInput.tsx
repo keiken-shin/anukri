@@ -10,6 +10,7 @@ import { ActionMenu } from './ActionMenu';
 import { EDIT_TOOLS, FileAccess } from './FileAccess';
 import { AttachmentThumbnail } from './AttachmentThumbnail';
 import { Button } from '@/components/ui/button';
+import { Spinner } from '@/components/ui/spinner';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from '@/components/ui/input-group';
@@ -20,7 +21,8 @@ import { boxKey, useBox, useComposerStore } from '@/stores/composerStore';
 import { useProjectStore } from '@/stores/projectStore';
 import { useProviderStore } from '@/stores/providerStore';
 import { useUiStore } from '@/stores/uiStore';
-import { DOC_EXTS, IMAGE_EXTS, indexDocument } from '@/services/documents';
+import { DOC_EXTS, IMAGE_EXTS, RECORDING_EXTS, indexDocument, isRecording, readRecording } from '@/services/documents';
+import { useVoiceStore } from '@/stores/voiceStore';
 import type { ModelInfo, Attachment } from '@/types';
 
 const LINK = /\bhttps?:\/\/\S+\.\S|\bwww\.\S+\.\S/i;
@@ -97,10 +99,19 @@ export function ChatInput({
   const stillReading = Object.keys(reading).length > 0;
   // Without a model the message would leave the box and go nowhere.
   const reallyPreventSubmit = preventSubmit || isContextCritical || stillReading || !selectedModelId || !!modelsError;
+  // Only time stands between this message and the model: a file is being read,
+  // or the models are not listed yet. Enter then sends it when that is over,
+  // where it used to do nothing (T9.69).
+  const notYet =
+    (stillReading || !selectedModelId) &&
+    !(preventSubmit || isContextCritical || modelsError || Object.values(reading).some((e) => e !== null));
+  const [sendWhenReady, setSendWhenReady] = useState(false);
 
   const handleSubmit = () => {
     const trimmed = value.trim();
-    if ((!trimmed && attachments.length === 0) || isStreaming || reallyPreventSubmit) return;
+    if ((!trimmed && attachments.length === 0) || isStreaming) return;
+    if (notYet) setSendWhenReady(!sendWhenReady);
+    if (reallyPreventSubmit) return;
 
     const attStr = attachments.length > 0 ? JSON.stringify(attachments) : undefined;
     onSend(trimmed, attStr);
@@ -113,6 +124,39 @@ export function ChatInput({
     }
   };
 
+  useEffect(() => {
+    if (!sendWhenReady || notYet) return;
+    setSendWhenReady(false);
+    handleSubmit();
+    // Runs when the wait is over, one way or the other.
+  }, [sendWhenReady, notYet]);
+  // Another chat, or other words: the person has to say it again.
+  useEffect(() => setSendWhenReady(false), [key, value]);
+
+  /** Marks a file as read, or says why not. It may be gone from the box by now. */
+  const readDone = (id: string, error: string | null) =>
+    update(key, ({ attachments: all, reading: { [id]: _, ...rest } }) => ({
+      reading: error !== null && all.some((a) => a.id === id) ? { ...rest, [id]: error } : rest,
+    }));
+
+  /** Add a video or a recording: from its place on the disk, or dropped here. */
+  const addRecording = async (name: string, from: string | File) => {
+    const att: Attachment = { id: crypto.randomUUID(), type: 'document', name, objectId: crypto.randomUUID() };
+    update(key, (b) => ({ attachments: [...b.attachments, att], reading: { ...b.reading, [att.id]: null } }));
+    const inBox = () => useComposerStore.getState().boxes[key]?.attachments.some((a) => a.id === att.id);
+    if (!(await useVoiceStore.getState().ensure(name))) {
+      update(key, ({ attachments: all, reading: { [att.id]: _, ...rest } }) => ({
+        attachments: all.filter((a) => a.id !== att.id),
+        reading: rest,
+      }));
+      return;
+    }
+    if (!inBox()) return;
+    readRecording(att.objectId, name, from)
+      .then(() => readDone(att.id, null))
+      .catch((e) => readDone(att.id, e instanceof Error ? e.message : String(e)));
+  };
+
   /**
    * Store a file and, for a document, start reading it straight away, so a
    * long PDF is ready by the time the message is typed.
@@ -121,7 +165,7 @@ export function ChatInput({
     const ext = name.includes('.') ? name.split('.').pop()!.toLowerCase() : '';
     const isImage = IMAGE_EXTS.includes(ext) || mimeIsImage;
     if (!isImage && !DOC_EXTS.includes(ext)) {
-      setAttachError(`"${name}" cannot be read. Attach PDF, Word, Excel, text or image files.`);
+      setAttachError(`"${name}" cannot be read. Attach PDF, Word, Excel, text or image files, videos or recordings.`);
       return;
     }
     try {
@@ -133,25 +177,27 @@ export function ChatInput({
       }));
       if (isImage) return;
       indexDocument(objectId, name)
-        .then(() => update(key, ({ reading: { [att.id]: _, ...rest } }) => ({ reading: rest })))
-        .catch((e) =>
-          update(key, (b) => ({ reading: { ...b.reading, [att.id]: e instanceof Error ? e.message : String(e) } })),
-        );
+        .then(() => readDone(att.id, null))
+        .catch((e) => readDone(att.id, e instanceof Error ? e.message : String(e)));
     } catch (e) {
       setAttachError(`"${name}" could not be attached: ${e instanceof Error ? e.message : String(e)}`);
     }
   };
 
   const handleAttach = async () => {
-    const extensions = supportsVision ? [...DOC_EXTS, ...IMAGE_EXTS] : DOC_EXTS;
+    const extensions = [...DOC_EXTS, ...RECORDING_EXTS, ...(supportsVision ? IMAGE_EXTS : [])];
     const selected = await open({
       multiple: true,
-      filters: [{ name: 'Documents and images', extensions }],
+      filters: [{ name: 'Documents, images and videos', extensions }],
     });
     if (!selected) return;
     setAttachError(null);
     for (const filePath of Array.isArray(selected) ? selected : [selected]) {
       const name = filePath.split(/[\\/]/).pop() || filePath;
+      if (isRecording(name)) {
+        void addRecording(name, filePath);
+        continue;
+      }
       try {
         await addFile(await readFile(filePath), name);
       } catch (e) {
@@ -178,6 +224,10 @@ export function ChatInput({
   const processDomFiles = async (files: File[]) => {
     setAttachError(null);
     for (const file of files) {
+      if (isRecording(file.name)) {
+        void addRecording(file.name, file);
+        continue;
+      }
       await addFile(new Uint8Array(await file.arrayBuffer()), file.name, file.type.startsWith('image/'));
     }
   };
@@ -260,7 +310,7 @@ export function ChatInput({
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
   }, [value, key]);
 
-  const canSend = (value.trim() || attachments.length > 0) && !reallyPreventSubmit;
+  const canSend = (value.trim() || attachments.length > 0) && (!reallyPreventSubmit || notYet);
   const readErrors = Object.entries(reading).filter(([, e]) => e);
 
   return (
@@ -362,6 +412,13 @@ export function ChatInput({
           </InputGroupAddon>
         )}
 
+        {sendWhenReady && (
+          <InputGroupAddon align="block-start" className="px-4 pt-2 text-xs font-normal">
+            <span role="status">
+              {stillReading ? 'Anukri sends this as soon as the file is read.' : 'Anukri sends this as soon as the model is ready.'}
+            </span>
+          </InputGroupAddon>
+        )}
         <InputGroupTextarea
           ref={textareaRef}
           value={value}
@@ -438,9 +495,9 @@ export function ChatInput({
               onClick={isStreaming ? onStop : handleSubmit}
               disabled={!isStreaming && !canSend}
               className="rounded-full"
-              aria-label={isStreaming ? 'Stop the answer' : 'Send message'}
+              aria-label={isStreaming ? 'Stop the answer' : sendWhenReady ? 'Do not send it yet' : 'Send message'}
             >
-              {isStreaming ? <Square className="fill-current" /> : <ArrowUp />}
+              {isStreaming ? <Square className="fill-current" /> : sendWhenReady ? <Spinner /> : <ArrowUp />}
             </InputGroupButton>
           </div>
         </InputGroupAddon>

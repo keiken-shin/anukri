@@ -2,7 +2,8 @@ import { Check } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/utils';
-import { describeDocument, type DocumentInfo } from '@/services/documents';
+import { describeDocument, isRecording, type DocumentInfo } from '@/services/documents';
+import { useListening } from '@/stores/voiceStore';
 
 /**
  * T7.6 `ReadState`, which answers need 7 of the design brief: the reader
@@ -29,7 +30,9 @@ export function ReadState({
   onRetry?: () => void;
   className?: string;
 }) {
-  const kb = size === undefined ? null : `${(size / 1024).toFixed(1)} KB`;
+  const listening = useListening(doc?.object_id ?? '');
+  // Of a recording only the sound is kept, so the size of the file says nothing.
+  const kb = size === undefined || (doc && isRecording(doc.name)) ? null : `${(size / 1024).toFixed(1)} KB`;
 
   if (!doc) return <span className={className}>{kb}</span>;
 
@@ -37,7 +40,7 @@ export function ReadState({
     return (
       <span className={cn('inline-flex items-center gap-1.5', className)} role="status">
         <Spinner className="size-3" />
-        Reading
+        {isRecording(doc.name) ? listening : 'Reading'}
       </span>
     );
   }

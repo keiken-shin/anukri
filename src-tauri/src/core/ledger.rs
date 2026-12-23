@@ -379,7 +379,10 @@ pub fn project_files_for_session(
                 _ if !content_text.trim().is_empty() => content_text,
                 // A file the document reader has seen: its extracted text, and
                 // never the raw bytes, which for a PDF or Word file are binary.
-                _ if doc_status.is_some() => doc_text.filter(|_| doc_status.as_deref() == Some("ready"))?,
+                _ if doc_status.is_some() => {
+                    let text = doc_text.filter(|_| doc_status.as_deref() == Some("ready"))?;
+                    crate::core::docs::spoken(&name, text)
+                }
                 _ => read_object(objects_dir?, object_id.as_deref()?)?,
             };
             (!body.trim().is_empty()).then_some(ProjectFileText {

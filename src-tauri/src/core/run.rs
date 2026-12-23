@@ -510,7 +510,7 @@ async fn drive(
 ) -> RunOutcome {
     let db = app.state::<Database>();
     let db: &Database = &db;
-    let history = std::mem::take(&mut input.messages);
+    let mut history = std::mem::take(&mut input.messages);
     let mut parent = input.parent_message_id.clone();
     let mut steps = 0usize;
 
@@ -583,6 +583,7 @@ async fn drive(
         });
     }
     let given: (Vec<usize>, Vec<usize>) = (documents.iter().map(|h| h.n).collect(), project_files.iter().map(|f| f.n).collect());
+    let attached = crate::core::docs::number_attachments(db, &ctx.sources, &mut history);
     // The start of a long chat may already be in a summary (T8.6). `whole` is
     // kept, because a summary is found again by the messages it stands for.
     let whole = history;
@@ -681,6 +682,9 @@ async fn drive(
     // Only the ones that went in keep their number: a number for something the
     // model never saw would be one it could cite without being given it.
     for n in given.0.iter().skip(assembled.documents_kept).chain(given.1.iter().skip(assembled.files_kept)) {
+        ctx.sources.forget(*n);
+    }
+    for (n, _) in attached.iter().filter(|(_, line)| !history.iter().any(|m| m.content.contains(line.as_str()))) {
         ctx.sources.forget(*n);
     }
     let _ = context::save_report(db, &run_id, &assembled.report);

@@ -33,6 +33,16 @@ pub const EXTENSIONS: &[&str] = &[
     "html", "htm", "css", "xml", "yaml", "yml", "toml", "rs", "ts", "tsx", "js", "jsx", "py",
 ];
 
+/// Videos and recordings: read by listening to them (`core::voice`). Must match
+/// `RECORDING_EXTS` in `src/services/documents.ts`. A linked folder leaves them
+/// out: reading a folder full of videos is hours of work nobody asked for.
+pub const RECORDINGS: &[&str] = &["mp4", "mov", "m4v", "mkv", "webm", "avi", "wmv", "mp3", "m4a", "wav", "wma", "aac", "flac"];
+
+/// The pages of a recording are its minutes.
+pub fn is_recording(name: &str) -> bool {
+    RECORDINGS.contains(&ext_of(name).as_str())
+}
+
 fn ext_of(name: &str) -> String {
     name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default()
 }
@@ -549,7 +559,9 @@ pub struct Hit {
 /// Main relief valve".
 pub fn place(h: &Hit) -> String {
     let mut s = h.file.clone();
-    if h.page > 0 {
+    if h.page > 0 && is_recording(&h.file) {
+        s.push_str(&format!(", from {}", super::voice::clock((h.page as u64 - 1) * 60)));
+    } else if h.page > 0 {
         s.push_str(&format!(", p. {}", h.page));
     }
     if let Some(head) = &h.heading {
@@ -894,6 +906,51 @@ pub async fn retrieve(
     Ok(Some(rank(cands, &q, question, k, k.div_ceil(2).max(1), MIN_SCORE)))
 }
 
+/// The text of a recording has a time on each line, so the page marks between
+/// its minutes only get in the way.
+pub fn spoken(name: &str, text: String) -> String {
+    if !is_recording(name) {
+        return text;
+    }
+    text.lines().filter(|l| !(l.starts_with("[page ") && l.ends_with(']'))).collect::<Vec<_>>().join("\n")
+}
+
+/// Stands in a message where the number of an attached file goes. The page
+/// writes the message, and only the run knows the numbers.
+const ATTACHED: &str = "[[source:";
+
+/// Give every file that is whole in a message its source number, as a
+/// workspace file has (T9.24). Without one the model still wrote marks, and
+/// they led nowhere (T9.70). Gives back each number with the line that shows it.
+pub fn number_attachments(db: &Database, sources: &Sources, history: &mut [crate::core::run::ChatMessage]) -> Vec<(usize, String)> {
+    let mut given = Vec::new();
+    for m in history.iter_mut() {
+        let mut parts = m.content.split(ATTACHED);
+        let mut out = parts.next().unwrap_or_default().to_string();
+        for part in parts {
+            let Some((d, rest)) = part.split_once("]]").and_then(|(id, rest)| Some((document(db, id)?, rest))) else {
+                out.push_str(ATTACHED);
+                out.push_str(part);
+                continue;
+            };
+            let n = sources.add(Hit {
+                n: 0,
+                object_id: d.object_id.clone(),
+                file: d.name.clone(),
+                page: 0,
+                heading: None,
+                text: attachment_text(db, &d.object_id),
+            });
+            let line = format!("[{}] {}. This file is here in full. {}", n, d.name, CITE_RULE);
+            out.push_str(&line);
+            out.push_str(rest);
+            given.push((n, line));
+        }
+        m.content = out;
+    }
+    given
+}
+
 /// What a chat attachment contributes to its message: the whole text when it
 /// is short, otherwise a note that its passages come by search.
 pub fn attachment_text(db: &Database, object_id: &str) -> String {
@@ -910,12 +967,13 @@ pub fn attachment_text(db: &Database, object_id: &str) -> String {
                     })
                     .ok()
                 })
+                .map(|t| spoken(&d.name, t))
                 .unwrap_or_default()
         }
         "ready" => format!(
-            "[\"{}\" has {} pages, too long to include whole. The passages that match each \
+            "[\"{}\" has {} {}, too long to include whole. The passages that match each \
              question are added from it, and the search_documents tool can look up more.]",
-            d.name, d.pages
+            d.name, d.pages, if is_recording(&d.name) { "minutes of speech" } else { "pages" }
         ),
         "failed" => format!("[\"{}\" could not be read: {}]", d.name, d.error.unwrap_or_default()),
         _ => format!("[\"{}\" is still being read.]", d.name),
@@ -967,7 +1025,7 @@ fn source_bytes(app: &tauri::AppHandle, db: &Database, object_id: &str) -> Resul
 
 /// The kinds of source the app opens in their own program. Anything else is
 /// shown in its folder instead: opening a script would run it.
-const VIEWABLE: [&str; 6] = ["pdf", "docx", "xlsx", "md", "txt", "csv"];
+const VIEWABLE: [&str; 7] = ["pdf", "docx", "xlsx", "md", "txt", "csv", "m4a"];
 
 fn viewable(path: &std::path::Path) -> bool {
     path.extension()
@@ -1000,6 +1058,8 @@ pub async fn open_source(
         // that has one. A copy, so an edit there cannot change what was read.
         _ => {
             let name = std::path::Path::new(&d.name).file_name().ok_or("This document has no file name.")?;
+            // Only the sound of a video is kept.
+            let name = if is_recording(&d.name) { std::path::Path::new(name).with_extension("m4a") } else { name.into() };
             let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("opened").join(&object_id);
             std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
             let copy = dir.join(name);
@@ -1031,7 +1091,80 @@ pub async fn open_source(
     super::open::file(plain)
 }
 
+/// How far the reading of a recording is, for the page that shows it.
+#[derive(Clone, Serialize)]
+struct Reading<'a> {
+    object_id: &'a str,
+    /// The sound is still being taken out of the file, before the listening.
+    taking: bool,
+    done: f64,
+}
+
+/// Tells the page how far it is, and stops when the document is gone: its
+/// attachment was removed, or its workspace.
+fn reading_on(app: &tauri::AppHandle, object_id: &str, taking: bool) -> impl Fn(f64) -> bool + Send + Sync + 'static {
+    use tauri::{Emitter, Manager};
+    let (app, id) = (app.clone(), object_id.to_string());
+    let told = std::sync::Mutex::new(None::<std::time::Instant>);
+    move |done| {
+        let mut told = told.lock().unwrap_or_else(|e| e.into_inner());
+        if told.is_some_and(|t| t.elapsed().as_millis() < 400) {
+            return true;
+        }
+        *told = Some(std::time::Instant::now());
+        let _ = app.emit("reading", Reading { object_id: &id, taking, done });
+        document(&app.state::<Database>(), &id).is_some()
+    }
+}
+
+/// Read a video or a recording the person added. Only its sound is kept: the
+/// app does not look at the picture, and a video can be larger than the disk
+/// has room for twice. `path` is the file they chose; without it, the file
+/// came in pieces (`voice::recording_piece`).
+#[tauri::command]
+pub async fn read_recording(
+    object_id: String,
+    name: String,
+    path: Option<String>,
+    owner: Option<String>,
+    app: tauri::AppHandle,
+    db: tauri::State<'_, Database>,
+) -> Result<DocumentRow, String> {
+    let (from, ours) = super::voice::recording_at(&app, &object_id, &name, path.as_deref())?;
+    let to = crate::commands::objects::object_path(&app, &object_id)?;
+    mark_reading(&db, &object_id, &owner.clone().unwrap_or_default(), &name)?;
+    let part = to.with_extension("m4a");
+    let (go_on, src, dst) = (reading_on(&app, &object_id, true), from.clone(), part.clone());
+    let kept = tauri::async_runtime::spawn_blocking(move || {
+        super::sound::take(&src, &dst, super::sound::Kind::M4a, &go_on)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    if ours {
+        let _ = std::fs::remove_file(from);
+    }
+    if let Err(e) = kept {
+        mark_failed(&db, &object_id, &e);
+        return Err(e);
+    }
+    // Removed in the meantime: do not leave its sound behind.
+    if document(&db, &object_id).is_none() {
+        let _ = std::fs::remove_file(part);
+        return Err(super::sound::STOPPED.into());
+    }
+    std::fs::rename(part, to).map_err(|e| format!("The sound could not be saved: {}", e))?;
+    index_document(object_id, name, owner, app, db).await
+}
+
 async fn read_and_embed(app: &tauri::AppHandle, db: &Database, object_id: &str, name: &str) -> Result<(), String> {
+    if is_recording(name) {
+        let kept = crate::commands::objects::object_path(app, object_id)?;
+        if !kept.is_file() {
+            return Err("The sound of this file was not saved. Add the file again.".into());
+        }
+        let pages = super::voice::listen(app, &kept, reading_on(app, object_id, false)).await?;
+        return embed_and_store(db, object_id, name, &pages).await;
+    }
     let bytes = source_bytes(app, db, object_id)?;
     let n = name.to_string();
     let ep = endpoint(db);
@@ -1044,7 +1177,12 @@ async fn read_and_embed(app: &tauri::AppHandle, db: &Database, object_id: &str, 
     .await
     .map_err(|e| e.to_string())?;
     let pages = if scans.is_empty() { read? } else { read_scan(&ep, name, scans).await? };
-    let pieces = chunk(&pages);
+    embed_and_store(db, object_id, name, &pages).await
+}
+
+async fn embed_and_store(db: &Database, object_id: &str, name: &str, pages: &[Page]) -> Result<(), String> {
+    let ep = endpoint(db);
+    let pieces = chunk(pages);
     let model = embed_model(db);
     let mut vectors = Vec::with_capacity(pieces.len());
     for batch in pieces.chunks(EMBED_BATCH) {
@@ -1054,7 +1192,7 @@ async fn read_and_embed(app: &tauri::AppHandle, db: &Database, object_id: &str, 
     if vectors.len() != pieces.len() {
         return Err("The embedding model returned the wrong number of results.".into());
     }
-    store(db, object_id, &pages, &pieces, &vectors, &model)
+    store(db, object_id, pages, &pieces, &vectors, &model)
 }
 
 /// Read a stored file, cut it into pieces and embed them. `owner` is the
@@ -1156,7 +1294,9 @@ pub async fn get_document_text(object_id: String, db: tauri::State<'_, Database>
 
 #[tauri::command]
 pub async fn document_for_prompt(object_id: String, db: tauri::State<'_, Database>) -> Result<String, String> {
-    Ok(attachment_text(&db, &object_id))
+    let text = attachment_text(&db, &object_id);
+    let whole = document(&db, &object_id).is_some_and(|d| d.status == "ready" && d.chars <= INLINE_MAX_CHARS);
+    Ok(if whole { format!("{}{}]]\n{}", ATTACHED, object_id, text) } else { text })
 }
 
 // ── reading pages and finding exact text ─────────────────────────────────────
@@ -1497,9 +1637,33 @@ mod tests {
     }
 
     #[test]
+    fn a_whole_attachment_gets_a_number_that_leads_to_it() {
+        let d = seeded();
+        mark_reading(&d, "o1", "s", "talk.mp4").unwrap();
+        store(&d, "o1", &[page(1, "[0:00] Hello."), page(2, "[1:01] The valve.")], &[], &[], "m").unwrap();
+        let msg = |c: &str| crate::core::run::ChatMessage { role: "user".into(), content: c.into(), images: None, tool_calls: None };
+        let mut h = vec![msg("Who?\n\n--- Attachment: talk.mp4 ---\n[[source:o1]]\nHello."), msg("I typed [[source:x]] and [[source:")];
+        let s = Sources::default();
+        let given = number_attachments(&d, &s, &mut h);
+        assert_eq!(given.len(), 1);
+        assert!(h[0].content.contains("---\n[1] talk.mp4. This file is here in full."), "{}", h[0].content);
+        assert!(h[0].content.ends_with("\nHello."));
+        assert_eq!(h[1].content, "I typed [[source:x]] and [[source:");
+        assert_eq!(s.all()[0].text, "[0:00] Hello.\n\n[1:01] The valve.");
+    }
+
+    #[test]
+    fn a_place_in_a_recording_is_a_time() {
+        let at = |file: &str, page| place(&Hit { n: 1, object_id: "o".into(), file: file.into(), page, heading: None, text: String::new() });
+        assert_eq!(at("talk.MP4", 1), "talk.MP4, from 0:00");
+        assert_eq!(at("talk.mp4", 63), "talk.mp4, from 1:02:00");
+        assert_eq!(at("talk.pdf", 63), "talk.pdf, p. 63");
+    }
+
+    #[test]
     fn only_documents_are_opened_and_a_pdf_at_its_page() {
         use std::path::Path;
-        for ok in ["a.pdf", "a.DOCX", "notes.md"] {
+        for ok in ["a.pdf", "a.DOCX", "notes.md", "talk.m4a"] {
             assert!(viewable(Path::new(ok)), "{ok}");
         }
         for script in ["a.py", "a.js", "a.bat", "a.pdf.exe", "a"] {

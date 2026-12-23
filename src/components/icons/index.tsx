@@ -55,6 +55,7 @@ export { Undo2 } from './Undo2';
 export { RotateCcw } from './RotateCcw';
 export { RefreshCw } from './RefreshCw';
 export { ArrangeIcon } from './ArrangeIcon';
+export { SoundIcon } from './SoundIcon';
 export { Sparkles } from './Sparkles';
 export { Scissors } from './Scissors';
 export { Play } from './Play';

@@ -35,8 +35,10 @@ pub mod open;
 pub mod permission;
 pub mod recap;
 pub mod run;
+pub mod sound;
 pub mod tasks;
 pub mod tools;
+pub mod voice;
 pub mod worktree;
 
 /// Characters per token, measured in the Phase 0 gate on `qwen3.8:27b` at both

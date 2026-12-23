@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { FileText, Plus, Trash2, Sparkles, ChevronRight } from '@/components/icons';
+import { FileText, Plus, SoundIcon, Trash2, Sparkles, ChevronRight } from '@/components/icons';
 import { toast } from 'sonner';
 import { open } from '@tauri-apps/plugin-dialog';
 import { invoke } from '@tauri-apps/api/core';
@@ -11,8 +11,9 @@ import { providerRegistry } from '@/providers/registry';
 import { summarizeFile } from '@/services/sessionContext';
 import { helperModel } from '@/services/helperModel';
 import {
-  DOC_EXTS, INLINE_MAX_CHARS, getDocuments, indexDocument, type DocumentInfo,
+  DOC_EXTS, INLINE_MAX_CHARS, RECORDING_EXTS, getDocuments, indexDocument, isRecording, readRecording, type DocumentInfo,
 } from '@/services/documents';
+import { useVoiceStore } from '@/stores/voiceStore';
 import { ReadState } from '@/components/documents/ReadState';
 import type { IncludeMode, Project, ProjectFile } from '@/types';
 import { LinkedFolder } from './LinkedFolder';
@@ -62,10 +63,13 @@ export function SourcesTab({ project, files }: SourcesTabProps) {
       .catch((e) => console.error('Could not load document status:', e));
   }, [project.id]);
 
-  const readDocument = async (file: ProjectFile) => {
+  /** `from` is where a recording is, the first time it is read. */
+  const readDocument = async (file: ProjectFile, from?: string) => {
     setDocs((d) => ({ ...d, [file.object_id]: { ...(d[file.object_id] ?? emptyDoc(file)), status: 'reading', error: null } }));
     try {
-      const doc = await indexDocument(file.object_id, file.name, project.id);
+      const doc = from
+        ? await readRecording(file.object_id, file.name, from, project.id)
+        : await indexDocument(file.object_id, file.name, project.id);
       setDocs((d) => ({ ...d, [file.object_id]: doc }));
       return doc;
     } catch (e) {
@@ -117,17 +121,25 @@ export function SourcesTab({ project, files }: SourcesTabProps) {
   };
 
   const handleAddFile = async () => {
-    const selected = await open({ multiple: true, filters: [{ name: 'Documents', extensions: DOC_EXTS }] });
+    const selected = await open({ multiple: true, filters: [{ name: 'Documents, videos and recordings', extensions: [...DOC_EXTS, ...RECORDING_EXTS] }] });
     if (!selected) return;
     for (const path of Array.isArray(selected) ? selected : [selected]) {
       try {
-        const bytes = await readFile(path);
         const name = path.split(/[\\/]/).pop() || path;
         const ext = name.includes('.') ? name.split('.').pop()! : '';
 
-        const objectId = await invoke<string>('store_object', { data: Array.from(bytes) });
-        const file = await addProjectFile(project.id, name, ext, bytes.length, objectId);
-        const doc = await readDocument(file);
+        let doc: DocumentInfo | null;
+        let file: ProjectFile;
+        if (isRecording(name)) {
+          if (!(await useVoiceStore.getState().ensure(name))) continue;
+          file = await addProjectFile(project.id, name, ext, 0, crypto.randomUUID());
+          doc = await readDocument(file, path);
+        } else {
+          const bytes = await readFile(path);
+          const objectId = await invoke<string>('store_object', { data: Array.from(bytes) });
+          file = await addProjectFile(project.id, name, ext, bytes.length, objectId);
+          doc = await readDocument(file);
+        }
         // A long document would crowd every prompt, so it is searched instead.
         // The user can still switch it to "whole file".
         if (doc && doc.chars > INLINE_MAX_CHARS) {
@@ -150,7 +162,7 @@ export function SourcesTab({ project, files }: SourcesTabProps) {
     <div className="flex flex-col gap-10">
       <Section
         title="Files"
-        description="PDF, Word, Excel and text files. Anukri reads them for you. From a long one, it takes only the parts that fit your question."
+        description="PDF, Word, Excel and text files, videos and recordings. Anukri reads them for you. From a long one, it takes only the parts that fit your question."
         actions={
           <Button variant="outline" size="sm" onClick={handleAddFile}>
             <Plus />
@@ -180,7 +192,7 @@ export function SourcesTab({ project, files }: SourcesTabProps) {
                     </Button>
                   </CollapsibleTrigger>
                   <ItemMedia variant="icon">
-                    <FileText />
+                    {isRecording(f.name) ? <SoundIcon /> : <FileText />}
                   </ItemMedia>
                   <ItemContent className="min-w-0">
                     <ItemTitle className="w-full truncate font-normal">{f.name}</ItemTitle>

@@ -61,7 +61,8 @@ pub fn definitions(ctx: &ToolContext) -> Vec<Value> {
                 "description": format!(
                     "Read whole pages of one document, to see a passage in its context or a table in \
                      full. Up to {} pages per call. A document without pages (Word, text) is read in \
-                     parts instead, and `from_page` counts parts. Each page comes back numbered as a \
+                     parts instead, and `from_page` counts parts. The pages of a video or a recording \
+                     are its minutes: page 1 is the first minute. Each page comes back numbered as a \
                      source. {}",
                     MAX_PAGES, docs::CITE_RULE
                 ),

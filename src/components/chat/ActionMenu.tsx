@@ -60,7 +60,7 @@ export function ActionMenu({ sessionId, onAttach, webSearch, onWebSearch, direct
       <DropdownMenuContent side={direction === 'up' ? 'top' : 'bottom'} align="start" className="w-64">
         <DropdownMenuItem onSelect={onAttach}>
           <Paperclip />
-          Add files or photos
+          Add files, photos or videos
         </DropdownMenuItem>
         <DropdownMenuSub>
           <DropdownMenuSubTrigger disabled={drafts.length === 0}>

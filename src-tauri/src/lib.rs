@@ -107,6 +107,7 @@ pub fn run() {
             };
             let copies = app_dir.join("worktrees");
             tauri::async_runtime::spawn(async move { core::worktree::sweep(&copies, &runs).await });
+            core::voice::sweep(&app_dir);
             // Files added to a linked folder while the app was closed.
             core::docs::sync_all_folders(app.handle());
             Ok(())
@@ -175,6 +176,7 @@ pub fn run() {
             // Objects
             commands::objects::store_object,
             commands::objects::read_object_base64,
+            commands::objects::read_object_bytes,
             commands::objects::read_object_text,
             commands::objects::delete_object,
             // Runs: the agent loop, which now lives in Rust rather than in
@@ -204,6 +206,12 @@ pub fn run() {
             core::run::get_memory_blocks,
             core::run::set_memory_block,
             core::run::undo_memory_block,
+            core::docs::read_recording,
+            core::voice::recording_piece,
+            core::voice::voice_pack,
+            core::voice::voice_pack_get,
+            core::voice::voice_pack_stop,
+            core::voice::voice_pack_remove,
             core::docs::index_document,
             core::docs::get_documents,
             core::docs::sync_folder,
