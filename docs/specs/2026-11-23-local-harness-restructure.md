@@ -1298,8 +1298,12 @@ Design approved 2026-12-23 and built the same day on the branch `feat/workspaces
   The README has its own part for it, with the two halves of the word, our reading, and what the Monier-Williams dictionary says, "to imitate" included.
   Settings has a new page, About Anukri, with the same in short, and the version, which the app now reads from its own build.
   It says nothing about the logo until T8.25 is decided.
-- T8.25 Explore the logo from the meaning of the name. **started 2026-12-23.**
+- T8.25 Explore the logo from the meaning of the name. **explored 2026-12-23, waits for the user to pick.**
   Asked for by the user: the current mark is good, but new and original ideas come first, and the brush stroke animation is not the basis for them.
+  Thirty-two ideas, six of them drawn; the research and the drawings are in `docs/design/logo/`.
+  The proposal is "Alongside": a full round, and a line that bends to its shape and stands beside it, which together make the letter a.
+  Still to do before a public release with a new mark: a proper trademark search, and asking about ten people what they see.
+  If it is picked: the mark in the app, the app icons, the browser tab icon, the README and its screenshots change with it.
 
 ### Carried bugs, not yet scheduled
 - T9.1 Tools toggled before the first message are ignored. **fixed 2026-12-17.** Cause: a chat box with no chat yet keeps its switches under an empty id, and the first message creates the chat under a new id, so the switches were looked up under the wrong key. They now move to the new chat when it is created. Checked in the app: Web search switched on in a new chat, and the model searched on the first message.
