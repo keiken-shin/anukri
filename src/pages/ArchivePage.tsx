@@ -7,12 +7,14 @@ import { List, ListRow } from '@/components/common/ListRow';
 import { Nothing, Page, PageHeader, Section } from '@/components/common/Page';
 import { WorkspaceMenu } from '@/components/workspace/WorkspaceMenu';
 import { useProjectStore } from '@/stores/projectStore';
+import { useChoose } from '@/hooks/useChoose';
 import { useSessionStore } from '@/stores/sessionStore';
 import { formatRelativeTime } from '@/utils';
 
 /** What was put away: out of the side bar and the lists, and not deleted (T8.10). */
 export function ArchivePage() {
   const navigate = useNavigate();
+  const { chosen, click } = useChoose();
   const { projects, updateProject } = useProjectStore();
   const { sessions, updateSession } = useSessionStore();
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -62,7 +64,9 @@ export function ArchivePage() {
                   title={c.title}
                   detail={projects.find((p) => p.id === c.project_id)?.name}
                   end={`${formatRelativeTime(c.updated_at)} ago`}
-                  onOpen={() => navigate(`/chat/${c.id}`)}
+                  chatId={c.id}
+                  chosen={chosen(c.id)}
+                  onOpen={click(c.id, () => navigate(`/chat/${c.id}`))}
                   editing={
                     renaming === c.id && (
                       <RenameInput

@@ -1,16 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Undo2 } from '@/components/icons';
 import { toast } from 'sonner';
-import { cn } from '@/utils';
-import { useSavedText } from '@/hooks/useSavedText';
 import { useRunStore } from '@/stores/runStore';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
-import { Textarea } from '@/components/ui/textarea';
-import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
-import { SaveState } from './SaveState';
+import { linesOf, withLine } from './lines';
+import { NoteList, type Origin } from './NoteList';
 
 /**
  * The memory blocks, shown and editable.
@@ -71,22 +68,27 @@ function BlockField({
   block,
   where,
   isolated,
+  origins,
   onChange,
 }: {
   block: Block;
   where: Where;
   isolated: boolean;
+  origins: Origin[];
   onChange: (b: Block) => void;
 }) {
   const { title, help, example } = nameOf(block.label, where, isolated);
-  const id = `memory-${block.label}`;
-  const { value, change, state, error } = useSavedText(`memory:${block.id}`, block.content, async (content) => {
-    if ([...content].length > block.char_cap) throw new Error('it is too long. Make it shorter.');
-    onChange(await invoke<Block>('set_memory_block', { ...where, label: block.label, content }));
-  });
-  const used = [...value].length;
-  const over = used > block.char_cap;
+  const used = [...block.content].length;
+  const now = useRef(block.content);
+  now.current = block.content;
 
+  const save = async (content: string) => {
+    try {
+      onChange(await invoke<Block>('set_memory_block', { ...where, label: block.label, content }));
+    } catch (e) {
+      toast.error('Could not save the note', { description: String(e) });
+    }
+  };
   const restore = async () => {
     try {
       onChange(await invoke<Block>('undo_memory_block', { ...where, label: block.label }));
@@ -94,46 +96,40 @@ function BlockField({
       toast.error('Could not restore the note', { description: String(e) });
     }
   };
+  // Taking a note out is one click, so putting it back is one too.
+  const change = async (content: string) => {
+    const before = block.content;
+    await save(content);
+    if (linesOf(content).length < linesOf(before).length)
+      toast('Note deleted', { action: { label: 'Undo', onClick: () => void save(now.current === content ? before : withLine(now.current, null, before)) } });
+  };
 
   return (
-    <Field data-invalid={over || undefined}>
-      <div className="flex items-baseline justify-between">
-        <FieldLabel htmlFor={id}>{title}</FieldLabel>
-        {/* A count matters only when the note is nearly full. */}
+    <section aria-label={title} className="flex flex-col gap-2">
+      <div className="flex items-baseline justify-between gap-4">
+        <h2 className="text-sm font-medium">{title}</h2>
+        {/* A count matters only when there is little room left. */}
         {used > block.char_cap * 0.8 && (
-          <span className={cn('text-xs tabular-nums', over ? 'text-destructive' : 'text-muted-foreground')}>
+          <span className="text-xs text-muted-foreground tabular-nums">
             {used} / {block.char_cap}
           </span>
         )}
       </div>
-      <FieldDescription>{help}</FieldDescription>
-      <Textarea
-        id={id}
-        value={value}
-        onChange={(e) => change(e.target.value)}
-        rows={4}
-        spellCheck={false}
-        aria-invalid={over || undefined}
-        placeholder={example ?? 'Nothing yet'}
-        className="resize-y"
-      />
-      {(block.history > 0 || error || state !== 'idle') && (
-        <div className="flex min-h-7 items-center gap-3">
-          <SaveState state={state} error={error} />
-          {block.history > 0 && (
-            <Button variant="ghost" size="sm" onClick={restore} className="-mr-2 ml-auto h-7 px-2 text-xs text-muted-foreground">
-              <Undo2 />
-              Restore the version before
-            </Button>
-          )}
-        </div>
+      <p className="text-sm text-muted-foreground">{help}</p>
+      <NoteList content={block.content} cap={block.char_cap} origins={origins} example={example} onSave={(c) => void change(c)} />
+      {block.history > 0 && (
+        <Button variant="ghost" size="sm" onClick={restore} className="-mr-2 h-7 self-end px-2 text-xs text-muted-foreground">
+          <Undo2 />
+          Restore the version before
+        </Button>
       )}
-    </Field>
+    </section>
   );
 }
 
 export function MemoryBlocks({ projectId = null, isolated = false }: { projectId?: string | null; isolated?: boolean }) {
   const [blocks, setBlocks] = useState<Block[] | null>(null);
+  const [origins, setOrigins] = useState<Origin[]>([]);
   const [error, setError] = useState<string | null>(null);
   const where: Where = { sessionId: null, projectId };
 
@@ -144,6 +140,7 @@ export function MemoryBlocks({ projectId = null, isolated = false }: { projectId
       // The retired note shows only while it still holds text.
       .then((all) => setBlocks(all.filter((b) => b.label !== 'persona' || b.content)))
       .catch((e) => setError(String(e)));
+    invoke<Origin[]>('note_origins').then(setOrigins, (e) => console.error('Could not read where the notes are from:', e));
   }, [projectId, learned]);
 
   if (error) {
@@ -163,16 +160,17 @@ export function MemoryBlocks({ projectId = null, isolated = false }: { projectId
   }
 
   return (
-    <FieldGroup className="gap-7">
+    <div className="flex flex-col gap-8">
       {blocks.map((b) => (
         <BlockField
           key={b.id}
           block={b}
           where={where}
           isolated={isolated}
+          origins={origins}
           onChange={(next) => setBlocks((all) => all && all.map((x) => (x.id === next.id ? next : x)))}
         />
       ))}
-    </FieldGroup>
+    </div>
   );
 }

@@ -396,6 +396,39 @@ pub async fn forget_note(run_id: String, index: usize, db: State<'_, Database>) 
     Ok(notes)
 }
 
+/// Where a note came from, for the list of notes.
+#[derive(Debug, Serialize)]
+pub struct Origin {
+    pub text: String,
+    pub session_id: String,
+    pub title: String,
+    pub at: String,
+}
+
+/// The notes the app took by itself, and the chat each one is from. A chat
+/// that was deleted took its runs with it, so its notes have no origin.
+#[tauri::command]
+pub async fn note_origins(db: State<'_, Database>) -> Result<Vec<Origin>, String> {
+    let conn = db.conn.lock().map_err(|e| e.to_string())?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT r.learned, r.session_id, s.title, COALESCE(r.ended_at, r.started_at)
+             FROM runs r JOIN sessions s ON s.id = r.session_id
+             WHERE r.learned IS NOT NULL ORDER BY r.started_at DESC",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?)))
+        .map_err(|e| e.to_string())?;
+    Ok(rows
+        .flatten()
+        .flat_map(|(json, session_id, title, at)| {
+            let notes: Vec<Note> = serde_json::from_str(&json).unwrap_or_default();
+            notes.into_iter().map(move |n| Origin { text: n.text, session_id: session_id.clone(), title: title.clone(), at: at.clone() })
+        })
+        .collect())
+}
+
 /// "Remember this" on one message.
 #[tauri::command]
 pub async fn remember_message(

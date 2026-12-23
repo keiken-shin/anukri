@@ -534,7 +534,7 @@ pub fn document(db: &Database, object_id: &str) -> Option<DocumentRow> {
 pub const INLINE_MAX_CHARS: i64 = 24_000;
 
 /// One passage found by a search or read by a tool.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, serde::Deserialize)]
 pub struct Hit {
     /// Its source number in the answer, [n]. 0 until it is numbered.
     pub n: usize,
@@ -558,42 +558,74 @@ pub fn place(h: &Hit) -> String {
     s
 }
 
-/// The passages one answer was given, numbered in the order the model saw
-/// them. Shared by the automatic search and every document tool of a run, so
-/// a number means the same passage everywhere in that answer. Saved with the
-/// answer, and `core::cite` checks each [n] the model wrote against it.
+/// The passages of a chat, each with its number. Shared by the automatic search
+/// and every document tool of a run, so a number means the same passage
+/// everywhere in that answer. The numbers go on from the answers before it
+/// (T9.66): the model sees those answers with their [n], and uses them again.
+/// Saved with the answer, and `core::cite` checks each [n] against it.
+// ponytail: marks are read up to [999]. A chat gets there after a hundred or
+// more searches; widen `cite::numbers` and `CITE` in Citations.tsx if one does.
 #[derive(Debug, Clone, Default)]
-pub struct Sources(std::sync::Arc<std::sync::Mutex<Vec<Hit>>>);
+pub struct Sources(std::sync::Arc<std::sync::Mutex<Numbered>>);
+
+#[derive(Debug, Default)]
+struct Numbered {
+    /// What the answers before this one were given.
+    earlier: Vec<Hit>,
+    /// What this answer was given on top of that.
+    new: Vec<Hit>,
+    last: usize,
+}
 
 impl Sources {
-    fn list(&self) -> std::sync::MutexGuard<'_, Vec<Hit>> {
+    fn list(&self) -> std::sync::MutexGuard<'_, Numbered> {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Go on from what earlier answers were given, the newest answer first. In
+    /// a chat from before the numbers went on, two answers can share a number:
+    /// the newest one keeps it.
+    pub fn go_on_from(&self, answers: Vec<Vec<Hit>>) {
+        let mut v = self.list();
+        for h in answers.into_iter().flatten() {
+            if !v.earlier.iter().any(|o| o.n == h.n) {
+                v.last = v.last.max(h.n);
+                v.earlier.push(h);
+            }
+        }
     }
 
     /// Number a passage, or give back its number when it is listed already.
     pub fn add(&self, mut h: Hit) -> usize {
         let mut v = self.list();
-        if let Some(old) = v.iter().find(|o| o.object_id == h.object_id && o.page == h.page && o.text == h.text) {
+        let same = |o: &&Hit| o.object_id == h.object_id && o.page == h.page && o.text == h.text;
+        if let Some(old) = v.new.iter().find(same).or_else(|| v.earlier.iter().find(same)) {
             return old.n;
         }
-        h.n = v.len() + 1;
-        v.push(h);
-        v.len()
+        v.last += 1;
+        h.n = v.last;
+        v.new.push(h);
+        v.last
     }
 
-    /// Forget all but the first `len`: passages that were cut from the prompt
-    /// for room, so a number the model never saw cannot pass the check.
-    pub fn truncate(&self, len: usize) {
-        self.list().truncate(len);
+    /// Forget a passage that was cut from the prompt for room, so a number the
+    /// model never saw cannot pass the check.
+    pub fn forget(&self, n: usize) {
+        self.list().new.retain(|h| h.n != n);
     }
 
     pub fn all(&self) -> Vec<Hit> {
-        self.list().clone()
+        let v = self.list();
+        v.new.iter().chain(&v.earlier).cloned().collect()
     }
 
-    pub fn to_json(&self) -> Option<String> {
+    /// What to save with `text`: all it was given, and the earlier passages it
+    /// points to.
+    pub fn to_json(&self, text: &str) -> Option<String> {
+        let cited = crate::core::cite::numbers(text);
         let v = self.list();
-        (!v.is_empty()).then(|| serde_json::to_string(&*v).unwrap_or_default())
+        let kept: Vec<&Hit> = v.earlier.iter().filter(|h| cited.contains(&h.n)).chain(&v.new).collect();
+        (!kept.is_empty()).then(|| serde_json::to_string(&kept).unwrap_or_default())
     }
 }
 
@@ -1780,12 +1812,23 @@ mod tests {
         assert_eq!(s.add(hit("a", "a.pdf", 2, None, "y")), 2);
         assert_eq!(s.add(hit("a", "a.pdf", 1, None, "x")), 1, "the same passage keeps its number");
         assert_eq!(s.add(hit("b", "b.pdf", 1, None, "z")), 3);
-        s.truncate(2);
-        let saved: Vec<serde_json::Value> = serde_json::from_str(&s.to_json().unwrap()).unwrap();
-        assert_eq!(saved.len(), 2);
-        assert_eq!(saved[1]["n"], 2);
-        assert_eq!(saved[1]["page"], 2);
-        assert!(Sources::default().to_json().is_none());
+        s.forget(3);
+        let saved: Vec<Hit> = serde_json::from_str(&s.to_json("").unwrap()).unwrap();
+        assert_eq!(saved.iter().map(|h| (h.n, h.page)).collect::<Vec<_>>(), [(1, 1), (2, 2)]);
+        assert!(Sources::default().to_json("See [1].").is_none());
+    }
+
+    #[test]
+    fn numbers_go_on_from_the_answers_before() {
+        let numbered = |n, text| Hit { n, ..hit("a", "a.pdf", n, None, text) };
+        let s = Sources::default();
+        // The newest answer first; the older one used 1 for something else.
+        s.go_on_from(vec![vec![numbered(1, "new one"), numbered(2, "two")], vec![numbered(1, "old one")]]);
+        assert!(s.to_json("No mark.").is_none(), "an answer keeps only what it points to");
+        let saved: Vec<Hit> = serde_json::from_str(&s.to_json("It is so [1].").unwrap()).unwrap();
+        assert_eq!((saved.len(), saved[0].text.as_str()), (1, "new one"));
+        assert_eq!(s.add(hit("a", "a.pdf", 2, None, "two")), 2, "found again, it keeps its number");
+        assert_eq!(s.add(hit("a", "a.pdf", 9, None, "three")), 3, "a new one never takes a number that was used");
     }
 
     #[test]

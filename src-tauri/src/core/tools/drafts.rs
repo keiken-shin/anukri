@@ -122,7 +122,7 @@ fn write(args: &Value, ctx: &ToolContext, db: &Database) -> Result<Value, String
     check_size(content)?;
     if args.get("draft_id").and_then(Value::as_str).is_some_and(|s| !s.trim().is_empty()) {
         let id = own_draft(args, ctx, db)?;
-        let (change, sources) = (change_line(args, "New version"), ctx.sources.to_json());
+        let (change, sources) = (change_line(args, "New version"), ctx.sources.to_json(content));
         let v = drafts::add_version(db, &id, new_version(content, &change, sources.as_deref(), ctx))?;
         return Ok(ok(&id, v.n));
     }
@@ -138,7 +138,7 @@ fn write(args: &Value, ctx: &ToolContext, db: &Database) -> Result<Value, String
     if kind == "code" && language.is_none() {
         return Err("A code draft needs its language, such as html or python.".into());
     }
-    let (change, sources) = (change_line(args, "First version"), ctx.sources.to_json());
+    let (change, sources) = (change_line(args, "First version"), ctx.sources.to_json(content));
     let (d, v) = drafts::create(
         db,
         &ctx.session_id,
@@ -170,7 +170,7 @@ fn edit(args: &Value, ctx: &ToolContext, db: &Database) -> Result<Value, String>
         }
     }
     check_size(&body)?;
-    let (change, sources) = (change_line(args, "Edited"), ctx.sources.to_json());
+    let (change, sources) = (change_line(args, "Edited"), ctx.sources.to_json(&body));
     let v = drafts::add_version(db, &id, new_version(&body, &change, sources.as_deref(), ctx))?;
     Ok(ok(&id, v.n))
 }

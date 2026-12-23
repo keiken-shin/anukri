@@ -9,6 +9,7 @@ import { List, ListRow } from '@/components/common/ListRow';
 import { Nothing } from '@/components/common/Page';
 import { kindName, kindOf } from '@/components/drafts/kinds';
 import type { Draft } from '@/stores/draftStore';
+import { useChoose } from '@/hooks/useChoose';
 import { useSessionStore } from '@/stores/sessionStore';
 import { useUiStore } from '@/stores/uiStore';
 import { useModels } from '@/hooks/useModels';
@@ -20,6 +21,7 @@ const pinned = (r: { chat: Session } | { draft: Draft }) => Number('chat' in r &
 /** Ask something new, or go on with a chat or a draft. */
 export function ChatsTab({ workspaceId, chats }: { workspaceId: string; chats: Session[] }) {
   const navigate = useNavigate();
+  const { chosen, click } = useChoose();
   const { createSession, updateSession } = useSessionStore();
   const [renaming, setRenaming] = useState<string | null>(null);
   const { models, modelsLoading, activeModelId, setActiveModel, reload } = useModels();
@@ -77,7 +79,9 @@ export function ChatsTab({ workspaceId, chats }: { workspaceId: string; chats: S
                 icon={r.chat.is_pinned ? Pin : MessageSquare}
                 title={r.chat.title}
                 end={`${formatRelativeTime(r.at)} ago`}
-                onOpen={() => navigate(`/chat/${r.chat.id}`)}
+                chatId={r.chat.id}
+                  chosen={chosen(r.chat.id)}
+                  onOpen={click(r.chat.id, () => navigate(`/chat/${r.chat.id}`))}
                 editing={
                   renaming === r.chat.id && (
                     <RenameInput

@@ -1,8 +1,8 @@
 import type { ReactElement } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'sonner';
-import { ArchiveIcon, Check, GitBranch, ListPlus, Pencil, Pin, PinOff, RestoreIcon, Trash2, WorkspaceIcon } from '@/components/icons';
+import { ArchiveIcon, GitBranch, ListChecks, ListPlus, Pencil, Pin, PinOff, RestoreIcon, Trash2, WorkspaceIcon } from '@/components/icons';
 import { ItemMenu } from '@/components/common/ItemMenu';
 import {
   DropdownMenuItem,
@@ -11,9 +11,11 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
 } from '@/components/ui/dropdown-menu';
-import { useConfirmStore } from '@/stores/confirmStore';
+import { useChatActions } from '@/hooks/useChatActions';
 import { useProjectStore } from '@/stores/projectStore';
+import { useSelectionStore } from '@/stores/selectionStore';
 import { useSessionStore } from '@/stores/sessionStore';
+import { MoveTargets } from './MoveTargets';
 import { threadOf } from '@/utils/thread';
 import type { Message, Session } from '@/types';
 
@@ -36,10 +38,9 @@ export function ChatMenu({
   shown?: Message[];
 }) {
   const navigate = useNavigate();
-  const { pathname } = useLocation();
   const projects = useProjectStore((s) => s.projects);
-  const { updateSession, deleteSession, forkSession } = useSessionStore();
-  const leave = () => pathname === `/chat/${chat.id}` && navigate('/chat');
+  const { updateSession, forkSession } = useSessionStore();
+  const { move, archive, remove } = useChatActions();
 
   const failed = (what: string) => (e: unknown) => toast.error(what, { description: String(e) });
 
@@ -47,47 +48,6 @@ export function ChatMenu({
     const path = shown ?? threadOf(await invoke<Message[]>('get_messages', { sessionId: chat.id })).path;
     navigate(`/chat/${await forkSession(chat.id, path.map((m) => m.id))}`);
   };
-
-  const move = async (to: string) => {
-    const from = projects.find((p) => p.id === chat.project_id);
-    const target = projects.find((p) => p.id === to);
-    if (from?.isolated) {
-      const yes = await useConfirmStore.getState().confirm({
-        title: `Move it out of ${from.name}?`,
-        message: `${from.name} is isolated. ${target?.isolated ? `After the move, only the chats in ${target.name} can use what is in this one.` : 'After the move, your other chats can use what is in this one.'}`,
-        confirmText: 'Move',
-        kind: 'info',
-      });
-      if (!yes) return;
-    }
-    await updateSession(chat.id, { project_id: to });
-    toast(target ? `Moved to ${target.name}` : `Moved out of ${from?.name ?? 'the workspace'}`, {
-      description: target?.isolated && !from?.isolated ? 'What Anukri already learned from it stays with your other chats.' : undefined,
-    });
-  };
-
-  const archive = async (archived: boolean) => {
-    await updateSession(chat.id, { archived });
-    if (!archived) return void toast(`"${chat.title}" is back`);
-    leave();
-    toast('Chat archived', {
-      description: 'You find it in the Archive, and in Search.',
-      action: { label: 'Undo', onClick: () => void updateSession(chat.id, { archived: false }) },
-    });
-  };
-
-  const remove = async () => {
-    const yes = await useConfirmStore.getState().confirm({
-      title: `Delete "${chat.title}"?`,
-      message: 'The chat and all its messages are deleted. You cannot undo this. To only put it away, archive it.',
-      kind: 'danger',
-    });
-    if (!yes) return;
-    await deleteSession(chat.id);
-    leave();
-  };
-
-  const targets = projects.filter((p) => !p.archived || p.id === chat.project_id);
 
   return (
     <ItemMenu trigger={trigger} align={align}>
@@ -113,38 +73,29 @@ export function ChatMenu({
             <GitBranch />
             Fork
           </DropdownMenuItem>
-          {targets.length > 0 && (
+          {projects.length > 0 && (
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
                 <WorkspaceIcon />
                 Move to
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent collisionPadding={8} className="max-h-80 w-52 overflow-y-auto">
-                {targets.map((p) => (
-                  <DropdownMenuItem
-                    key={p.id}
-                    disabled={p.id === chat.project_id}
-                    onSelect={() => move(p.id).catch(failed('Could not move the chat'))}
-                  >
-                    <span className="truncate">{p.name}</span>
-                    {p.id === chat.project_id && <Check className="ml-auto" />}
-                  </DropdownMenuItem>
-                ))}
-                {chat.project_id && (
-                  <>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem onSelect={() => move('').catch(failed('Could not move the chat'))}>No workspace</DropdownMenuItem>
-                  </>
-                )}
+                <MoveTargets chats={[chat]} onMove={(to) => void move([chat], to)} />
               </DropdownMenuSubContent>
             </DropdownMenuSub>
           )}
+          {!onAddStep && (
+            <DropdownMenuItem onSelect={() => useSelectionStore.getState().toggle(chat.id)}>
+              <ListChecks />
+              Select
+            </DropdownMenuItem>
+          )}
           <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => archive(!chat.archived).catch(failed('Could not archive the chat'))}>
+          <DropdownMenuItem onSelect={() => void archive([chat], !chat.archived)}>
             {chat.archived ? <RestoreIcon /> : <ArchiveIcon />}
             {chat.archived ? 'Take out of the archive' : 'Archive'}
           </DropdownMenuItem>
-          <DropdownMenuItem variant="destructive" onSelect={() => remove().catch(failed('Could not delete the chat'))}>
+          <DropdownMenuItem variant="destructive" onSelect={() => void remove([chat])}>
             <Trash2 />
             Delete
           </DropdownMenuItem>

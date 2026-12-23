@@ -11,8 +11,9 @@ export function FitView({ of }: { of: string | number }) {
   const ready = useNodesInitialized();
   const { fitView } = useReactFlow();
   useEffect(() => {
-    // No closer than full size: three ideas should not fill the screen.
-    if (ready) void fitView({ padding: '6%', maxZoom: 1 });
+    // No closer than full size: three ideas should not fill the screen. The
+    // list of colors lies at the bottom, so the graph stays above it.
+    if (ready) void fitView({ padding: { x: '6%', top: '6%', bottom: '64px' }, maxZoom: 1 });
   }, [ready, of, fitView]);
   return null;
 }

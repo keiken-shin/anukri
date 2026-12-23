@@ -1,19 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import {
-  Background,
-  BackgroundVariant,
-  ReactFlow,
   useEdgesState,
   useNodesState,
   type Edge as FlowEdge,
   type Node as FlowNode,
 } from '@xyflow/react';
-import '@xyflow/react/dist/style.css';
 import { Spinner } from '@/components/ui/spinner';
 import type { NodeCategory } from '@/types';
-import { FitView } from './FitView';
 import { KnowledgeGraphNode } from './KnowledgeGraphNode';
+import { ReadableGraph } from './ReadableGraph';
 
 const nodeTypes = { knowledgeNode: KnowledgeGraphNode };
 
@@ -113,6 +109,12 @@ export function CodeMapView({ workspaceId }: { workspaceId: string }) {
   const flow = useMemo(() => buildCodeFlow(map), [map]);
   useEffect(() => setNodes(flow.nodes), [flow, setNodes]);
 
+  // The file that was clicked, and what it is linked to, keep their names.
+  const near = useMemo(
+    () => new Set(selected ? [selected, ...flow.edges.flatMap((e) => (e.source === selected ? [e.target] : e.target === selected ? [e.source] : []))] : []),
+    [flow, selected],
+  );
+
   // Click a file and only its own imports stay lit. Four hundred arrows at
   // once is true, and no use to anyone.
   useEffect(() => {
@@ -151,7 +153,9 @@ export function CodeMapView({ workspaceId }: { workspaceId: string }) {
   return (
     <div className="flex h-full flex-col">
       <div className="min-h-0 flex-1">
-        <ReactFlow
+        <ReadableGraph
+          view={workspaceId}
+          first={near}
           nodes={nodes}
           edges={edges}
           onNodesChange={onNodesChange}
@@ -160,14 +164,7 @@ export function CodeMapView({ workspaceId }: { workspaceId: string }) {
           onPaneClick={() => setSelected(null)}
           nodeTypes={nodeTypes}
           nodesConnectable={false}
-          deleteKeyCode={null}
-          minZoom={0.05}
-          maxZoom={2}
-          proOptions={{ hideAttribution: true }}
-        >
-          <Background variant={BackgroundVariant.Dots} color="var(--border)" size={1} gap={18} />
-          <FitView of={workspaceId} />
-        </ReactFlow>
+        />
       </div>
       <p className="border-t px-4 py-2 text-xs text-muted-foreground">
         {plural(map.files.length, 'file')}, {plural(definitions, 'definition')}, {plural(flow.edges.length, 'import')}. The

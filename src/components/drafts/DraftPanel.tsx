@@ -22,6 +22,7 @@ import { boxKey, useComposerStore } from '@/stores/composerStore';
 import { useUiStore } from '@/stores/uiStore';
 import { cn } from '@/utils';
 import { DraftBody } from './DraftBody';
+import { SidePanel } from '@/components/layout/SidePanel';
 import { codeExtension, isPage, kindName, kindOf } from './kinds';
 
 /** The chat on screen, if the page is one. */
@@ -215,14 +216,7 @@ export function DraftPanel() {
   };
 
   return (
-    <div
-      className={cn(
-        'flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm',
-        // Beside the page it takes about half; wide, it takes the page's place.
-        wide ? 'flex-1' : 'w-1/2 max-w-[52rem] min-w-[24rem] shrink-0',
-      )}
-      aria-label="Draft"
-    >
+    <SidePanel name="draft" label="Draft" min={340} first="min(50%, 52rem)" fill={wide}>
       <div className="flex items-center gap-2 border-b px-3 py-2">
         <Icon className="size-4 shrink-0 text-muted-foreground" />
         <h2 className="min-w-0 flex-1 truncate text-sm font-medium" title={draft.title}>
@@ -363,6 +357,6 @@ export function DraftPanel() {
       />
       </div>
       )}
-    </div>
+    </SidePanel>
   );
 }

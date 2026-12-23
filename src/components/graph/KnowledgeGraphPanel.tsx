@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
 import { GraphIcon, RefreshCw, X } from '@/components/icons';
+import { SidePanel } from '@/components/layout/SidePanel';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { readChat } from '@/services/learn';
@@ -29,30 +30,6 @@ export function KnowledgeGraphPanel() {
   const projectId = useSessionStore((s) => s.sessions.find((x) => x.id === sessionId)?.project_id) ?? undefined;
   const [reading, setReading] = useState(false);
 
-  const [width, setWidth] = useState(300);
-
-  const handleMouseDown = (e: React.MouseEvent) => {
-    e.preventDefault();
-    const startX = e.clientX;
-    const startWidth = width;
-
-    const handleMouseMove = (moveEvent: MouseEvent) => {
-      const deltaX = startX - moveEvent.clientX;
-      const newWidth = Math.max(220, Math.min(800, startWidth + deltaX));
-      setWidth(newWidth);
-    };
-
-    const handleMouseUp = () => {
-      document.removeEventListener('mousemove', handleMouseMove);
-      document.removeEventListener('mouseup', handleMouseUp);
-      document.body.style.cursor = 'default';
-    };
-
-    document.body.style.cursor = 'col-resize';
-    document.addEventListener('mousemove', handleMouseMove);
-    document.addEventListener('mouseup', handleMouseUp);
-  };
-
   useEffect(() => {
     fetchGraph(projectId);
   }, [fetchGraph, projectId]);
@@ -74,17 +51,7 @@ export function KnowledgeGraphPanel() {
   };
 
   return (
-    <div
-      className="relative flex shrink-0 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm"
-      style={{ width: `${width}px` }}
-    >
-      <div
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="Resize the graph panel"
-        className="group absolute inset-y-0 left-0 z-10 w-1 cursor-col-resize hover:bg-primary"
-        onMouseDown={handleMouseDown}
-      />
+    <SidePanel name="graph" label="Graph of this chat" min={240} first="24rem">
       <div className="flex h-14 shrink-0 items-center gap-2 border-b pr-3 pl-4">
         <GraphIcon className="size-[18px] shrink-0 text-muted-foreground" />
         <span className="min-w-0 flex-1 truncate text-sm font-medium">From this chat</span>
@@ -113,6 +80,6 @@ export function KnowledgeGraphPanel() {
           empty={reading ? 'Reading this chat...' : 'Nothing from this chat yet. Ideas appear here as you talk.'}
         />
       </div>
-    </div>
+    </SidePanel>
   );
 }

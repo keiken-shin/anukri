@@ -1,23 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Background,
-  BackgroundVariant,
   Panel,
-  ReactFlow,
   useEdgesState,
   useNodesState,
   type Connection,
   type Edge as FlowEdge,
   type Node as FlowNode,
 } from '@xyflow/react';
-import '@xyflow/react/dist/style.css';
 import { ArrangeIcon } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { useGraphStore } from '@/stores/graphStore';
 import type { GraphEdge, GraphNode, NodeCategory } from '@/types';
 import { applyForceLayout, isPlaced } from '@/utils/layout';
-import { FitView } from './FitView';
 import { KnowledgeGraphNode } from './KnowledgeGraphNode';
+import { ReadableGraph } from './ReadableGraph';
 
 const nodeTypes = { knowledgeNode: KnowledgeGraphNode };
 const LAYOUT = { nodeRadius: 105, linkDistance: 160, strength: -600 };
@@ -71,7 +67,8 @@ export function IdeaGraph({
         sourceHandle: 'middle',
         targetHandle: 'middle',
         label: e.label?.replace(/_/g, ' '),
-        style: { stroke: 'var(--muted-foreground)', strokeWidth: 1.2, opacity: 0.45 },
+        // As thick from far away as from near.
+        style: { stroke: 'var(--muted-foreground)', strokeWidth: 'calc(1.2px * var(--grow, 1))', opacity: 0.45 },
         labelStyle: { fontSize: 10, fill: 'var(--muted-foreground)' },
         labelBgStyle: { fill: 'var(--card)' },
       }));
@@ -115,7 +112,8 @@ export function IdeaGraph({
   }
 
   return (
-    <ReactFlow
+    <ReadableGraph
+      view={`${view}-${arranged}`}
       nodes={flowNodes}
       edges={flowEdges}
       nodeTypes={nodeTypes}
@@ -127,13 +125,7 @@ export function IdeaGraph({
       nodesDraggable={editable}
       nodesConnectable={editable}
       elementsSelectable={editable}
-      deleteKeyCode={null}
-      minZoom={0.05}
-      maxZoom={2}
-      proOptions={{ hideAttribution: true }}
     >
-      <Background variant={BackgroundVariant.Dots} color="var(--border)" size={1} gap={18} />
-      <FitView of={`${view}-${arranged}`} />
       <Panel position="top-right">
         <Button
           variant="outline"
@@ -146,6 +138,6 @@ export function IdeaGraph({
           <ArrangeIcon />
         </Button>
       </Panel>
-    </ReactFlow>
+    </ReadableGraph>
   );
 }

@@ -2,6 +2,7 @@ import React, { Suspense, lazy } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { AppSidebar } from './Sidebar';
 import { TitleBar } from './TitleBar';
+import { ResizeHandle } from './ResizeHandle';
 import { SearchDialog } from '@/components/common/SearchDialog';
 import { ProofPanel } from '@/components/chat/ProofPanel';
 import { NotesDialog } from '@/components/memory/NotesDialog';
@@ -21,6 +22,7 @@ const SettingsModal = lazy(() =>
 import { SidebarProvider } from '@/components/ui/sidebar';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useUiStore } from '@/stores/uiStore';
+import { usePanelStore } from '@/stores/panelStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useApplyTheme } from '@/hooks/useTheme';
 
@@ -30,6 +32,8 @@ export function AppShell() {
     useSettingsStore((s) => s.settings.theme),
     useSettingsStore((s) => s.settings.accent),
   );
+  const sidebarWidth = usePanelStore((s) => s.widths.sidebar);
+  const setPanelWidth = usePanelStore((s) => s.setWidth);
   const location = useLocation();
   const settingsOpen = useUiStore((s) => s.settingsOpen);
   const settingsUsed = React.useRef(false);
@@ -57,7 +61,7 @@ export function AppShell() {
           onOpenChange={(open) => {
             if (open === sidebarCollapsed) toggleSidebar();
           }}
-          style={{ '--sidebar-width': '15rem' } as React.CSSProperties}
+          style={{ '--sidebar-width': sidebarWidth ? `min(${sidebarWidth}px, 30vw)` : '15rem' } as React.CSSProperties}
           className="min-h-0 flex-1 overflow-hidden"
         >
           <AppSidebar />
@@ -67,7 +71,18 @@ export function AppShell() {
               a flex item is never narrower than its content by default, so
               one long line of code in a page widened the whole app past the
               window, and the part off screen could not be reached. */}
-          <div className="flex min-h-0 min-w-0 flex-1 gap-2 p-2 pl-0">
+          <div className="relative flex min-h-0 min-w-0 flex-1 gap-2 p-2 pl-0">
+            {!sidebarCollapsed && (
+              <ResizeHandle
+                label="Resize: side bar"
+                side="left"
+                min={200}
+                max={() => window.innerWidth * 0.3}
+                measure={() => document.querySelector<HTMLElement>('[data-slot=sidebar-container]')!.offsetWidth}
+                onWidth={(w) => setPanelWidth('sidebar', w)}
+                className="-left-2"
+              />
+            )}
             <main className={cn('relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm', draftFills && 'hidden')}>
               {/* Every page scrolls by itself: see `Page`. */}
               <div className="min-h-0 flex-1">

@@ -628,6 +628,26 @@
   --muted-foreground: color-mix(in oklch, var(--paper-foreground) 70%, var(--paper));
 }
 
+/* Names lie over dots and lines, and the idea under the pointer over all of
+   them. Far away, the words on the lines go. */
+.readable-graph .react-flow__node:not(:has([data-dot])) {
+  z-index: 1001 !important;
+}
+.readable-graph .react-flow__node:hover {
+  z-index: 1002 !important;
+}
+.readable-graph.is-far .react-flow__edge-textwrapper {
+  display: none;
+}
+
+/* While a panel is dragged: no text is selected, and nothing lags behind the pointer. */
+[data-resizing],
+[data-resizing] * {
+  cursor: col-resize !important;
+  user-select: none !important;
+  transition: none !important;
+}
+
 /*
  * An alert: words on the left, one quiet action, and a cross to close it.
  * sonner puts its own styles outside any layer, so these are too.

@@ -152,6 +152,29 @@ pub fn set_message_sources(db: &Database, message_id: &str, json: &str) -> Ledge
 }
 
 /// How many citations or quotations in a run's answer could not be found.
+/// What the answers above a message were given, the newest answer first: only
+/// the ones in its own thread, because another version of an answer can use the
+/// same number for something else (T9.66).
+pub fn sources_above(db: &Database, message_id: &str) -> Vec<Vec<crate::core::docs::Hit>> {
+    let Ok(conn) = db.conn.lock() else { return vec![] };
+    // Messages from before branches existed have no parent: the one before.
+    let Ok(mut stmt) = conn.prepare(
+        "WITH RECURSIVE up(id, up_id, sources, depth) AS (
+             SELECT id, COALESCE(parent_id, (SELECT p.id FROM messages p WHERE p.session_id = m.session_id AND p.sort_order < m.sort_order ORDER BY p.sort_order DESC LIMIT 1)), sources, 0
+             FROM messages m WHERE id = ?1
+             UNION ALL
+             SELECT m.id, COALESCE(m.parent_id, (SELECT p.id FROM messages p WHERE p.session_id = m.session_id AND p.sort_order < m.sort_order ORDER BY p.sort_order DESC LIMIT 1)), m.sources, up.depth + 1
+             FROM messages m JOIN up ON m.id = up.up_id
+         )
+         SELECT sources FROM up WHERE sources IS NOT NULL ORDER BY depth",
+    ) else {
+        return vec![];
+    };
+    stmt.query_map(params![message_id], |r| r.get::<_, String>(0))
+        .map(|rows| rows.flatten().filter_map(|j| serde_json::from_str(&j).ok()).collect())
+        .unwrap_or_default()
+}
+
 pub fn set_unfound_sources(db: &Database, run_id: &str, count: usize) -> LedgerResult<()> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     conn.execute("UPDATE runs SET unfound_sources = ?2 WHERE id = ?1", params![run_id, count as i64])
@@ -360,6 +383,7 @@ pub fn project_files_for_session(
                 _ => read_object(objects_dir?, object_id.as_deref()?)?,
             };
             (!body.trim().is_empty()).then_some(ProjectFileText {
+                n: 0,
                 name,
                 object_id: object_id.unwrap_or_default(),
                 body,
@@ -376,6 +400,8 @@ pub fn project_files_for_session(
 /// number it, and citing it was reported to the reader as an invented source.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProjectFileText {
+    /// Its source number in the answer, [n]. 0 until it is numbered.
+    pub n: usize,
     pub name: String,
     pub object_id: String,
     pub body: String,
@@ -450,6 +476,36 @@ mod tests {
         assert_eq!(persona_for_session(&db, "own").as_deref(), Some("Be B."));
         assert_eq!(persona_for_session(&db, "none").as_deref(), Some("Be A."));
         assert_eq!(persona_for_session(&db, "loose").as_deref(), Some("Be A."));
+    }
+
+    #[test]
+    fn sources_come_from_the_answers_above_and_not_from_another_version() {
+        let db = Database::new(":memory:").unwrap();
+        let of = |n: usize, text: &str| format!(r#"[{{"n":{n},"object_id":"o","file":"f","page":1,"heading":null,"text":"{text}"}}]"#);
+        {
+            let conn = db.conn.lock().unwrap();
+            conn.execute("INSERT INTO sessions (id, created_at, updated_at) VALUES ('s', '', '')", []).unwrap();
+            // u1 has no parent, as in old chats. a1x is another version of a1.
+            for (i, (id, parent, sources)) in [
+                ("u1", None, None),
+                ("a1", Some("u1"), Some(of(1, "kept"))),
+                ("a1x", Some("u1"), Some(of(1, "other version"))),
+                ("u2", Some("a1"), None),
+                ("a2", Some("u2"), Some(of(2, "newest"))),
+                ("u3", Some("a2"), None),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                conn.execute(
+                    "INSERT INTO messages (id, session_id, role, content, created_at, sort_order, parent_id, sources) VALUES (?1, 's', 'user', '', '', ?2, ?3, ?4)",
+                    params![id, i as i64, parent, sources],
+                )
+                .unwrap();
+            }
+        }
+        let texts: Vec<String> = sources_above(&db, "u3").into_iter().flatten().map(|h| h.text).collect();
+        assert_eq!(texts, ["newest", "kept"]);
     }
 
     #[test]

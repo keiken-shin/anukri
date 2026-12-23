@@ -551,8 +551,11 @@ async fn drive(
             n => format!("{} files are still being read", n),
         })
     });
-    // Number the passages in the order the model will see them, so [1] in
-    // the answer is the first passage, and the tools carry on from there.
+    // Number the passages in the order the model will see them, after the ones
+    // its earlier answers were given. The tools carry on from there.
+    if let Some(above) = parent.as_deref() {
+        ctx.sources.go_on_from(ledger::sources_above(db, above));
+    }
     let documents: Vec<_> = documents
         .into_iter()
         .map(|mut h| {
@@ -560,11 +563,26 @@ async fn drive(
             h
         })
         .collect();
-    let project_files = ledger::project_files_for_session(
+    let mut project_files = ledger::project_files_for_session(
         db,
         &input.session_id,
         crate::commands::objects::get_objects_dir(&app).ok().as_deref(),
     );
+    // A project file in the prompt is a source like a passage (T9.24).
+    for f in &mut project_files {
+        f.n = ctx.sources.add(crate::core::docs::Hit {
+            n: 0,
+            object_id: f.object_id.clone(),
+            file: f.name.clone(),
+            // A whole file has no one page and no one heading: the claim can
+            // be anywhere in it, and saying otherwise would point the reader
+            // at the wrong place.
+            page: 0,
+            heading: None,
+            text: f.body.clone(),
+        });
+    }
+    let given: (Vec<usize>, Vec<usize>) = (documents.iter().map(|h| h.n).collect(), project_files.iter().map(|f| f.n).collect());
     // The start of a long chat may already be in a summary (T8.6). `whole` is
     // kept, because a summary is found again by the messages it stands for.
     let whole = history;
@@ -660,22 +678,10 @@ async fn drive(
         }
     }
     let mut history = std::mem::take(&mut assembled.messages);
-    ctx.sources.truncate(assembled.documents_kept);
-    // A project file in the prompt is a source like a passage, numbered after
-    // them (T9.24). Only the ones that went in: a number for a file the model
-    // never saw would be a number it could cite without being given.
-    for f in project_files.iter().take(assembled.files_kept) {
-        ctx.sources.add(crate::core::docs::Hit {
-            n: 0,
-            object_id: f.object_id.clone(),
-            file: f.name.clone(),
-            // A whole file has no one page and no one heading: the claim can
-            // be anywhere in it, and saying otherwise would point the reader
-            // at the wrong place.
-            page: 0,
-            heading: None,
-            text: f.body.clone(),
-        });
+    // Only the ones that went in keep their number: a number for something the
+    // model never saw would be one it could cite without being given it.
+    for n in given.0.iter().skip(assembled.documents_kept).chain(given.1.iter().skip(assembled.files_kept)) {
+        ctx.sources.forget(*n);
     }
     let _ = context::save_report(db, &run_id, &assembled.report);
     publish(
@@ -1122,7 +1128,7 @@ fn save_assistant(
         Ok(id) => {
             // Saved before the event, so the chat that reloads on it already
             // has the sources to check the answer's [n] against.
-            if let Some(json) = sources.to_json() {
+            if let Some(json) = sources.to_json(content) {
                 let _ = ledger::set_message_sources(db, &id, &json);
             }
             publish(app, db,

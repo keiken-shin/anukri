@@ -55,7 +55,8 @@ fn sentences(line: &str) -> Vec<&str> {
     out
 }
 
-fn numbers(text: &str) -> Vec<usize> {
+/// The source numbers a text points to.
+pub fn numbers(text: &str) -> Vec<usize> {
     let mut out: Vec<usize> = text
         .split('[')
         .skip(1)

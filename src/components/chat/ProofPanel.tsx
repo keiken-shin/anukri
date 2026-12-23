@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'sonner';
 import { ChevronDown, ChevronUp, ExternalLink, Quote, X } from '@/components/icons';
+import { SidePanel } from '@/components/layout/SidePanel';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useUiStore } from '@/stores/uiStore';
@@ -85,7 +86,7 @@ export function ProofPanel() {
   return (
     // A sheet of its own on the desk, like the graph panel, so the answer and
     // its proof read as two pieces of work side by side.
-    <div className="flex w-[22rem] shrink-0 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm">
+    <SidePanel name="source" label="Source" min={280} first="22rem">
       <div className="flex items-center justify-between gap-2 border-b px-3 py-2.5">
         <div className="flex min-w-0 items-center gap-2 text-xs font-medium text-muted-foreground">
           <Quote className="size-3.5 shrink-0" />
@@ -153,6 +154,6 @@ export function ProofPanel() {
       <p className="shrink-0 border-t px-3 py-2 text-[11px] text-muted-foreground">
         {part ? 'The marked words are the closest match. ' : ''}J and K step between claims. Esc closes.
       </p>
-    </div>
+    </SidePanel>
   );
 }

@@ -20,6 +20,10 @@ import { useProjectStore } from "@/stores/projectStore";
 import { useUiStore } from "@/stores/uiStore";
 import { useComposerStore } from "@/stores/composerStore";
 import { ChatMenu } from "@/components/chat/ChatMenu";
+import { ChosenBar } from "@/components/chat/ChosenBar";
+import { Tick } from "@/components/common/ListRow";
+import { useChoose } from "@/hooks/useChoose";
+import { useSelectionStore } from "@/stores/selectionStore";
 import { RenameInput } from "@/components/common/ItemMenu";
 import { WorkspaceMenu } from "@/components/workspace/WorkspaceMenu";
 import {
@@ -94,6 +98,8 @@ export function AppSidebar() {
   const { state } = useSidebar();
   const collapsed = state === "collapsed";
   const path = location.pathname;
+  const ids = useSelectionStore((s) => s.ids);
+  const { choosing, chosen, click } = useChoose();
 
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
@@ -154,10 +160,17 @@ export function AppSidebar() {
         <RenameInput initial={s.title} onDone={(v) => renameSession(s.id, v)} />
       ) : (
         <>
-          <SidebarMenuButton onClick={() => navigate(`/chat/${s.id}`)} isActive={path === `/chat/${s.id}`} className={MENU_OPEN}>
+          <SidebarMenuButton
+            onClick={click(s.id, () => navigate(`/chat/${s.id}`))}
+            data-chat={s.id}
+            aria-pressed={chosen(s.id)}
+            isActive={chosen(s.id) ?? path === `/chat/${s.id}`}
+            className={MENU_OPEN}
+          >
+            {choosing && <Tick on={!!chosen(s.id)} />}
             <span className="truncate">{s.title}</span>
           </SidebarMenuButton>
-          <ChatMenu chat={s} trigger={dots(`More for ${s.title}`)} onRename={() => setEditingSessionId(s.id)} />
+          {!choosing && <ChatMenu chat={s} trigger={dots(`More for ${s.title}`)} onRename={() => setEditingSessionId(s.id)} />}
         </>
       )}
     </SidebarMenuItem>
@@ -176,7 +189,7 @@ export function AppSidebar() {
       variant="floating"
       className="top-10! h-[calc(100svh-2.5rem)]!"
     >
-      <SidebarContent className="pt-2">
+      <SidebarContent data-chats className="pt-2">
         <SidebarGroup className="pt-0">
           <SidebarMenu>
             <SidebarMenuItem>
@@ -269,17 +282,22 @@ export function AppSidebar() {
                               ) : (
                                 <>
                                   <SidebarMenuSubButton
-                                    onClick={() => navigate(`/chat/${s.id}`)}
-                                    isActive={path === `/chat/${s.id}`}
+                                    onClick={click(s.id, () => navigate(`/chat/${s.id}`))}
+                                    data-chat={s.id}
+                                    aria-pressed={chosen(s.id)}
+                                    isActive={chosen(s.id) ?? path === `/chat/${s.id}`}
                                     className={cn("cursor-pointer pr-7", MENU_OPEN)}
                                   >
+                                    {choosing && <Tick on={!!chosen(s.id)} />}
                                     <span className="truncate">{s.title}</span>
                                   </SidebarMenuSubButton>
-                                  <ChatMenu
-                                    chat={s}
-                                    trigger={dots(`More for ${s.title}`, 'top-1 right-0')}
-                                    onRename={() => setEditingSessionId(s.id)}
-                                  />
+                                  {!choosing && (
+                                    <ChatMenu
+                                      chat={s}
+                                      trigger={dots(`More for ${s.title}`, 'top-1 right-0')}
+                                      onRename={() => setEditingSessionId(s.id)}
+                                    />
+                                  )}
                                 </>
                               )}
                             </SidebarMenuSubItem>
@@ -321,22 +339,26 @@ export function AppSidebar() {
       </SidebarContent>
 
       <SidebarFooter className="border-t border-sidebar-border">
-        <SidebarMenu>
-          {anyArchived && (
+        {ids && !collapsed ? (
+          <ChosenBar ids={ids} />
+        ) : (
+          <SidebarMenu>
+            {anyArchived && (
+              <SidebarMenuItem>
+                <SidebarMenuButton onClick={() => navigate("/archive")} isActive={path === "/archive"} tooltip="Archive">
+                  <ArchiveIcon />
+                  <span>Archive</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            )}
             <SidebarMenuItem>
-              <SidebarMenuButton onClick={() => navigate("/archive")} isActive={path === "/archive"} tooltip="Archive">
-                <ArchiveIcon />
-                <span>Archive</span>
+              <SidebarMenuButton onClick={() => openSettings()} tooltip="Settings">
+                <Settings />
+                <span>Settings</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
-          )}
-          <SidebarMenuItem>
-            <SidebarMenuButton onClick={() => openSettings()} tooltip="Settings">
-              <Settings />
-              <span>Settings</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
+          </SidebarMenu>
+        )}
       </SidebarFooter>
     </Sidebar>
   );

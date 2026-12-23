@@ -304,16 +304,14 @@ pub fn fit_tool_results(history: &mut [ChatMessage], room: usize, chars_per_toke
 /// T9.24: a file sent whole used to go in under a plain `## name`, with no
 /// number, while the model was told to cite everything it used and to invent
 /// nothing. So citing a file it really had been given came back to the reader
-/// as an invented source. The numbers carry on from the passages, which is
-/// why `after` is passed in: the passages are laid out first and keep a
-/// prefix of the numbers, so a file can never take one of theirs.
-fn render_files(files: &[crate::core::ledger::ProjectFileText], after: usize) -> String {
+/// as an invented source.
+fn render_files(files: &[crate::core::ledger::ProjectFileText]) -> String {
     let mut out = format!(
         "# Workspace files\nThese files were added to this workspace and are here in full. {}\n",
         docs::CITE_RULE
     );
-    for (i, f) in files.iter().enumerate() {
-        out.push_str(&format!("\n[{}] {}\n{}\n", after + i + 1, f.name, f.body.trim()));
+    for f in files {
+        out.push_str(&format!("\n[{}] {}\n{}\n", f.n, f.name, f.body.trim()));
     }
     out
 }
@@ -402,7 +400,7 @@ pub fn assemble(db: &Database, input: Inputs) -> Assembled {
         // numbers: a file is a source too, and its number follows theirs.
         candidates.push(Section {
             kind: Kind::Files,
-            text: render_files(&input.files, 0),
+            text: render_files(&input.files),
         });
     }
 
@@ -487,12 +485,6 @@ pub fn assemble(db: &Database, input: Inputs) -> Assembled {
                 cost = tokens_for(&s.text, cpt);
             }
             cut = hits.len() - n;
-        }
-        // The passages are laid out before the files, so by now their numbers
-        // are settled and the files take the ones after.
-        if s.kind == Kind::Files {
-            s.text = render_files(&input.files, documents_kept);
-            cost = tokens_for(&s.text, cpt);
         }
         if cost <= room {
             if s.kind == Kind::Documents {
@@ -738,7 +730,7 @@ mod tests {
     }
 
     fn pf(name: &str, body: String) -> crate::core::ledger::ProjectFileText {
-        crate::core::ledger::ProjectFileText { name: name.into(), object_id: "o".into(), body }
+        crate::core::ledger::ProjectFileText { n: 0, name: name.into(), object_id: "o".into(), body }
     }
 
     fn base(num_ctx: usize) -> Inputs {
@@ -1111,19 +1103,20 @@ mod tests {
     }
 
     #[test]
-    fn a_project_file_is_numbered_as_a_source_after_the_passages() {
+    fn a_project_file_goes_in_with_its_source_number() {
         // T9.24. A file sent whole used to go in under a bare `## name`,
         // while the model was told to cite everything and invent nothing.
         // Citing it then came back to the reader as an invented source.
         let mut i = base(32768);
         i.documents = vec![hit("manual.pdf", 12, 100), hit("manual.pdf", 13, 100)];
         i.files = vec![pf("notes.md", "Some notes.".into()), pf("spec.md", "A spec.".into())];
+        (i.files[0].n, i.files[1].n) = (3, 4);
         let out = assemble(&db(), i);
         let system = out.system.unwrap();
 
         assert_eq!(out.documents_kept, 2);
         assert_eq!(out.files_kept, 2, "a file goes in whole or not at all");
-        assert!(system.contains("[3] notes.md\nSome notes."), "the first file follows the two passages");
+        assert!(system.contains("[3] notes.md\nSome notes."));
         assert!(system.contains("[4] spec.md\nA spec."), "{system}");
         assert!(
             system.contains("never make one up"),

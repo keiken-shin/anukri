@@ -160,6 +160,7 @@ pub fn run() {
             core::learn::read_chat,
             core::learn::remember_message,
             core::learn::forget_note,
+            core::learn::note_origins,
             // Settings
             commands::settings::get_settings,
             commands::settings::get_setting,
