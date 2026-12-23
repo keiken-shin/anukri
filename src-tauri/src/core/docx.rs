@@ -518,8 +518,7 @@ fn openable(path: &std::path::Path) -> bool {
 /// for a .docx. Only the three kinds the app writes, so this can never be
 /// asked to start a program.
 #[tauri::command]
-pub fn open_saved_file(app: tauri::AppHandle, path: String) -> Result<(), String> {
-    use tauri_plugin_opener::OpenerExt;
+pub fn open_saved_file(path: String) -> Result<(), String> {
     let p = std::path::Path::new(&path);
     if !openable(p) {
         return Err("Only a saved Word, Markdown or PDF file can be opened.".into());
@@ -527,7 +526,7 @@ pub fn open_saved_file(app: tauri::AppHandle, path: String) -> Result<(), String
     if !p.is_file() {
         return Err(format!("The file is no longer there: {}", path));
     }
-    app.opener().open_path(&path, None::<&str>).map_err(|e| e.to_string())
+    super::open::file(p)
 }
 
 /// A free path in the Downloads folder for `file_name`: "Report.pdf", else

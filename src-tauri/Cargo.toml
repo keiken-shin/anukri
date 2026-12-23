@@ -14,7 +14,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
-tauri-plugin-opener = "2"
+open = { version = "5.4", features = ["shellexecute-on-windows"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
 serde = { version = "1", features = ["derive"] }
@@ -45,3 +45,11 @@ tree-sitter-javascript = "0.25.0"
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
 windows = "0.62"
+
+# pdf-extract 0.12.1 with lopdf 0.48 instead of 0.42, which used the abandoned
+# ttf-parser (T6.13). One dependency line and one `.unwrap()` differ, and
+# its warnings are off. Remove
+# this and the folder when a release has the same change (their open request:
+# "Bump lopdf to 0.45 without font embedding").
+[patch.crates-io]
+pdf-extract = { path = "vendor/pdf-extract" }

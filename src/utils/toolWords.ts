@@ -6,6 +6,7 @@ type Args = Record<string, unknown>;
 
 const WORDS: Record<string, { doing: string; did: (a: Args) => string }> = {
   web_search: { doing: 'Searching the web', did: (a) => `Searched the web for "${a.query ?? ''}"` },
+  read_link: { doing: 'Reading a page', did: (a) => `Read ${a.url ?? 'a page'}` },
   list_dir: { doing: 'Looking through a folder', did: (a) => `Looked in ${folder(a.path)}` },
   read_file: { doing: 'Reading a file', did: (a) => `Read ${a.path ?? 'a file'}` },
   glob_files: { doing: 'Looking for files', did: (a) => `Looked for files named ${a.pattern ?? ''}` },

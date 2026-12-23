@@ -39,14 +39,23 @@ NEEDLES = {
 PAGES = 60
 
 
-def page_lines(n: int) -> list[str]:
+# Two revisions of one manual, for the document exam (scripts/gate/documents.mjs).
+# The value and its page both change, so an answer from the old one shows.
+REVISIONS = {
+    "Revision B, March 2024": {37: NEEDLES[37]},
+    "Revision C, September 2026": {41: "Replace the main cylinder seal every 1,200 operating hours using seal kit HK-7790. Bleed the cylinder twice after fitting."},
+}
+
+
+def page_lines(n: int, revision: str = "") -> list[str]:
     s = SUBSYSTEMS[n % len(SUBSYSTEMS)]
-    lines = [f"HP-400 Hydraulic Press - Maintenance Manual - Section {n}: {s.title()}", ""]
+    needles = REVISIONS.get(revision, NEEDLES)
+    lines = [f"HP-400 Hydraulic Press - Maintenance Manual - Section {n}: {s.title()}", revision]
     for i in range(18):
         a = ACTIONS[(n + i) % len(ACTIONS)]
         lines.append(f"{n}.{i + 1} " + a.format(s=s, t=(n % 9) + 1, m=10 + (n % 5) * 5))
-    if n in NEEDLES:
-        lines += ["", "IMPORTANT:"] + wrap(NEEDLES[n], 95)
+    if n in needles:
+        lines += ["", "IMPORTANT:"] + wrap(needles[n], 95)
     lines += ["", f"Page {n} of {PAGES}"]
     return lines
 
@@ -66,7 +75,7 @@ def pdf_escape(s: str) -> str:
     return s.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
 
 
-def write_pdf(path: Path) -> None:
+def write_pdf(path: Path, revision: str = "") -> None:
     objects: list[bytes] = []
 
     def add(body: str | bytes) -> int:
@@ -78,7 +87,7 @@ def write_pdf(path: Path) -> None:
     kids = []
     for n in range(1, PAGES + 1):
         ops = ["BT", "/F1 10 Tf", "13 TL", "50 790 Td"]
-        for line in page_lines(n):
+        for line in page_lines(n, revision):
             ops.append(f"({pdf_escape(line)}) Tj T*")
         ops.append("ET")
         stream = "\n".join(ops).encode("latin-1")
@@ -147,6 +156,8 @@ if __name__ == "__main__":
     out = Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
     write_pdf(out / "HP-400 Maintenance Manual.pdf")
+    for revision in REVISIONS:
+        write_pdf(out / f"HP-400 Manual {revision.split(',')[0]}.pdf", revision)
     write_docx(out / "HP-400 Commissioning Report.docx")
     write_xlsx(out / "HP-400 Spare Parts.xlsx")
     print("written to", out)

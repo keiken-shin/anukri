@@ -498,7 +498,7 @@ mod tests {
 
     #[test]
     fn reading_tools_run_freely() {
-        for t in ["read_file", "list_dir", "grep_files", "glob_files", "web_search"] {
+        for t in ["read_file", "list_dir", "grep_files", "glob_files", "web_search", "read_link"] {
             assert_eq!(judge_tool(t, &json!({})), Decision::Allow, "{}", t);
         }
     }

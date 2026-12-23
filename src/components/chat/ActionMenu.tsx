@@ -51,8 +51,8 @@ export function ActionMenu({ sessionId, onAttach, webSearch, onWebSearch, direct
           variant="ghost"
           size="icon-sm"
           className="rounded-full text-muted-foreground"
-          aria-label="Add files or web search"
-          title="Add files or web search"
+          aria-label="Add files or use the web"
+          title="Add files or use the web"
         >
           <Plus className="size-5" />
         </Button>
@@ -88,7 +88,7 @@ export function ActionMenu({ sessionId, onAttach, webSearch, onWebSearch, direct
         <DropdownMenuSeparator />
         <DropdownMenuCheckboxItem checked={webSearch} onCheckedChange={onWebSearch}>
           <Globe />
-          Search the web
+          Use the web
         </DropdownMenuCheckboxItem>
       </DropdownMenuContent>
     </DropdownMenu>

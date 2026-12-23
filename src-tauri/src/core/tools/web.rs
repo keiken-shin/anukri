@@ -14,6 +14,11 @@ use std::time::Duration;
 
 pub const NAME: &str = "web_search";
 
+/// A generic desktop browser string. It identifies a browser, not the
+/// user: nothing about this machine or its owner goes out in a header.
+pub const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 \
+    (KHTML, like Gecko) Chrome/115.0.0.0 Safari/537.36";
+
 const MAX_RESULTS: usize = 5;
 const TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -85,12 +90,7 @@ async fn search(query: &str) -> Result<Value, String> {
     );
 
     let client = reqwest::Client::builder()
-        // A generic desktop browser string. It identifies a browser, not the
-        // user: nothing about this machine or its owner goes out in a header.
-        .user_agent(
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 \
-             (KHTML, like Gecko) Chrome/115.0.0.0 Safari/537.36",
-        )
+        .user_agent(USER_AGENT)
         .timeout(TIMEOUT)
         .build()
         .map_err(|e| format!("Could not build the HTTP client: {}", e))?;

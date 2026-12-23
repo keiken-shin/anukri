@@ -959,7 +959,6 @@ pub async fn open_source(
     db: tauri::State<'_, Database>,
 ) -> Result<(), String> {
     use tauri::Manager;
-    use tauri_plugin_opener::OpenerExt;
     let d = document(&db, &object_id).ok_or("This document is not in Anukri any more.")?;
     // Reading it first is the check: it refuses a file outside the folder.
     let bytes = source_bytes(&app, &db, &object_id)?;
@@ -986,18 +985,18 @@ pub async fn open_source(
     let plain = std::path::Path::new(&plain);
 
     if !viewable(plain) {
-        return app.opener().reveal_item_in_dir(plain).map_err(|e| e.to_string());
+        return super::open::folder_of(plain);
     }
     #[cfg(windows)]
     if d.name.to_lowercase().ends_with(".pdf") {
         // Edge is on every Windows 11 computer and is the one that takes a page.
         if let Some(url) = page_url(plain, page) {
-            if app.opener().open_url(url, Some("msedge")).is_ok() {
+            if open::with_detached(url, "msedge").is_ok() {
                 return Ok(());
             }
         }
     }
-    app.opener().open_path(plain.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())
+    super::open::file(plain)
 }
 
 async fn read_and_embed(app: &tauri::AppHandle, db: &Database, object_id: &str, name: &str) -> Result<(), String> {

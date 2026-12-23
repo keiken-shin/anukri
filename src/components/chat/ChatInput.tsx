@@ -23,6 +23,8 @@ import { useUiStore } from '@/stores/uiStore';
 import { DOC_EXTS, IMAGE_EXTS, indexDocument } from '@/services/documents';
 import type { ModelInfo, Attachment } from '@/types';
 
+const LINK = /\bhttps?:\/\/\S+\.\S|\bwww\.\S+\.\S/i;
+
 interface ChatInputProps {
   /** The chat, or '' when the first message makes it. */
   sessionId: string;
@@ -373,6 +375,18 @@ export function ChatInput({
           className="max-h-40 min-h-11 px-4 pt-3.5 pb-2 text-sm"
         />
 
+        {!webSearch && LINK.test(value) && (
+          <InputGroupAddon align="block-end" className="gap-2 px-4 pt-0 pb-1 text-xs font-normal">
+            <span role="status">The model cannot open this link while the web is off.</span>
+            <button
+              type="button"
+              className="cursor-pointer font-medium text-foreground hover:underline"
+              onClick={() => void setTools(key, ['web_search'], true)}
+            >
+              Turn it on
+            </button>
+          </InputGroupAddon>
+        )}
         <InputGroupAddon align="block-end" className="justify-between px-3 pb-3">
           <div className="flex items-center gap-1">
             <ActionMenu
@@ -390,8 +404,8 @@ export function ChatInput({
                 size="sm"
                 className="h-7 gap-1 px-2 text-xs font-normal text-primary"
                 onClick={() => void setTools(key, ['web_search'], false)}
-                title="Web search is on. Click to turn it off."
-                aria-label="Turn web search off"
+                title="The model can search the web and open links. Click to turn it off."
+                aria-label="Turn the web off"
               >
                 <Globe className="size-3.5" />
                 <span className="@max-md:hidden">Web</span>

@@ -53,6 +53,17 @@ const ToolResultCard = ({ content, name }: { content: string; name?: string }) =
     return <RawResult text={content} />;
   }
 
+  if (name === 'read_link' && typeof parsed.text === 'string') {
+    return (
+      <div className="mt-2 space-y-1">
+        <a href={/^https?:/i.test(parsed.url) ? parsed.url : `https://${parsed.url}`} target="_blank" rel="noreferrer" className="text-sm font-medium hover:underline">
+          {parsed.title || parsed.url}
+        </a>
+        <RawResult text={parsed.text} />
+      </div>
+    );
+  }
+
   if (name === 'web_search') {
     const query = parsed.query && (
       <p className="mb-1 text-xs text-muted-foreground">

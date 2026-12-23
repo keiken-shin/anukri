@@ -13,16 +13,18 @@
 // the loop let the model find out which paths are real. Schema and retry
 // shape an answer. They cannot ground it. C tests grounding.
 //
+// Two older tasks, `inventory` and `patch`, are gone: the plain model already
+// passed them every time, so they measured nothing (T0.7). What took their
+// place needs the real app and real files: scripts/gate/documents.mjs.
+//
 // The scorer is mechanical in every condition. No model grades anything.
 //
 // Usage: node scripts/gate/run-gate.mjs [num_ctx] [runsPerCondition]
 // Filters: GATE_TASKS=tasklist GATE_CONDS=tools node scripts/gate/run-gate.mjs 32768 5
 // Stdlib only. Run from the repository root.
 
-import { readFileSync, writeFileSync, existsSync, mkdtempSync, readdirSync, statSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
-import { tmpdir } from 'node:os';
-import { join, resolve, sep } from 'node:path';
+import { existsSync, readdirSync, statSync } from 'node:fs';
+import { resolve, sep } from 'node:path';
 
 const HOST = process.env.OLLAMA_HOST || 'http://127.0.0.1:11434';
 const MODEL = process.env.GATE_MODEL || 'qwen3.8:27b';
@@ -74,20 +76,6 @@ function scrapeJson(text) {
 
 // ── ground truth ──────────────────────────────────────────────────────────────
 
-const GROUND_COMMANDS = readFileSync('src-tauri/src/lib.rs', 'utf8')
-  .split('\n')
-  .map((l) => l.match(/^\s+(?:commands::\w+::|tools::)(\w+),/))
-  .filter(Boolean)
-  .map((m) => m[1])
-  .sort();
-
-const LIB_RS = readFileSync('src-tauri/src/lib.rs', 'utf8');
-
-const SESSIONS_SNIPPET = readFileSync('src-tauri/src/commands/sessions.rs', 'utf8')
-  .split('\n')
-  .slice(194, 250)
-  .join('\n');
-
 const BUG_LIST = `
 1. Forking a chat that used tools loses the tool calls. The clone query omits two columns.
 2. Memories are stored but never reach any prompt. Nothing reads them into context.
@@ -98,20 +86,6 @@ const BUG_LIST = `
 `.trim();
 
 // ── tasks ─────────────────────────────────────────────────────────────────────
-
-const tmp = mkdtempSync(join(tmpdir(), 'gate-'));
-
-function gitApplyCheck(diff) {
-  const p = join(tmp, `patch-${Date.now()}-${Math.random().toString(36).slice(2)}.diff`);
-  writeFileSync(p, diff.endsWith('\n') ? diff : diff + '\n');
-  try {
-    execFileSync('git', ['apply', '--check', '--whitespace=nowarn', p], { stdio: 'pipe' });
-    return { ok: true };
-  } catch (e) {
-    const err = (e.stderr?.toString() || e.message || '').trim();
-    return { ok: false, error: err.slice(0, 400) };
-  }
-}
 
 // ── the one tool condition C gets ─────────────────────────────────────────────
 //
@@ -166,62 +140,6 @@ function runTool(call) {
 }
 
 const TASKS = [
-  {
-    id: 'inventory',
-    why: 'exact multi-item extraction. 57 items, easy to drop or invent one.',
-    prompt:
-      `Here is a Rust file.\n\n${LIB_RS}\n\n` +
-      `List the name of every Tauri command registered in the invoke_handler macro. ` +
-      `Use the bare function name only, for example get_sessions. ` +
-      `Return JSON: {"commands": ["..."]}`,
-    schema: {
-      type: 'object',
-      properties: { commands: { type: 'array', items: { type: 'string' } } },
-      required: ['commands'],
-    },
-    check(out) {
-      const got = out?.commands;
-      if (!Array.isArray(got)) return { ok: false, error: 'No "commands" array in the output.' };
-      const g = [...new Set(got.map(String))].sort();
-      const missing = GROUND_COMMANDS.filter((c) => !g.includes(c));
-      const invented = g.filter((c) => !GROUND_COMMANDS.includes(c));
-      if (!missing.length && !invented.length) return { ok: true };
-      return {
-        ok: false,
-        error:
-          `Expected exactly ${GROUND_COMMANDS.length} names. ` +
-          (missing.length ? `Missing ${missing.length}: ${missing.slice(0, 8).join(', ')}. ` : '') +
-          (invented.length ? `Not in the file ${invented.length}: ${invented.slice(0, 8).join(', ')}.` : ''),
-      };
-    },
-  },
-  {
-    id: 'patch',
-    why: 'unified diff format. Mechanically checked by git apply, models get hunk headers wrong.',
-    prompt:
-      `This Rust function clones messages when forking a chat session. ` +
-      `It drops the tool_calls and tool_call_id columns, so forking a chat that used tools loses them.\n\n` +
-      `File: src-tauri/src/commands/sessions.rs, starting at line 195.\n\n` +
-      `${SESSIONS_SNIPPET}\n\n` +
-      `Produce a unified diff that adds tool_calls and tool_call_id to both the SELECT and the INSERT, ` +
-      `and binds them in order. Use the exact path a/src-tauri/src/commands/sessions.rs and ` +
-      `b/src-tauri/src/commands/sessions.rs. Return JSON: {"diff": "..."}`,
-    schema: {
-      type: 'object',
-      properties: { diff: { type: 'string' } },
-      required: ['diff'],
-    },
-    check(out) {
-      const d = out?.diff;
-      if (typeof d !== 'string' || !d.trim()) return { ok: false, error: 'No "diff" string in the output.' };
-      const r = gitApplyCheck(d);
-      if (!r.ok) return { ok: false, error: `git apply --check failed: ${r.error}` };
-      if (!/tool_calls/.test(d) || !/tool_call_id/.test(d)) {
-        return { ok: false, error: 'The patch applies but does not mention both tool_calls and tool_call_id.' };
-      }
-      return { ok: true };
-    },
-  },
   {
     id: 'tasklist',
     why: 'grounded paths. Models invent plausible file paths; existsSync is a free check.',
@@ -329,7 +247,7 @@ async function runHarness(task, { withTools = false } = {}) {
 
 // ── run ───────────────────────────────────────────────────────────────────────
 
-console.log(`model ${MODEL}  num_ctx ${NUM_CTX}  runs ${RUNS}  ground-truth commands ${GROUND_COMMANDS.length}`);
+console.log(`model ${MODEL}  num_ctx ${NUM_CTX}  runs ${RUNS}`);
 console.log('');
 
 const results = [];

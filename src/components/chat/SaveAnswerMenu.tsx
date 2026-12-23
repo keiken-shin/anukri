@@ -7,7 +7,6 @@ import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import { invoke } from '@tauri-apps/api/core';
 import { save } from '@tauri-apps/plugin-dialog';
-import { revealItemInDir } from '@tauri-apps/plugin-opener';
 import { Check, ChevronDown, Download, FileText, FileType, FileDown } from '@/components/icons';
 import { toast } from 'sonner';
 import { codeExtension } from '@/components/drafts/kinds';
@@ -101,7 +100,7 @@ const OPENABLE = ['docx', 'md', 'pdf'];
 /** "Saved", with the two things a person does next: open it, or find it. */
 function saved(title: string, path: string) {
   const ext = path.split('.').pop()?.toLowerCase() ?? '';
-  const folder = { label: 'Show in folder', onClick: () => revealItemInDir(path) };
+  const folder = { label: 'Show in folder', onClick: () => void invoke('show_in_folder', { path }).catch((e) => toast.error(String(e))) };
   toast.success(title, {
     // The name only: a full path beside two buttons wraps into a column one
     // word wide, and "Show in folder" answers where it went.

@@ -1168,6 +1168,10 @@ fn add_standing_tools(names: &mut Vec<String>, ctx: &ToolContext, remember: bool
     let mut standing: Vec<&str> = tools::drafts::NAMES.to_vec();
     // A plan changes nothing outside the chat, and keeps a weak model on course.
     standing.push(tools::tasks::NAME);
+    // One switch for the web: who may search may also open what was found.
+    if names.iter().any(|n| n == tools::web::NAME) {
+        standing.push(tools::link::NAME);
+    }
     if remember {
         standing.extend(tools::memory::NAMES);
     }
@@ -1655,11 +1659,12 @@ mod tests {
         let mut names = vec!["edit_file".to_string()];
         add_standing_tools(&mut names, &ToolContext::with_root(Some(dir)), true);
         assert!(has(&names, "read_file") && has(&names, "edit_file") && has(&names, "memory_append"));
+        assert!(!has(&names, "read_link"), "no web without the web switch");
 
         let mut names = vec!["edit_file".to_string(), "web_search".to_string()];
         add_standing_tools(&mut names, &ToolContext::with_root(None), false);
         assert!(!has(&names, "edit_file") && !has(&names, "read_file") && !has(&names, "memory_append"));
-        assert!(has(&names, "web_search") && has(&names, "write_draft"));
+        assert!(has(&names, "web_search") && has(&names, "read_link") && has(&names, "write_draft"));
     }
 
     fn lines(acc: &mut StreamAccumulator, raw: &[&str]) -> String {

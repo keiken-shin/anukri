@@ -19,7 +19,6 @@
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-dialog": "^2.9.0",
     "@tauri-apps/plugin-fs": "^2.8.0",
-    "@tauri-apps/plugin-opener": "^2.7.3",
     "@types/d3-force": "^3.0.10",
     "@xyflow/react": "^13.1.0",
     "class-variance-authority": "^0.7.1",
