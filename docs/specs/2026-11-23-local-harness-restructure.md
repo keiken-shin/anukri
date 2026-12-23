@@ -1286,7 +1286,12 @@ Design approved 2026-12-23 and built the same day on the branch `feat/workspaces
   The name is stored on this computer and used only in the greeting; it is not sent to the model.
   A small button on the page, and Settings under Start page, choose what shows: ways to begin, recent chats, recent drafts, workspaces.
   Workspaces are off at first, because the side bar shows them already.
-  **Not done, on purpose:** own words for the "ways to begin" buttons, own greetings, and a different order of the parts.
+  Decided by the user 2026-12-23: people do not write their own greetings. Anukri brings them.
+  **Not done, on purpose:** own words for the "ways to begin" buttons, and a different order of the parts.
+- T8.23 A first start: the logo draws itself, then a short setup with painted art. **proposed 2026-12-23, waits for the user to pick a look.**
+  Asked for by the user, because a new install lands on the chat page with no help.
+  Steps: name, look (theme and accent), the model (with help when Ollama or a model is missing), notes and voice, a greeting.
+  Two looks were shown as a clickable sample: "Five strokes" (each step paints one brush stroke) and "The quiet dawn" (a painted horizon that moves up until the dot of the logo stands over the water).
 
 ### Carried bugs, not yet scheduled
 - T9.1 Tools toggled before the first message are ignored. **fixed 2026-12-17.** Cause: a chat box with no chat yet keeps its switches under an empty id, and the first message creates the chat under a new id, so the switches were looked up under the wrong key. They now move to the new chat when it is created. Checked in the app: Web search switched on in a new chat, and the model searched on the first message.
