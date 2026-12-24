@@ -65,6 +65,17 @@ const STEPS: [&str; 21] = [
     include_str!("../migrations/021_incognito.sql"),
 ];
 
+/// Verdant had a branch (`feat/workspace-rag-kg`) whose steps 10 and 11 were
+/// other ones. Its databases say "11", but have nothing of ours from these two.
+/// What that branch added stays: it is in nobody's way.
+const OTHER_BRANCH: [i64; 2] = [10, 11];
+
+/// The database has none of the tables that step `n` makes.
+fn lacks(conn: &Connection, n: i64) -> SqliteResult<bool> {
+    let table = if n == 10 { "runs" } else { "memory_blocks" };
+    Ok(!conn.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1")?.exists([table])?)
+}
+
 /// One step, whole or not at all. Before 0.1.2 a step was many small writes: a
 /// first start that was cut off left half a step, and no later start got past it.
 fn step(conn: &Connection, n: i64, sql: &str) -> SqliteResult<()> {
@@ -72,11 +83,11 @@ fn step(conn: &Connection, n: i64, sql: &str) -> SqliteResult<()> {
     // same moment waits here, and then sees that the step is done.
     let all = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
     let at: i64 = all.query_row("SELECT COALESCE(MAX(version), 0) FROM schema_version", [], |r| r.get(0))?;
-    if at >= n {
+    if at >= n && !(OTHER_BRANCH.contains(&n) && lacks(&all, n)?) {
         return Ok(());
     }
     all.execute_batch(&what_is_left(&all, sql))?;
-    all.execute("INSERT INTO schema_version (version, applied_at) VALUES (?1, datetime('now'))", [n])?;
+    all.execute("INSERT OR IGNORE INTO schema_version (version, applied_at) VALUES (?1, datetime('now'))", [n])?;
     all.commit()
 }
 
@@ -102,6 +113,41 @@ mod tests {
         let rows = s.query_map([], |r| r.get::<_, String>(0)).unwrap();
         // Without the spaces: the same table can be written in two ways.
         rows.map(|r| r.unwrap().split_whitespace().collect()).collect()
+    }
+
+    /// A database from the other branch, as it was, and as 0.1.0 to 0.1.2 left
+    /// it: steps 12 to 17 done, and half of step 18.
+    #[test]
+    fn a_database_of_the_other_branch_gets_what_it_lacks() {
+        for stuck in [false, true] {
+            let conn = Connection::open_in_memory().unwrap();
+            conn.execute_batch("CREATE TABLE schema_version (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL);").unwrap();
+            for (n, sql) in (1..).zip(&STEPS[..9]) {
+                step(&conn, n, sql).unwrap();
+            }
+            conn.execute_batch(
+                "ALTER TABLE projects ADD COLUMN folder_path TEXT;
+                 INSERT INTO schema_version VALUES (10, ''), (11, '');
+                 INSERT INTO sessions (id, title, created_at, updated_at) VALUES ('s', 'Soup for ten', '', '');",
+            )
+            .unwrap();
+            if stuck {
+                for (i, sql) in STEPS[11..17].iter().enumerate() {
+                    conn.execute_batch(sql).unwrap();
+                    conn.execute("INSERT INTO schema_version VALUES (?1, '')", [i as i64 + 12]).unwrap();
+                }
+                conn.execute_batch("ALTER TABLE sessions ADD COLUMN tools TEXT;").unwrap();
+            }
+            let db = Database { conn: Mutex::new(conn) };
+            db.initialize().unwrap();
+            db.initialize().unwrap();
+            let names = |db: &Database| -> Vec<String> { shape(db).iter().map(|s| s.split(':').next().unwrap().into()).collect() };
+            assert_eq!(names(&db), names(&Database::new(":memory:").unwrap()));
+            let conn = db.conn.lock().unwrap();
+            conn.execute("INSERT INTO runs (id, session_id, model_id, status, step_cap, started_at, learned) VALUES ('r', 's', 'm', 'done', 1, '', '')", []).unwrap();
+            let title: String = conn.query_row("SELECT title FROM sessions WHERE id = 's'", [], |r| r.get(0)).unwrap();
+            assert_eq!(title, "Soup for ten");
+        }
     }
 
     /// The start is cut off after each single statement of each step, the way
