@@ -4,12 +4,14 @@ import { Minus, Plus } from '@/components/icons';
 import { asUrl, drawDiagram, PAPER, type Drawing } from '@/services/diagram';
 import { hold } from '@/utils/softly';
 
-/** The drawing of a text. While the text changes, the last good one stays. */
 // Drawing is hard work for the one thread that also moves the screen. So the
 // small ones take turns, and one whose page is gone is not drawn at all.
 let turn = Promise.resolve();
 
-/** `must`: what shows it waits for the picture, instead of a sheet that is empty at first. */
+/**
+ * The drawing of a text. While the text changes, the last good one stays.
+ * `must`: what shows it waits for the picture, instead of a sheet that is empty at first.
+ */
 export function useDrawing(source: string, wait = 0, must = false) {
   const [state, setState] = useState<{ drawing: Drawing | null; error: string | null }>({ drawing: null, error: null });
   useEffect(() => {
