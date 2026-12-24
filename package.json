@@ -2,6 +2,7 @@
   "name": "anukri",
   "private": true,
   "version": "0.1.0",
+  "license": "Apache-2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -11,7 +12,8 @@
     "app:debug": "node scripts/e2e/app.mjs",
     "check": "node scripts/checks/run.mjs",
     "icons": "node scripts/icons.mjs",
-    "logo": "node scripts/logo.mjs"
+    "logo": "node scripts/logo.mjs",
+    "licenses": "node scripts/licenses.mjs"
   },
   "dependencies": {
     "@fontsource-variable/source-serif-4": "^5.3.2",

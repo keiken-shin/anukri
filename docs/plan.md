@@ -23,7 +23,6 @@ git show <commit>:docs/specs/2026-11-23-local-harness-restructure.md
 | Try the app on a computer without an NVIDIA card. Without any graphics card, the smallest model is slow ([measured](model-tests.md)) | open |
 | Try `qwen3.5:9b` on a real card with 8 GB. With the search model it needs 7.4 GB, so it is tight | open |
 | Try videos other than MP4 | open |
-| T9.90 Choose a license for the repository, and list the licenses of the libraries inside the app. The repository has no license file, so nobody may use the code yet | open, needs the person's choice |
 | R1.16 Sign the installer. Without it, Windows SmartScreen warns the person | on hold, decided 2026-12-23 |
 
 ## Next

@@ -151,6 +151,14 @@ Set `ANUKRI_DATA_DIR` to run the app on another folder, for example a copy of yo
 
 - Tauri 2 and Rust (Tokio, rusqlite) for the desktop core, the agent loop and document search.
 - React 19, TypeScript and Tailwind CSS 4.
-- shadcn/ui on Radix for the controls, lucide-react for icons, React Flow for the graph.
-- IBM Plex Sans and Mono, bundled.
+- shadcn/ui on Radix for the controls, our own icons, React Flow for the graph, Mermaid for diagrams.
+- Atkinson Hyperlegible Next, Source Serif 4, Baloo 2 and IBM Plex Mono, bundled.
 - SQLite for chats, documents and their vectors.
+
+## License
+
+Anukri is licensed under the [Apache License 2.0](LICENSE).
+You may use it, change it and share it, also in a product you sell.
+The license does not cover the name Anukri or the cat logo (section 6).
+
+The libraries inside the app keep their own licenses. They are listed in [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt), which `npm run licenses` makes.

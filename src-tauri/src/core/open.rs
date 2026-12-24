@@ -56,6 +56,17 @@ pub fn show_in_folder(path: String) -> Result<(), String> {
     folder_of(p)
 }
 
+/// The license of the app, or the list for the libraries inside it. Both are
+/// in the installer.
+#[tauri::command]
+pub fn open_license(libraries: bool, app: tauri::AppHandle) -> Result<(), String> {
+    use tauri::Manager;
+    let name = if libraries { "THIRD-PARTY-LICENSES.txt" } else { "LICENSE.txt" };
+    let path = app.path().resource_dir().map_err(|e| e.to_string())?.join("licenses").join(name);
+    // Windows writes it as \\?\C:\..., which other programs refuse.
+    file(Path::new(path.to_string_lossy().trim_start_matches(r"\\?\")))
+}
+
 /// The folder with everything the app keeps, for a backup.
 #[tauri::command]
 pub fn open_data_folder(app: tauri::AppHandle) -> Result<(), String> {

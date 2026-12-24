@@ -1,10 +1,15 @@
 import { getVersion } from '@tauri-apps/api/app';
+import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
 import { Play } from '@/components/icons';
 import { AnukriCat } from '@/components/brand/AnukriMark';
 import { Button } from '@/components/ui/button';
 import { useUiStore } from '@/stores/uiStore';
 import { Setting, Settings } from './Setting';
+
+const showLicense = (libraries: boolean) =>
+  invoke('open_license', { libraries }).catch((e) => toast.error('Could not open the license', { description: String(e) }));
 
 export function AboutPanel() {
   const [version, setVersion] = useState('');
@@ -49,6 +54,16 @@ export function AboutPanel() {
           <Play />
           Play it again
         </Button>
+      </Setting>
+      <Setting id="license">
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" onClick={() => showLicense(false)}>
+            Read it
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => showLicense(true)}>
+            Libraries
+          </Button>
+        </div>
       </Setting>
       <Setting id="version">
         <span className="text-sm tabular-nums">{version}</span>

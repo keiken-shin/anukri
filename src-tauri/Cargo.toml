@@ -3,6 +3,7 @@ name = "anukri"
 version = "0.1.0"
 description = "Anukri - a local, private AI workspace"
 authors = ["Anukri"]
+license = "Apache-2.0"
 edition = "2021"
 
 [lib]
@@ -46,7 +47,7 @@ tree-sitter-javascript = "0.25.0"
 # the webview handle Tauri gives us has these exact types.
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
-windows = { version = "0.62", features = ["Win32_Graphics_Dxgi", "Win32_Media_MediaFoundation", "Win32_Security_Credentials", "Win32_System_Com_StructuredStorage", "Win32_System_Variant"] }
+windows = { version = "0.62", features = ["Data_Pdf", "Storage_Streams", "Win32_Graphics_Dxgi", "Win32_Media_MediaFoundation", "Win32_Security_Credentials", "Win32_System_Com_StructuredStorage", "Win32_System_Variant"] }
 
 # pdf-extract 0.12.1 with lopdf 0.48 instead of 0.42, which used the abandoned
 # ttf-parser (T6.13). One dependency line and one `.unwrap()` differ, and
