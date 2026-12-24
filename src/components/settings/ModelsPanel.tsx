@@ -14,6 +14,7 @@ import { useServers } from '@/hooks/useServers';
 import { useProviderStore } from '@/stores/providerStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { cn } from '@/utils';
+import { ServerKey } from './ServerKey';
 import { Setting, Settings } from './Setting';
 
 // Radix Select has no empty value, so "use the chat model" gets a name.
@@ -50,8 +51,7 @@ export function ModelsPanel() {
 
   const ctx = settings.ollama_num_ctx || DEFAULT_CONTEXT;
   const ctxIndex = nearestStop(ctx);
-  // Only Ollama takes the window from us. The others have their own setting.
-  const ours = server === 'Ollama';
+  const ours = server.takesRoom;
   const given = models.find((m) => m.id === defaultId)?.contextLength;
 
   // Keep a saved extraction model in the list even when the server lacks it.
@@ -73,7 +73,7 @@ export function ModelsPanel() {
           status === 'connected' && (
             <span className="flex items-center gap-1 text-xs font-medium text-success">
               <Check className="size-3.5" />
-              Connected to {server === 'Model server' ? 'your server' : server}
+              Connected to {server.name === 'Model server' ? 'your server' : server.name}
             </span>
           )
         }
@@ -95,10 +95,14 @@ export function ModelsPanel() {
         </div>
         {status === 'disconnected' && (
           <Alert variant="destructive" className="mt-3">
-            <AlertTitle>Anukri cannot reach your models</AlertTitle>
+            <AlertTitle>{server.wantsKey ? 'This server asks for a key' : 'Anukri cannot reach your models'}</AlertTitle>
             <AlertDescription>
-              <p>Make sure the program that runs them is on at this address, then select Check.</p>
-              {modelsError && <p className="font-mono text-xs break-all">{modelsError}</p>}
+              <p>
+                {server.wantsKey
+                  ? 'It has none from Anukri, or it does not take the one it got. Set it below.'
+                  : 'Make sure the program that runs them is on at this address, then select Check.'}
+              </p>
+              {modelsError && !server.wantsKey && <p className="font-mono text-xs break-all">{modelsError}</p>}
             </AlertDescription>
           </Alert>
         )}
@@ -113,6 +117,8 @@ export function ModelsPanel() {
           </div>
         )}
       </Setting>
+
+      <ServerKey host={settings.ollama_host} onChange={reload} />
 
       <Setting id="installed" below>
         {status === 'connected' && models.length === 0 ? (
@@ -134,6 +140,13 @@ export function ModelsPanel() {
                     <TableCell colSpan={4} className="py-8 text-center text-muted-foreground">
                       <Spinner className="mr-2 inline" />
                       Looking for models
+                    </TableCell>
+                  </TableRow>
+                )}
+                {status === 'disconnected' && (
+                  <TableRow>
+                    <TableCell colSpan={4} className="py-6 text-center text-muted-foreground">
+                      Your models show here when the server answers.
                     </TableCell>
                   </TableRow>
                 )}

@@ -158,7 +158,7 @@ export function ModelPage() {
       <div className="flex flex-col gap-2">
         {here ? (
           <div className="row">
-            <div>1. {server === 'Model server' ? 'Your model server' : server} is here</div>
+            <div>1. {server.name === 'Model server' ? 'Your model server' : server.name} is here</div>
             <Check className="size-4 text-success" />
           </div>
         ) : (

@@ -49,6 +49,7 @@ export const SETTINGS = list({
   personas: { section: 'personas', title: 'Your personas', words: 'new add edit delete picture instructions system prompt role character' },
 
   server: { section: 'models', title: 'Model server', about: 'The program that runs your models: Ollama, LM Studio, llama.cpp, or another one that speaks the OpenAI format. On this computer, or a shared one.', words: 'ollama lm studio lmstudio llama.cpp jan vllm openai api address server host url connection connect port network local' },
+  key: { section: 'models', title: 'Key', about: 'Only if your server asks for one. Windows keeps it safe, and Anukri sends it to this address only.', words: 'api key token password secret login auth bearer' },
   installed: { section: 'models', title: 'Installed models', about: 'New chats start with the default model. You can change it in any chat.', words: 'default llm qwen gemma llama size choose' },
   context: {
     section: 'models',

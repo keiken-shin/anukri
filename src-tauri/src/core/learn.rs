@@ -12,7 +12,7 @@
 
 use crate::core::events::{self, RunEvent};
 use crate::core::tools::{memory, ToolContext};
-use crate::core::{blocks, graph, ledger, naming, ollama, run};
+use crate::core::{blocks, graph, jobs, ledger, naming, run};
 use crate::db::Database;
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
@@ -168,7 +168,7 @@ async fn take_notes(db: &Database, ctx: &ToolContext, num_ctx: usize, text: &str
         text
     );
     let system = if asked { format!("{NOTES_PROMPT}{ASKED_PROMPT}") } else { NOTES_PROMPT.to_string() };
-    let answer = ollama::chat_json(&ctx.endpoint, &ctx.helper_model, num_ctx, &system, &user, notes_schema(kinds)).await?;
+    let answer = jobs::chat_json(&ctx.endpoint, &ctx.helper_model, num_ctx, &system, &user, notes_schema(kinds)).await?;
 
     let mut kept = Vec::new();
     for n in answer["notes"].as_array().into_iter().flatten().take(MAX_NOTES) {
@@ -506,7 +506,7 @@ pub fn window(db: &Database, helper: &str, chat_model: &str) -> usize {
     if helper == chat_model {
         run::num_ctx_setting(db)
     } else {
-        ollama::SMALL_CTX
+        jobs::SMALL_CTX
     }
 }
 
@@ -692,14 +692,14 @@ mod tests {
             let db = Database::new(":memory:").unwrap();
             let mut ctx = ToolContext::default().in_scope(Some("w".into()));
             ctx.session_id = "s".into();
-            ctx.endpoint = ollama::DEFAULT_ENDPOINT.into();
+            ctx.endpoint = crate::core::provider::ollama::HOME.into();
             ctx.helper_model = model.clone();
             let said = [
                 Said { theirs: true, text: asked.into(), at: "1".into() },
                 Said { theirs: false, text: answered.into(), at: "2".into() },
             ];
             let from = std::time::Instant::now();
-            let notes = take_notes(&db, &ctx, ollama::SMALL_CTX, &as_text(&said), asked, false).await.unwrap();
+            let notes = take_notes(&db, &ctx, jobs::SMALL_CTX, &as_text(&said), asked, false).await.unwrap();
             println!("\n== {name} ({:.1?})", from.elapsed());
             for n in &notes {
                 println!("  note [{}] {}", n.block, n.text);
@@ -707,7 +707,7 @@ mod tests {
             let found = graph::find(asked, answered, &[]);
             println!("  rules: {:?}", found.0.iter().map(|f| f.label.as_str()).collect::<Vec<_>>());
             if !found.0.is_empty() {
-                let r = graph::review(&ctx.endpoint, &model, ollama::SMALL_CTX, &as_text(&said), &[], &[], &found).await.unwrap();
+                let r = graph::review(&ctx.endpoint, &model, jobs::SMALL_CTX, &as_text(&said), &[], &[], &found).await.unwrap();
                 println!("  graph: {:?}\n  links: {:?}", r.nodes, r.links);
                 if name == "work" {
                     assert!(r.nodes.iter().any(|(l, _)| l.contains("DuckDB")) && !r.links.is_empty());

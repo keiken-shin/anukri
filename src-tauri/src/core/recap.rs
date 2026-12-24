@@ -6,7 +6,7 @@
 //! stretch of the chat and not again at every question.
 
 use crate::core::context;
-use crate::core::ollama;
+use crate::core::jobs;
 use crate::core::run::ChatMessage;
 use crate::db::Database;
 use rusqlite::params;
@@ -93,7 +93,7 @@ pub async fn extend(
             if so_far.text.is_empty() { "(none)" } else { &so_far.text },
             text
         );
-        let out = ollama::chat_once_in(endpoint, model, num_ctx, PROMPT, &user).await?;
+        let out = jobs::chat_once_in(endpoint, model, num_ctx, PROMPT, &user).await?;
         so_far.text = short(&out);
         if so_far.text.is_empty() {
             return Err("The model gave back an empty summary.".into());

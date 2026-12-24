@@ -1,7 +1,12 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { ChatMessage, LLMProvider, Session, Message } from '@/types';
+import type { ChatMessage, Session, Message } from '@/types';
 import { parseThinking } from '@/utils';
 import { useRunStore } from '@/stores/runStore';
+import { useSettingsStore } from '@/stores/settingsStore';
+
+/** One question and its whole answer, from the model server in Settings. */
+const askOnce = (model: string, system: string, user: string) =>
+  invoke<string>('ask_once', { endpoint: useSettingsStore.getState().settings.ollama_host, model, system, user });
 
 const SUMMARY_PROMPT = `You summarize a chat conversation for future reference.
 Write 2-4 sentences capturing the key topics, questions, decisions, and conclusions.
@@ -10,7 +15,6 @@ Be specific and factual. Return only the summary text, no preamble.`;
 /** One LLM call to summarize a single session's conversation. */
 export async function summarizeSession(
   messages: ChatMessage[],
-  provider: LLMProvider,
   modelId: string
 ): Promise<string> {
   const conversationText = messages
@@ -21,16 +25,7 @@ export async function summarizeSession(
     })
     .join('\n\n');
 
-  const response = await provider.chat({
-    model: modelId,
-    messages: [
-      { role: 'system', content: SUMMARY_PROMPT },
-      { role: 'user', content: `Summarize this conversation:\n\n${conversationText}` },
-    ],
-    stream: false,
-  });
-
-  return parseThinking(response.content).content.trim();
+  return askOnce(modelId, SUMMARY_PROMPT, `Summarize this conversation:\n\n${conversationText}`);
 }
 
 function isStale(s: Session): boolean {
@@ -44,19 +39,9 @@ Return only the summary text, no preamble or conversational filler.`;
 
 export async function summarizeFile(
   fileText: string,
-  provider: LLMProvider,
   modelId: string
 ): Promise<string> {
-  const response = await provider.chat({
-    model: modelId,
-    messages: [
-      { role: 'system', content: FILE_SUMMARY_PROMPT },
-      { role: 'user', content: `File contents:\n\n${fileText.slice(0, 16000)}` },
-    ],
-    stream: false,
-  });
-
-  return parseThinking(response.content).content.trim();
+  return askOnce(modelId, FILE_SUMMARY_PROMPT, `File contents:\n\n${fileText.slice(0, 16000)}`);
 }
 
 let refreshing = false;
@@ -77,10 +62,9 @@ let refreshing = false;
 export async function refreshSiblingSummaries(opts: {
   projectId: string;
   currentSessionId: string | null;
-  provider: LLMProvider;
   modelId: string;
 }): Promise<void> {
-  const { projectId, currentSessionId, provider, modelId } = opts;
+  const { projectId, currentSessionId, modelId } = opts;
   if (refreshing) return;
   refreshing = true;
   try {
@@ -89,7 +73,7 @@ export async function refreshSiblingSummaries(opts: {
       if (Object.values(useRunStore.getState().runs).some((r) => r.status === 'running')) return;
       const msgs = await invoke<Message[]>('get_messages', { sessionId: s.id });
       if (msgs.length === 0) continue;
-      const summary = await summarizeSession(msgs.map((m) => ({ role: m.role, content: m.content })), provider, modelId);
+      const summary = await summarizeSession(msgs.map((m) => ({ role: m.role, content: m.content })), modelId);
       if (summary) await invoke('set_session_summary', { id: s.id, summary });
     }
   } catch (e) {

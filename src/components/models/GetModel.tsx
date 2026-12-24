@@ -15,11 +15,10 @@ import { cn, inSize } from '@/utils';
 export function GetModel({ have, step, disabled, className }: { have: boolean; step?: string; disabled?: boolean; className?: string }) {
   const { advice, coming, error, advise, get, stop } = useModelStore();
   const server = useProviderStore((s) => s.server);
-  const where = server === 'Model server' ? 'your model server' : server;
-  useEffect(() => void advise(), [advise, server]);
+  const where = server.name === 'Model server' ? 'your model server' : server.name;
+  useEffect(() => void advise(), [advise, server.name]);
   if (!advice) return null;
-  // Only Ollama can be asked to get a model. The others have their own way.
-  if (server !== 'Ollama') {
+  if (!server.getsModels) {
     if (have && advice.search_here) return null;
     return (
       <div className={cn('rounded-lg border bg-card p-3 text-left', className)}>

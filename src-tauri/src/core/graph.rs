@@ -15,7 +15,7 @@
 //! `for_prompt` is the way back: the ideas a question touches, and what they
 //! link to, as a few lines in the prompt (T8.5).
 
-use crate::core::{blocks, ollama};
+use crate::core::{blocks, jobs};
 use crate::db::Database;
 use rusqlite::params;
 use serde_json::{json, Value};
@@ -333,7 +333,7 @@ pub async fn review(
         list(known),
         list(from_this_chat),
     );
-    let answer = ollama::chat_json(endpoint, model, num_ctx, REVIEW_PROMPT, &user, review_schema()).await?;
+    let answer = jobs::chat_json(endpoint, model, num_ctx, REVIEW_PROMPT, &user, review_schema()).await?;
     Ok(check(&answer, text, known))
 }
 

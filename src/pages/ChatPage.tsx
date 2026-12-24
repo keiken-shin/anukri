@@ -31,7 +31,6 @@ import { autoTitle, cn, parseThinking } from '@/utils';
 import { toast } from 'sonner';
 import { ROOT, threadOf } from '@/utils/thread';
 
-import { providerRegistry } from '@/providers/registry';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ChatWelcome, StartChoices } from '@/components/chat/ChatWelcome';
@@ -65,7 +64,7 @@ export function ChatPage() {
 
   const { sessions, createSession, startIncognito, endIncognito, updateSession } = useSessionStore();
   const { messagesBySession, activeVariantIds, setActiveVariant, fetchMessages, addMessage } = useMessageStore();
-  const { providers, activeModelId, setActiveModel } = useProviderStore();
+  const { activeModelId, setActiveModel } = useProviderStore();
   // Subscribed, not read through getState: this has to re-render the moment
   // the run stops to ask, and again the moment it is answered.
   const activeRun = useRunStore((s) => (sessionId ? s.runForSession(sessionId) : undefined));
@@ -131,13 +130,11 @@ export function ChatPage() {
   // should wait for it. (Rust names the chat: `core/naming.rs`.)
   useEffect(() => {
     if (!sessionId || runStatus !== 'done') return;
-    const defaultProvider = providers.find((p) => p.is_default) || providers[0];
     const modelId = helperModel();
     const projectId = useSessionStore.getState().sessions.find((x) => x.id === sessionId)?.project_id;
-    if (!defaultProvider || !modelId || !projectId) return;
-    const provider = providerRegistry.createOllama(defaultProvider.id, settings.ollama_host || defaultProvider.endpoint);
-    void refreshSiblingSummaries({ projectId, currentSessionId: sessionId, provider, modelId });
-  }, [sessionId, runStatus, providers, settings.ollama_host]);
+    if (!modelId || !projectId) return;
+    void refreshSiblingSummaries({ projectId, currentSessionId: sessionId, modelId });
+  }, [sessionId, runStatus]);
 
   // A run that failed before it wrote anything has no answer to sit under, so
   // it would otherwise vanish from the chat entirely. Those are listed at the
@@ -249,12 +246,6 @@ export function ChatPage() {
 
     const history = await buildHistory(currentMessages, userMsg.id);
 
-    // Stream response
-    const defaultProvider = providers.find((p) => p.is_default) || providers[0];
-    if (!defaultProvider) return;
-
-    const ollamaEndpoint = settings.ollama_host || defaultProvider.endpoint;
-
     // The prompt is assembled in Rust: persona, memory blocks, project
     // instructions, knowledge-base files and earlier-chat summaries are read
     // from the database there and fitted to a real token budget.
@@ -272,7 +263,7 @@ export function ChatPage() {
         messages: history,
         parentMessageId: userMsg.id,
         toolNames: selectedTools,
-        endpoint: ollamaEndpoint,
+        endpoint: settings.ollama_host,
         numCtx: settings.ollama_num_ctx || undefined,
         activeDraftId: await bringOpenDraft(sid),
       });
@@ -285,7 +276,7 @@ export function ChatPage() {
         userMsg.id
       );
     }
-  }, [activeModelId, sessionId, incognito, providers, settings.ollama_host, settings.ollama_num_ctx, createSession, startIncognito, updateSession, addMessage, navigate]);
+  }, [activeModelId, sessionId, incognito, settings.ollama_host, settings.ollama_num_ctx, createSession, startIncognito, updateSession, addMessage, navigate]);
 
   // Auto-send an initial prompt passed from the project workspace (one-shot).
   // Gated on activeModelId: on a cold start models may still be loading, and
@@ -324,9 +315,6 @@ export function ChatPage() {
       try {
         const history = await buildHistory(messages, parentMsg.id);
 
-        const defaultProvider = providers.find((p) => p.is_default) || providers[0];
-        if (!defaultProvider) throw new Error('No provider');
-        const ollamaEndpoint = settings.ollama_host || defaultProvider.endpoint;
         const selectedTools = toolsOf(useSessionStore.getState(), incognito ? INCOGNITO : sessionId);
 
         // Same loop as a normal turn. Regenerating used to duplicate the whole
@@ -338,7 +326,7 @@ export function ChatPage() {
           messages: history,
           parentMessageId: parentMsg.id,
           toolNames: selectedTools,
-          endpoint: ollamaEndpoint,
+          endpoint: settings.ollama_host,
           numCtx: settings.ollama_num_ctx || undefined,
           activeDraftId: await bringOpenDraft(sessionId),
         });
@@ -353,7 +341,7 @@ export function ChatPage() {
         );
       }
     }
-  }, [sessionId, incognito, activePath, messages, providers, settings.ollama_host, settings.ollama_num_ctx, activeModelId, setActiveVariant, addMessage]);
+  }, [sessionId, incognito, activePath, messages, settings.ollama_host, settings.ollama_num_ctx, activeModelId, setActiveVariant, addMessage]);
 
   /**
    * Stop the current run.

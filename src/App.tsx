@@ -16,7 +16,6 @@ const Welcome = lazy(() => import('@/components/welcome/Welcome').then((m) => ({
 import { useSessionStore } from '@/stores/sessionStore';
 import { useGraphStore } from '@/stores/graphStore';
 import { useSettingsStore } from '@/stores/settingsStore';
-import { useProviderStore } from '@/stores/providerStore';
 import { useProjectStore } from '@/stores/projectStore';
 import { useRunStore } from '@/stores/runStore';
 import { useUiStore } from '@/stores/uiStore';
@@ -28,7 +27,6 @@ function App() {
   const { fetchSessions } = useSessionStore();
   const { fetchGraph } = useGraphStore();
   const { fetchSettings } = useSettingsStore();
-  const { fetchProviders } = useProviderStore();
   const { fetchProjects } = useProjectStore();
   const welcome = useUiStore((s) => s.welcome);
 
@@ -46,7 +44,6 @@ function App() {
       await fetchSettings();
       const known = useSettingsStore.getState().settings.first_start_done;
       if (known) useUiStore.setState({ welcome: false });
-      await fetchProviders();
       await fetchProjects();
       await fetchSessions();
       if (!known) {

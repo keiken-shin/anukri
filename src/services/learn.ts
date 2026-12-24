@@ -11,10 +11,8 @@ export interface Note {
 
 /** The server and the chat's model. Rust picks the helper model from Settings. */
 function server() {
-  const { providers, activeModelId } = useProviderStore.getState();
-  const provider = providers.find((p) => p.is_default) || providers[0];
-  const endpoint = useSettingsStore.getState().settings.ollama_host || provider?.endpoint;
-  if (!endpoint) throw new Error('No model server is set up. Add it in Settings, under Models.');
+  const { activeModelId } = useProviderStore.getState();
+  const endpoint = useSettingsStore.getState().settings.ollama_host;
   if (!activeModelId) throw new Error('No model is chosen. Choose one in the message box.');
   return { endpoint, modelId: activeModelId };
 }

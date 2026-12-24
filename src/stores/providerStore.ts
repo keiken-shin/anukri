@@ -1,52 +1,36 @@
 import { create } from 'zustand';
-import { invoke } from '@tauri-apps/api/core';
-import type { Provider, ModelInfo } from '@/types';
+import type { ModelInfo } from '@/types';
+
+/** What the screen knows about the model server (`About` in core/provider). */
+export interface Server {
+  /** 'Ollama', 'LM Studio', 'llama.cpp', or 'Model server' for another one. For words only. */
+  name: string;
+  /** It takes the size of the context window from us. */
+  takesRoom: boolean;
+  /** Anukri can ask it to get a model. */
+  getsModels: boolean;
+  /** It asks for a key, and has none or a wrong one from us. */
+  wantsKey: boolean;
+}
 
 interface ProviderStore {
-  providers: Provider[];
+  server: Server;
   /** The chat models the server has. */
   models: ModelInfo[];
-  /** Which program runs them: 'Ollama', 'LM Studio', 'llama.cpp' or 'Model server'. */
-  server: string;
-  /** Why the server could not be reached, or null. */
+  /** Why the models cannot be used now, or null. */
   modelsError: string | null;
   activeModelId: string | null;
-  loading: boolean;
   modelsLoading: boolean;
 
-  fetchProviders: () => Promise<void>;
-  updateProvider: (id: string, data: Partial<Provider>) => Promise<void>;
   setActiveModel: (modelId: string) => void;
 }
 
 export const useProviderStore = create<ProviderStore>((set) => ({
-  providers: [],
+  server: { name: 'Ollama', takesRoom: true, getsModels: true, wantsKey: false },
   models: [],
-  server: 'Ollama',
   modelsError: null,
   activeModelId: null,
-  loading: false,
   modelsLoading: false,
-
-  fetchProviders: async () => {
-    set({ loading: true });
-    try {
-      const providers = await invoke<Provider[]>('get_providers');
-      set({ providers, loading: false });
-    } catch (e) {
-      console.error('Failed to fetch providers:', e);
-      set({ loading: false });
-    }
-  },
-
-  updateProvider: async (id, data) => {
-    await invoke('update_provider', { id, input: data });
-    set((state) => ({
-      providers: state.providers.map((p) =>
-        p.id === id ? { ...p, ...data } : p
-      ),
-    }));
-  },
 
   setActiveModel: (modelId) => set({ activeModelId: modelId }),
 }));

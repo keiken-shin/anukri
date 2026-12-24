@@ -68,7 +68,8 @@ Give it the address in **Settings**, then **Models**. It finds out by itself whi
   Documents that were read already stay searchable, because it is the same model.
 - **Pictures and scans.** For llama.cpp, add the picture part of the model with `--mmproj`.
 - **Getting models.** Only Ollama can get a model from inside Anukri. In the others you add models yourself.
-- **Keys.** Anukri cannot send a key yet, so a server that asks for one does not work.
+- **Keys.** If the server asks for a key, set it in the same place. Windows keeps it in its Credential Manager, and Anukri sends it to that address only.
+  Over plain `http`, others on the network could read it. Use `https` for a server outside your own network.
 
 ## What leaves the PC
 

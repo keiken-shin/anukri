@@ -129,18 +129,6 @@ export interface GraphData {
 
 export type NodeCategory = 'ENTITY' | 'TOPIC' | 'DECISION' | 'ACTION' | 'QUESTION' | 'INSIGHT' | 'TOOL';
 
-export interface Provider {
-  id: string;
-  name: string;
-  type: ProviderType;
-  endpoint: string;
-  api_key?: string;
-  is_default: boolean;
-  config_json: string;
-  created_at: string;
-  updated_at: string;
-}
-
 export type ProviderType = 'ollama' | 'openai_compat' | 'lmstudio' | 'localai' | 'vllm';
 
 export interface Setting {
@@ -148,38 +136,20 @@ export interface Setting {
   value: string;
 }
 
-// ─── LLM Provider Interface ───────────────────────────────────────────────────
+// ─── Models and messages ───────────────────────────────────────────────────
 
-export interface OllamaModel {
-  name: string;
-  model: string;
-  modified_at: string;
-  size: number;
-  digest: string;
-  details: {
-    parent_model?: string;
-    format?: string;
-    family?: string;
-    families?: string[];
-    parameter_size?: string;
-    quantization_level?: string;
-  };
-}
-
+/** A chat model, as the screen shows it. */
 export interface ModelInfo {
   id: string;
   name: string;
   displayName: string;
-  provider: string;
-  providerId: string;
   size?: string;
   /** The size on the disk. */
   bytes?: number;
+  /** Tokens: what the server gives it, or what it could take. */
   contextLength?: number;
   vendor?: string;
-  pulledAt?: string;
-  isLocal: boolean;
-  isActive?: boolean;
+  /** Left out when the server does not say. */
   capabilities?: string[];
 }
 
@@ -192,56 +162,11 @@ export interface ToolCall {
   };
 }
 
-export interface ToolDefinition {
-  type: 'function';
-  function: {
-    name: string;
-    description: string;
-    parameters: {
-      type: 'object';
-      properties: Record<string, any>;
-      required?: string[];
-    };
-  };
-}
-
 export interface ChatMessage {
   role: 'user' | 'assistant' | 'system' | 'tool';
   content: string;
   images?: string[];
   tool_calls?: ToolCall[];
-}
-
-export interface ChatRequest {
-  model: string;
-  messages: ChatMessage[];
-  stream?: boolean;
-  tools?: ToolDefinition[];
-}
-
-export interface ChatResponse {
-  content: string;
-  model: string;
-  done: boolean;
-}
-
-export interface HealthCheckResult {
-  connected: boolean;
-  version?: string;
-  /** Which program it is: `Kind::name` in core/server.rs. */
-  server?: string;
-  error?: string;
-}
-
-export interface LLMProvider {
-  id: string;
-  name: string;
-  type: ProviderType;
-  endpoint: string;
-  isConnected(): Promise<boolean>;
-  healthCheck(): Promise<HealthCheckResult>;
-  listModels(): Promise<ModelInfo[]>;
-  chat(request: ChatRequest): Promise<ChatResponse>;
 }
 
 // ─── UI State Types ───────────────────────────────────────────────────────────

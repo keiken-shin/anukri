@@ -121,8 +121,11 @@ pub fn run() {
             core::models::model_advice,
             core::models::model_get,
             core::models::model_stop,
-            core::ollama::ollama_call,
-            core::server::find_servers,
+            core::jobs::ask_once,
+            core::provider::server_look,
+            core::provider::find_servers,
+            core::provider::key::server_key_set,
+            core::provider::key::server_has_key,
             // Sessions
             commands::sessions::get_sessions,
             commands::sessions::get_project_sessions,
@@ -176,8 +179,6 @@ pub fn run() {
             commands::settings::get_setting,
             commands::settings::set_setting,
             // Providers
-            commands::providers::get_providers,
-            commands::providers::update_provider,
             // Export
             commands::export::export_session_json,
             commands::export::export_session_markdown,

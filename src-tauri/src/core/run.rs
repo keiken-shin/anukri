@@ -27,7 +27,8 @@
 use crate::core::events::{self, RunEvent};
 use crate::core::{calibration, context};
 use crate::core::ledger;
-use crate::core::server;
+pub use crate::core::provider::ChatMessage;
+use crate::core::provider::{Ask, Piece, Server};
 use crate::core::{approval, permission, worktree};
 use crate::core::tools::{self, ToolContext};
 use crate::db::Database;
@@ -56,16 +57,6 @@ const DEFAULT_NUM_CTX: usize = 32_768;
 const TOOL_PREVIEW_CHARS: usize = 600;
 
 // ── wire types ────────────────────────────────────────────────────────────────
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ChatMessage {
-    pub role: String,
-    pub content: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub images: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tool_calls: Option<Value>,
-}
 
 #[derive(Debug, Deserialize)]
 pub struct StartRunInput {
@@ -203,11 +194,7 @@ struct ModelReply {
     cancelled: bool,
 }
 
-/// Accumulates Ollama's newline-delimited JSON stream.
-///
-/// Pulled out of the network code so the parsing can be tested on a fixed
-/// stream, which is where the `<think>` handling and the `done_reason` rule
-/// actually live.
+/// Puts the pieces of an answer together, with the reasoning in one block.
 #[derive(Default)]
 struct StreamAccumulator {
     reply: ModelReply,
@@ -217,71 +204,37 @@ struct StreamAccumulator {
 
 impl StreamAccumulator {
     /// Handle one piece. Returns the text to stream to the UI, if any.
-    fn push(&mut self, v: &Value) -> Option<String> {
-        let message = v.get("message");
-
+    fn push(&mut self, p: Piece) -> Option<String> {
         let mut emitted = String::new();
-
-        let thinking = message
-            .and_then(|m| {
-                m.get("thinking")
-                    .or_else(|| m.get("reasoning_content"))
-            })
-            .and_then(|t| t.as_str())
-            .filter(|t| !t.is_empty());
-
-        if let Some(t) = thinking {
+        if !p.thinking.is_empty() {
             if !self.thinking_open {
                 self.thinking_open = true;
                 emitted.push_str("<think>\n");
             }
-            emitted.push_str(t);
+            emitted.push_str(&p.thinking);
         }
-
-        let content = message
-            .and_then(|m| m.get("content"))
-            .and_then(|c| c.as_str())
-            .filter(|c| !c.is_empty());
-
-        if let Some(c) = content {
+        if !p.text.is_empty() {
             if self.thinking_open && !self.thinking_closed {
                 self.thinking_closed = true;
                 emitted.push_str("\n</think>\n\n");
             }
-            emitted.push_str(c);
+            emitted.push_str(&p.text);
         }
-
-        if let Some(calls) = message.and_then(|m| m.get("tool_calls")).and_then(|c| c.as_array()) {
-            self.reply.tool_calls.extend(calls.iter().cloned());
-        }
-
-        if let Some(n) = v.get("prompt_eval_count").and_then(|n| n.as_u64()) {
-            self.reply.prompt_tokens = Some(n);
-        }
-        if let Some(n) = v.get("eval_count").and_then(|n| n.as_u64()) {
-            self.reply.eval_tokens = Some(n);
-        }
-        if let Some(r) = v.get("done_reason").and_then(|r| r.as_str()) {
-            self.reply.done_reason = Some(r.to_string());
-        }
-
-        if v.get("done").and_then(|d| d.as_bool()).unwrap_or(false)
-            && self.thinking_open
-            && !self.thinking_closed
-        {
+        self.reply.tool_calls.extend(p.calls);
+        self.reply.prompt_tokens = p.read.or(self.reply.prompt_tokens);
+        self.reply.eval_tokens = p.wrote.or(self.reply.eval_tokens);
+        if p.end.is_some() {
+            self.reply.done_reason = p.end;
             // The stream ended while still inside the reasoning block. Close
             // the tag so the UI does not render the rest of the chat as
             // reasoning.
-            self.thinking_closed = true;
-            emitted.push_str("\n</think>\n");
+            if self.thinking_open && !self.thinking_closed {
+                self.thinking_closed = true;
+                emitted.push_str("\n</think>\n");
+            }
         }
-
         self.reply.display.push_str(&emitted);
-        if emitted.is_empty() {
-            None
-        } else {
-            Some(emitted)
-        }
+        (!emitted.is_empty()).then_some(emitted)
     }
 
     fn finish(self) -> ModelReply {
@@ -303,107 +256,29 @@ async fn stream_model_call(
 ) -> Result<ModelReply, String> {
     // The assembled system message goes in front on every step. It is held
     // apart from the history so that trimming old turns can never drop it.
-    let mut wire: Vec<ChatMessage> = Vec::with_capacity(messages.len() + 1);
-    if let Some(s) = system.filter(|s| !s.trim().is_empty()) {
-        wire.push(ChatMessage {
-            role: "system".into(),
-            content: s.to_string(),
-            images: None,
-            tool_calls: None,
-        });
-    }
-    wire.extend_from_slice(messages);
-
-    let mut body = json!({
-        "model": model_id,
-        "messages": wire,
-        "stream": true,
-        "options": { "num_ctx": num_ctx },
-    });
-    if !tool_defs.is_empty() {
-        body["tools"] = json!(tool_defs);
-    }
-
-    let client = reqwest::Client::builder()
-        .build()
-        .map_err(|e| format!("Could not build the HTTP client: {}", e))?;
-
-    // Another kind of server gets the same question in its own words, and its
-    // answer comes back as the lines Ollama would have sent (server.rs).
-    let mut pieces = (server::kind(endpoint).await != server::Kind::Ollama).then(server::Pieces::default);
-    let path = if pieces.is_some() { "v1/chat/completions" } else { "api/chat" };
-    if pieces.is_some() {
-        body = server::question(&body);
-    }
-
-    let request = client
-        .post(server::url(endpoint, path))
-        .json(&body)
-        .send();
-    let Some(sent) = or_cancelled(cancel, request).await else {
-        return Ok(ModelReply { cancelled: true, ..Default::default() });
+    let system = system.filter(|s| !s.trim().is_empty()).map(|s| ChatMessage::new("system", s));
+    let ask = Ask {
+        model: model_id.into(),
+        messages: system.into_iter().chain(messages.iter().cloned()).collect(),
+        tools: tool_defs.to_vec(),
+        room: num_ctx,
+        ..Default::default()
     };
-    let res = sent.map_err(|e| format!("Could not reach the model at {}: {}", endpoint, e))?;
-
-    if !res.status().is_success() {
-        let status = res.status();
-        let text = res.text().await.unwrap_or_default();
-        let detail = serde_json::from_str::<Value>(&text)
-            .ok()
-            .and_then(|v| server::reason(&v).map(String::from))
-            .unwrap_or_else(|| text.chars().take(300).collect());
-        return Err(format!("The model returned HTTP {}: {}", status, detail));
-    }
-
+    let server = Server::at(endpoint).await;
     let mut acc = StreamAccumulator::default();
-    // Bytes, not text: a chunk can end in the middle of a letter.
-    let mut buffer: Vec<u8> = Vec::new();
-    let mut res = res;
-    let mut take = |line: &[u8], acc: &mut StreamAccumulator| -> Result<(), String> {
-        let line = String::from_utf8_lossy(line);
-        let piece = match &mut pieces {
-            Some(p) => p.line(line.trim()),
-            None => serde_json::from_str(line.trim()).ok(),
-        };
-        let Some(piece) = piece else { return Ok(()) };
-        if let Some(why) = server::reason(&piece) {
-            return Err(format!("The model stopped: {}", why));
-        }
-        if let Some(text) = acc.push(&piece) {
+    let answer = server.stream(&ask, |piece| {
+        if let Some(text) = acc.push(piece) {
             events::emit(app, &RunEvent::Token { run_id: run_id.to_string(), text });
         }
-        Ok(())
-    };
-
-    loop {
-        let Some(next) = or_cancelled(cancel, res.chunk()).await else {
-            let mut reply = acc.finish();
-            reply.cancelled = true;
-            return Ok(reply);
-        };
-
-        let chunk = match next {
-            Ok(Some(c)) => c,
-            Ok(None) => break,
-            Err(e) => return Err(format!("The model stream broke: {}", e)),
-        };
-
-        buffer.extend_from_slice(&chunk);
-        while let Some(nl) = buffer.iter().position(|b| *b == b'\n') {
-            let line: Vec<u8> = buffer.drain(..=nl).collect();
-            take(&line, &mut acc)?;
-        }
+    });
+    let done = or_cancelled(cancel, answer).await;
+    let mut reply = acc.finish();
+    match done {
+        Some(Err(e)) => return Err(e),
+        Some(Ok(())) => {}
+        None => reply.cancelled = true,
     }
-
-    // Whatever is left with no trailing newline is still a line.
-    take(&buffer, &mut acc)?;
-    if let Some(end) = pieces.map(server::Pieces::end) {
-        if let Some(text) = acc.push(&end) {
-            events::emit(app, &RunEvent::Token { run_id: run_id.to_string(), text });
-        }
-    }
-
-    Ok(acc.finish())
+    Ok(reply)
 }
 
 // ── the loop ──────────────────────────────────────────────────────────────────
@@ -1238,7 +1113,7 @@ pub fn num_ctx_setting(db: &Database) -> usize {
 pub async fn helper_model(db: &Database, endpoint: &str, chat_model: &str) -> String {
     let chosen = ledger::setting(db, "extraction_model").filter(|m| !m.trim().is_empty());
     match chosen {
-        Some(m) if m != chat_model => crate::core::ollama::find_model(endpoint, &m).await.unwrap_or_else(|| chat_model.to_string()),
+        Some(m) if m != chat_model => Server::at(endpoint).await.find(&m).await.unwrap_or_else(|| chat_model.to_string()),
         _ => chat_model.to_string(),
     }
 }
@@ -1354,7 +1229,7 @@ pub async fn start_run(app: AppHandle, input: StartRunInput) -> Result<String, S
     let chat_model = input.model_id.clone();
     tauri::async_runtime::spawn(async move {
         // A server with a window of its own can have less room than was asked.
-        let room = or_cancelled(&cancel, server::room(&input.endpoint, &input.model_id)).await.flatten();
+        let room = or_cancelled(&cancel, async { Server::at(&input.endpoint).await.room(&input.model_id).await }).await.flatten();
         let num_ctx = room.map_or(num_ctx, |r| r.min(num_ctx));
         let outcome = drive(
             spawn_app.clone(),
@@ -1719,13 +1594,9 @@ mod tests {
     }
 
     fn lines(acc: &mut StreamAccumulator, raw: &[&str]) -> String {
-        let mut out = String::new();
-        for l in raw {
-            if let Some(t) = acc.push(&serde_json::from_str(l).unwrap_or_default()) {
-                out.push_str(&t);
-            }
-        }
-        out
+        use crate::core::provider::{ollama::Ollama, Crumbs, Provider};
+        let mut crumbs = Crumbs::default();
+        raw.iter().filter_map(|l| acc.push(Ollama.line(l, &mut crumbs).unwrap()?)).collect()
     }
 
     #[test]
@@ -1763,19 +1634,6 @@ mod tests {
             reply.display,
             "<think>\nLet me check. Still checking.\n</think>\n\nThe answer is 7."
         );
-    }
-
-    #[test]
-    fn the_older_reasoning_field_name_also_works() {
-        let mut acc = StreamAccumulator::default();
-        lines(
-            &mut acc,
-            &[
-                r#"{"message":{"reasoning_content":"hmm"}}"#,
-                r#"{"message":{"content":"ok"},"done":true}"#,
-            ],
-        );
-        assert_eq!(acc.finish().display, "<think>\nhmm\n</think>\n\nok");
     }
 
     #[test]

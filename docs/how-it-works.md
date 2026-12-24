@@ -39,12 +39,16 @@ The screen is React (`src/`). Everything else is Rust in the same program (`src-
 | Changes to a person's files | `permission.rs`, `approval.rs`, `worktree.rs`, `exec.rs`, `checks.rs`, `map.rs` |
 | Drafts, and the preview of model-written pages | `drafts.rs`, `canvas.rs` |
 | Sound, voice and dictation | `sound.rs`, `voice.rs`, `dictate.rs` |
-| The model server | `ollama.rs`, `models.rs`, and `server.rs` for those that speak the OpenAI format |
+| Model providers: Ollama, LM Studio, llama.cpp and others | `provider/` |
+| Small jobs for a model, and getting a model | `jobs.rs`, `models.rs` |
 
 ## Rules that hold
 
-**The model server.** The app speaks Ollama's language everywhere, also in what it saves.
-For any other server, `server.rs` turns the question into the OpenAI format, and the answer back. Nothing else may ask which kind it is, except to say its name.
+**Model providers.** Everything that can run a model goes through `provider/`.
+`Server` is what they share: the address, the key, sending a question and reading the answer.
+`Provider` is a trait with what can differ. Its defaults are the OpenAI format, so a new provider says only what it does in another way.
+To add one, implement the trait in its own file and put it in the list `ALL`.
+Nothing outside the folder asks which provider it is, only what it can do. The screen gets the same facts from `server_look`, and has no provider code of its own.
 
 **The prompt.** The window is 32,768 tokens, and a quarter of it is kept for the answer.
 A section goes in whole, or it stays out and is named. Only the conversation is shortened, one whole message at a time, and the start of it is then given as a summary.

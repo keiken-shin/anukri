@@ -13,7 +13,7 @@ export interface Server {
 
 /**
  * The other model servers that run on this computer (`find_servers` in
- * core/server.rs). `again`: look again when it changes, or every few seconds.
+ * core/provider/mod.rs). `again`: look again when it changes, or every few seconds.
  */
 export function useServers(again?: unknown, every?: number): Server[] {
   const host = useSettingsStore((s) => s.settings.ollama_host);

@@ -4,7 +4,8 @@
 //! asks for it, and shows how far it is. The screen can ask only for the
 //! models on the list here.
 
-use crate::core::ollama::DEFAULT_EMBED_MODEL;
+use crate::core::jobs::DEFAULT_EMBED_MODEL;
+use crate::core::provider::Server;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -86,7 +87,7 @@ fn graphics_memory() -> u64 {
 #[tauri::command]
 pub async fn model_advice(endpoint: String) -> Advice {
     let graphics = if is_here(&endpoint) { graphics_memory() } else { 0 };
-    Advice { chat: that_fits(graphics), search: SEARCH, search_here: crate::core::ollama::search_home(&endpoint, SEARCH.name).await.is_some(), graphics }
+    Advice { chat: that_fits(graphics), search: SEARCH, search_here: crate::core::jobs::search_home(&endpoint, SEARCH.name).await.is_some(), graphics }
 }
 
 /// What Ollama says while a model comes in: one JSON object on each line, and
@@ -128,7 +129,7 @@ pub async fn model_get(app: AppHandle, endpoint: String, name: String) -> Result
         return Err("A model is already on its way.".into());
     }
     STOP.store(false, Relaxed);
-    let done = get(&endpoint, offer, |got| {
+    let done = get(&Server::at(&endpoint).await, offer, |got| {
         let _ = app.emit(EVENT, Getting { name: offer.name, got: got.min(offer.bytes), size: offer.bytes });
     })
     .await;
@@ -141,7 +142,7 @@ pub fn model_stop() {
     STOP.store(true, Relaxed);
 }
 
-async fn get(endpoint: &str, offer: Offer, tell: impl Fn(u64)) -> Result<(), String> {
+async fn get(server: &Server, offer: Offer, tell: impl Fn(u64)) -> Result<(), String> {
     let lost = |e: reqwest::Error| {
         eprintln!("[models] {}: {}", offer.name, e);
         "The download stopped. Check that Ollama is running, then try again. It goes on where it stopped.".to_string()
@@ -149,7 +150,7 @@ async fn get(endpoint: &str, offer: Offer, tell: impl Fn(u64)) -> Result<(), Str
     tell(0);
     // At the end Ollama checks the whole file, and says nothing meanwhile.
     let client = reqwest::Client::builder().connect_timeout(Duration::from_secs(5)).read_timeout(Duration::from_secs(600)).build().map_err(lost)?;
-    let ask = client.post(format!("{}/api/pull", endpoint.trim_end_matches('/'))).json(&json!({ "model": offer.name }));
+    let ask = server.signed(client.post(format!("{}/api/pull", server.at))).json(&json!({ "model": offer.name }));
     let mut res = ask.send().await.map_err(lost)?;
     let mut reply = Reply::default();
     let mut told = std::time::Instant::now();
@@ -227,7 +228,7 @@ mod tests {
 
     #[test]
     fn a_model_counts_as_here_only_after_success() {
-        let ask = |body| tauri::async_runtime::block_on(get(&answers(body), SEARCH, |_| {}));
+        let ask = |body| tauri::async_runtime::block_on(get(&Server::with(&answers(body), &crate::core::provider::ollama::Ollama), SEARCH, |_| {}));
         assert_eq!(ask("{\"status\":\"pulling manifest\"}\n{\"status\":\"success\"}"), Ok(()));
         assert!(ask("{\"digest\":\"a\",\"completed\":4}\n").unwrap_err().contains("stopped early"));
         assert!(ask("{\"error\":\"file does not exist\"}\n").unwrap_err().contains("file does not exist"));

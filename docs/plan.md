@@ -27,15 +27,11 @@ git show <commit>:docs/specs/2026-11-23-local-harness-restructure.md
 
 ## Next
 
-- T9.88 One base for all model providers: a Rust trait, with one implementation for each format. **open, agreed 2026-12-19, not built.**
-  T9.79 took a shorter way: `server.rs` translates the OpenAI format to and from Ollama's, and eight places outside it still ask which kind of server it is.
-  The base takes those questions away: Ollama is one implementation, and the OpenAI format is the other, for LM Studio, llama.cpp, vLLM and Jan. Keys (T9.87) belong here.
 - T9.89 Cloud models, such as OpenAI and Claude, as providers. **open, not decided.**
   They need a key, and they get the questions and the passages from documents. That goes against the promise that everything stays home, so it would be off at first and clearly marked.
+  The base is ready for them (`provider/`): OpenAI needs only its address and a key, and Claude needs its own file.
 - T9.86 Try Anukri with the real LM Studio, and with vLLM and Jan. **open, before the release.**
   llama.cpp is tested for real. LM Studio is tested only with a stand-in that answers as its documents say.
-- T9.87 Send a key to a model server that asks for one. **open, not decided.**
-  Without it, such a server does not work, and Anukri says so. The key must be kept safe and never go into a log.
 - T9.81 Pictures of notes as a source in a workspace. **open.**
   A photo works in a chat, and a PDF of photos works everywhere. A JPG or PNG cannot be added to a workspace yet.
   A phone photo is large, so it must be made smaller and turned upright first.

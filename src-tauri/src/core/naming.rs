@@ -8,7 +8,7 @@
 
 use crate::core::events::{self, RunEvent};
 use crate::core::learn::visible_text;
-use crate::core::ollama;
+use crate::core::jobs;
 use crate::core::tools::ToolContext;
 use crate::db::Database;
 use rusqlite::params;
@@ -103,7 +103,7 @@ pub async fn after_answer(app: &AppHandle, db: &Database, run_id: &str, ctx: &To
         if !first_try(&id) {
             continue;
         }
-        let name = match ollama::chat_json(&ctx.endpoint, &ctx.helper_model, num_ctx, PROMPT, &text, schema.clone()).await {
+        let name = match jobs::chat_json(&ctx.endpoint, &ctx.helper_model, num_ctx, PROMPT, &text, schema.clone()).await {
             Ok(v) => clean(v["name"].as_str().unwrap_or_default()),
             // The first name stays. A name is a nicety, not worth an alert.
             Err(e) => {

@@ -82,6 +82,7 @@ export function ChatInput({
   const chatProject = useSessionStore((s) => s.sessions.find((x) => x.id === sessionId)?.project_id);
   const hasFolder = useProjectStore((s) => !!s.projects.find((p) => p.id === (projectId ?? chatProject))?.workspace_root?.trim());
   const modelsError = useProviderStore((s) => s.modelsError);
+  const wantsKey = useProviderStore((s) => s.server.wantsKey);
 
   const activeModelInfo = models.find((m) => m.id === selectedModelId);
   // Default to true if capabilities are unknown, to be safe/permissive
@@ -379,15 +380,16 @@ export function ChatInput({
           <AlertCircle />
           <AlertDescription className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <span>
-              Anukri cannot reach the program that runs your models, such as Ollama or LM Studio. Start it, then select
-              Try again. What you typed stays here.
+              {wantsKey
+                ? 'Your model server asks for a key. Set it in Settings, under Models. What you typed stays here.'
+                : 'Anukri cannot reach the program that runs your models, such as Ollama or LM Studio. Start it, then select Try again. What you typed stays here.'}
             </span>
             <span className="flex gap-2">
               <Button size="sm" variant="outline" onClick={onReloadModels} disabled={modelsLoading}>
                 {modelsLoading ? 'Trying...' : 'Try again'}
               </Button>
               <Button size="sm" variant="ghost" onClick={() => useUiStore.getState().openSettings('models')}>
-                Change the address
+                {wantsKey ? 'Set the key' : 'Change the address'}
               </Button>
             </span>
           </AlertDescription>

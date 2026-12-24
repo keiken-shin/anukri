@@ -382,7 +382,7 @@ pub async fn compact(
         target,
         block.content
     );
-    let out = crate::core::ollama::chat_once(endpoint, model, COMPACT_PROMPT, &user).await?;
+    let out = crate::core::jobs::chat_once(endpoint, model, COMPACT_PROMPT, &user).await?;
     let cleaned: String = out
         .lines()
         .map(str::trim)

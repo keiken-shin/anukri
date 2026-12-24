@@ -159,18 +159,19 @@ fn chat_models(db: &Database) -> Vec<String> {
 /// Else with the small model that only reads pictures of text.
 async fn read_scan(db: &Database, name: &str, scans: Vec<(usize, Vec<u8>)>) -> Result<Vec<Page>, String> {
     use base64::Engine;
-    use crate::core::ollama::{can_see, find_model, read_page, read_picture, OCR_MODEL};
+    use crate::core::jobs::{read_page, read_picture, OCR_MODEL};
     let ep = &endpoint(db);
+    let server = crate::core::provider::Server::at(ep).await;
     let mut reader = None;
     for model in chat_models(db) {
-        if can_see(ep, &model).await {
+        if server.can_see(&model).await {
             reader = Some(model);
             break;
         }
     }
     // The window of the chat, so the model is not loaded a second time.
     let num_ctx = crate::core::run::num_ctx_setting(db);
-    let only_reads = if reader.is_none() { find_model(ep, OCR_MODEL).await } else { None };
+    let only_reads = if reader.is_none() { server.find(OCR_MODEL).await } else { None };
     if reader.is_none() && only_reads.is_none() {
         return Err(format!(
             "\"{}\" is a scan: its pages are pictures. The model you chose cannot see pictures. Choose one that can in \
@@ -862,7 +863,7 @@ pub const MIN_SCORE: f32 = 0.35;
 pub fn embed_model(db: &Database) -> String {
     crate::core::ledger::setting(db, "embedding_model")
         .filter(|m| !m.trim().is_empty())
-        .unwrap_or_else(|| crate::core::ollama::DEFAULT_EMBED_MODEL.to_string())
+        .unwrap_or_else(|| crate::core::jobs::DEFAULT_EMBED_MODEL.to_string())
 }
 
 /// Whose documents a session can see: its project's, and its own.
@@ -926,7 +927,7 @@ pub async fn retrieve(
     if cands.is_empty() {
         return Ok(None);
     }
-    let q = crate::core::ollama::embed(endpoint, &model, &[query_text(question)]).await?;
+    let q = crate::core::jobs::embed(endpoint, &model, &[query_text(question)]).await?;
     let q = q.into_iter().next().ok_or("The embedding model returned nothing.")?;
     Ok(Some(rank(cands, &q, question, k, k.div_ceil(2).max(1), MIN_SCORE)))
 }
@@ -1014,7 +1015,7 @@ const EMBED_BATCH: usize = 16;
 fn endpoint(db: &Database) -> String {
     crate::core::ledger::setting(db, "ollama_host")
         .filter(|h| !h.trim().is_empty())
-        .unwrap_or_else(|| crate::core::ollama::DEFAULT_ENDPOINT.to_string())
+        .unwrap_or_else(|| crate::core::provider::ollama::HOME.to_string())
 }
 
 fn read_object_bytes(app: &tauri::AppHandle, id: &str) -> Result<Vec<u8>, String> {
@@ -1211,7 +1212,7 @@ async fn embed_and_store(db: &Database, object_id: &str, name: &str, pages: &[Pa
     let mut vectors = Vec::with_capacity(pieces.len());
     for batch in pieces.chunks(EMBED_BATCH) {
         let texts: Vec<String> = batch.iter().map(|c| embed_text(name, c)).collect();
-        vectors.extend(crate::core::ollama::embed(&ep, &model, &texts).await?);
+        vectors.extend(crate::core::jobs::embed(&ep, &model, &texts).await?);
     }
     if vectors.len() != pieces.len() {
         return Err("The embedding model returned the wrong number of results.".into());

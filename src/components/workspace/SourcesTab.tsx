@@ -5,9 +5,6 @@ import { open } from '@tauri-apps/plugin-dialog';
 import { invoke } from '@tauri-apps/api/core';
 import { readFile } from '@tauri-apps/plugin-fs';
 import { useProjectStore } from '@/stores/projectStore';
-import { useSettingsStore } from '@/stores/settingsStore';
-import { useProviderStore } from '@/stores/providerStore';
-import { providerRegistry } from '@/providers/registry';
 import { summarizeFile } from '@/services/sessionContext';
 import { helperModel } from '@/services/helperModel';
 import {
@@ -49,8 +46,6 @@ interface SourcesTabProps {
 
 export function SourcesTab({ project, files }: SourcesTabProps) {
   const { addProjectFile, deleteProjectFile, updateProjectFileMode, updateProjectFileSummary } = useProjectStore();
-  const { settings } = useSettingsStore();
-  const { providers } = useProviderStore();
 
   const [summarizing, setSummarizing] = useState<Record<string, boolean>>({});
   const [expandedSummary, setExpandedSummary] = useState<Record<string, boolean>>({});
@@ -81,19 +76,7 @@ export function SourcesTab({ project, files }: SourcesTabProps) {
 
   const handleSummarize = async (file: ProjectFile) => {
     if (summarizing[file.id]) return;
-    
-    // The seeded row's id is `provider-ollama-default`, never `ollama`, so the
-    // old lookup by id always failed. Pick the provider the way the chat does.
-    const defaultProvider = providers.find((p) => p.is_default) || providers[0];
-    if (!defaultProvider) {
-      toast.error('No model server set up', { description: 'Add its address in Settings, under Models.' });
-      return;
-    }
-    
-    // The same address as the chat: on a team setup Ollama runs on another
-    // machine, and a localhost fallback would miss it.
-    const ollamaProvider = providerRegistry.createOllama(defaultProvider.id, settings.ollama_host || defaultProvider.endpoint);
-    
+
     const model = helperModel();
     if (!model) {
       toast.error('No model chosen', { description: 'Choose a default model in Settings, under Models.' });
@@ -107,7 +90,7 @@ export function SourcesTab({ project, files }: SourcesTabProps) {
       const text =
         (await invoke<string | null>('get_document_text', { objectId: file.object_id })) ??
         (await invoke<string>('read_object_text', { id: file.object_id }));
-      const summary = await summarizeFile(text, ollamaProvider, model);
+      const summary = await summarizeFile(text, model);
       if (summary) {
         await updateProjectFileSummary(project.id, file.id, summary);
         setExpandedSummary(prev => ({ ...prev, [file.id]: true }));
