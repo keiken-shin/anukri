@@ -107,6 +107,7 @@ Known limits today:
 - Without a graphics card, answers are slow: even the smallest model needs about half a minute before the first word.
 - If the document search fails (for example while Ollama is still starting), the app tries again, and then the answer says the documents could not be searched this time. Ask again.
 
+- [The website](site/): the walk, the guide and the film. `npm run site` builds it, and `npm run site:check` tests it in a real browser.
 - [The plan](docs/plan.md): every open task, and what we left out on purpose.
 - [How Anukri works](docs/how-it-works.md): for people who change the code.
 - [Model tests](docs/model-tests.md): which models we tried, and how well they did.

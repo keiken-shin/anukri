@@ -1,0 +1,277 @@
+// Tests the built website in a real browser. Run: npm run site && node site/check.mjs [part of a test name]
+// The pictures go to site/.check, so you can look at them.
+import { mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { chromium } from 'playwright';
+import { preview } from 'vite';
+
+const root = new URL('dist/', import.meta.url), shots = new URL('.check/', import.meta.url).pathname.slice(1);
+mkdirSync(shots, { recursive: true });
+const server = await preview({ configFile: new URL('vite.config.js', import.meta.url).pathname.slice(1), preview: { port: 4179, host: '127.0.0.1' }, logLevel: 'error' });
+const url = server.resolvedUrls.local[0];
+const browser = await chromium.launch({ channel: 'msedge', args: ['--enable-gpu', '--use-angle=d3d11'] });
+
+let bad = 0;
+const ok = (name, good, more = '') => {
+  if (!good) bad++;
+  console.log(good ? 'ok  ' : 'BAD ', name, more);
+};
+async function open(width, height, options = {}, hash = '') {
+  const p = await browser.newPage({ viewport: { width, height }, ...options });
+  p.on('pageerror', (e) => ok(`no error in the page at ${width}`, false, e.message));
+  p.on('response', (r) => r.status() > 399 && ok('every file is there', false, r.url()));
+  await p.goto(url + hash);
+  await p.waitForSelector(hash ? '#title:not(:empty)' : 'html[data-ready]', { timeout: 15000 });
+  return p;
+}
+const shot = (p, name) => p.screenshot({ path: `${shots}${name}.jpg`, type: 'jpeg', quality: 82 });
+/** Waits until it is true, for 8 seconds at most. */
+const soon = (p, f, arg) => p.waitForFunction(f, arg, { timeout: 8000 }).then(() => true, () => false);
+const at = (p) => p.evaluate(() => Math.round(walk.at()));
+const go = async (p, i, wait = 1300) => {
+  await p.evaluate((k) => scrollTo({ top: k * 1.5 * innerHeight, behavior: 'instant' }), i);
+  await p.waitForTimeout(wait);
+};
+
+const TESTS = {
+  async walk() {
+    const p = await open(1440, 860);
+    await p.mouse.move(700, 400);
+    for (let i = 0; i < 13; i++) {
+      await p.mouse.wheel(0, 100);
+      await p.waitForTimeout(30);
+    }
+    await p.waitForTimeout(1500);
+    ok('the wheel walks to Ask', (await at(p)) === 1);
+    const first = await p.textContent('#q');
+    await p.click('#next');
+    ok('another question', (await p.textContent('#q')) !== first);
+    await p.click('#next');
+    await p.click('#next');
+    await p.waitForTimeout(900);
+    ok('the note comes', await p.evaluate(() => document.querySelector('#page img')?.naturalWidth > 0));
+    await go(p, 2);
+    await p.click('#play');
+    await p.waitForTimeout(1700);
+    ok('a word is spoken', (await p.textContent('#word')) !== 'Listen.');
+    await p.click('#play');
+    ok('it stops', (await p.textContent('#play')) === 'Play a lecture');
+    await go(p, 3);
+    const out = () => p.evaluate(() => document.querySelector('.words button').classList.contains('out'));
+    await p.click('#back');
+    ok('back one version', !(await out()));
+    await p.click('.words .out');
+    ok('press the words', await out());
+    await p.close();
+  },
+  async paper() {
+    const p = await open(1440, 860);
+    await go(p, 4, 2600);
+    const a = await p.locator('#paper').boundingBox();
+    await p.mouse.move(a.x + 60, a.y + 80);
+    await p.mouse.down();
+    await p.mouse.move(a.x + 700, a.y + 120, { steps: 12 });
+    await p.mouse.up();
+    ok('the letter comes back', await soon(p, (a) => { const b = document.querySelector('#paper').getBoundingClientRect(); return Math.hypot(a.x - b.x, a.y - b.y) < 30; }, a));
+    await go(p, 5, 1600);
+    await p.hover('#take');
+    await p.waitForTimeout(500);
+    ok('one eye opens', await p.evaluate(() => walk.cat.open[0] === 1));
+    await p.click('#nav a[href="#listen"]');
+    await p.waitForTimeout(2600);
+    ok('the menu walks back', (await at(p)) === 2);
+    await p.close();
+  },
+  async guide() {
+    const p = await open(1440, 860);
+    await p.click('#nav a[href="#guide"]');
+    ok('the guide opens', await soon(p, () => document.querySelector('#list').checkVisibility()));
+    await p.fill('#find', 'where do my documents go');
+    ok('search finds', (await p.locator('#found a').count()) > 0, await p.textContent('#found b'));
+    await p.fill('#find', 'zebra');
+    ok('search is honest', (await p.textContent('#found')).includes('do not guess'));
+    await p.fill('#find', 'handwriting');
+    await p.click('#found a');
+    await p.waitForTimeout(300);
+    ok('a hit opens its topic', (await p.locator('#chapters .open').count()) === 1, await p.textContent('#title'));
+    await p.goBack();
+    ok('back goes to the list', await p.isVisible('#list'));
+    await p.click('#nav a[href="#write"]');
+    await p.waitForTimeout(900);
+    ok('back to the walk', (await at(p)) === 3 && (await p.isHidden('#book')));
+    await p.close();
+  },
+  async topics() {
+    const p = await open(1440, 860, {}, '#guide');
+    const ids = await p.$$eval('#chapters article', (l) => l.map((a) => a.id)), wrong = [];
+    for (const id of ids) {
+      await p.evaluate((h) => (location.hash = h), id);
+      await p.waitForTimeout(60);
+      wrong.push(...(await p.evaluate((id) => {
+        const o = [], q = (s) => [...document.querySelectorAll(s)], now = q('#topics [aria-current]');
+        if (now.length !== 1 || now[0].hash !== `#${id}`) o.push('mark');
+        if (!now[0]?.checkVisibility()) o.push('closed group');
+        if (!document.querySelector('#art').complete) o.push('art');
+        const t = document.querySelector('#title').getBoundingClientRect(), a = document.querySelector('#art').getBoundingClientRect(), nav = document.querySelector('#nav').getBoundingClientRect();
+        if (t.top < nav.bottom || t.right > a.left) o.push('title');
+        if (document.documentElement.scrollWidth > innerWidth) o.push('wide');
+        for (const l of q('#chapters .open a[href^="#"]')) if (!document.getElementById(l.hash.slice(1)) && !['#brand', '#film'].includes(l.hash)) o.push(`dead link ${l.hash}`);
+        return o.map((x) => `${id}: ${x}`);
+      }, id)));
+    }
+    ok(`${ids.length} topics, each marked, no dead link`, ids.length > 25 && !wrong.length, wrong.join(', '));
+    await p.click('#turn a.before');
+    ok('the topic before', (await p.evaluate(() => location.hash.slice(1))) === ids.at(-2));
+    await p.evaluate(() => (location.hash = 'guide-workspaces'));
+    await p.waitForTimeout(700);
+    await shot(p, 'topic');
+    await p.evaluate(() => (location.hash = 'guide-tests'));
+    await p.waitForTimeout(500);
+    const y = () => p.evaluate(() => document.querySelector('#perch').getBoundingClientRect().top - document.querySelector('#topics').getBoundingClientRect().top);
+    const before = await y();
+    await p.click('#topics .parts a >> nth=2');
+    await p.waitForTimeout(700);
+    ok('the cat walks to the part', (await y()) > before + 40, await p.evaluate(() => location.hash));
+    await shot(p, 'part');
+    await p.close();
+    const d = await open(1440, 860, {}, '#guide-how/the-idea');
+    ok('a part has its own address', (await d.textContent('#title')) === 'How it works');
+    await d.close();
+  },
+  async phone() {
+    const p = await open(360, 740, { hasTouch: true }, '#guide-sources');
+    ok('a link starts at the title', await p.evaluate(() => scrollY === 0));
+    ok('no empty line in the guide', !(await p.evaluate(() => [...document.querySelectorAll('#chapters li')].filter((l) => /\.$/.test(l.textContent.trim()) && l.querySelector('strong')?.textContent.trim() === l.textContent.trim()).map((l) => l.textContent).join())));
+    ok('the list is closed', await p.isHidden('#topics'), await p.textContent('#where'));
+    await shot(p, 'phone-topic');
+    await p.click('#where');
+    ok('the list opens', await p.isVisible('#topics'));
+    await p.waitForTimeout(600);
+    await shot(p, 'phone-list');
+    await p.click('#topics a[href="#guide-scans"]');
+    await p.waitForTimeout(200);
+    ok('it closes on a choice', (await p.isHidden('#topics')) && (await p.textContent('#title')) === 'Scans and handwriting');
+    await p.evaluate(() => (location.hash = 'guide-tests'));
+    await p.waitForTimeout(200);
+    ok('no name is broken in a table', await p.evaluate(() => [...document.querySelectorAll('.open td code')].every((c) => c.getClientRects().length === 1)));
+    await p.evaluate(() => document.querySelector('#chapters .open .scroll').scrollIntoView({ block: 'center' }));
+    await shot(p, 'phone-table');
+    await p.click('#where');
+    await p.evaluate(() => scrollBy(0, 200));
+    await p.waitForTimeout(200);
+    ok('the bar stays when the list is open', await p.evaluate(() => { const r = document.querySelector('#where').getBoundingClientRect(); return r.top >= 50 && r.height <= 53 && !!document.elementFromPoint(100, r.top + 20).closest('#where'); }));
+    const wide = [];
+    for (const h of ['guide', 'guide-tests', 'guide-settings', 'guide-build', 'brand', 'film']) {
+      await p.evaluate((x) => (location.hash = x), h);
+      await p.waitForTimeout(250);
+      if (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)) wide.push(h);
+      if (h === 'guide' || h === 'film') await shot(p, `phone-${h}`);
+    }
+    ok('nothing is cut at 360', !wide.length, wide.join());
+    await p.close();
+  },
+  async pages() {
+    const p = await open(1440, 860, {}, '#guide');
+    await p.waitForTimeout(600);
+    await shot(p, 'guide');
+    await p.click('#nav a[href="#brand"]');
+    await p.fill('#pull', '100');
+    await p.dispatchEvent('#pull', 'input');
+    ok('the logo folds to its eyes', (await p.textContent('#logot')) === 'Then only the eyes.');
+    ok('all icons', (await p.locator('#icons svg').count()) > 80, await p.locator('#icons svg').count());
+    await p.click('#nav a[href="#film"]');
+    await p.waitForTimeout(300);
+    ok('the film is whole in the window', await p.evaluate(() => { const r = document.querySelector('#movie').getBoundingClientRect(); return r.top > 0 && r.bottom < innerHeight; }));
+    await shot(p, 'film');
+    await p.evaluate(() => (document.querySelector('#movie').muted = true));
+    await p.click('#start');
+    await p.waitForTimeout(900);
+    const long = await p.evaluate(() => { const m = document.querySelector('#movie'); return m.currentTime > 0.2 && m.duration; });
+    ok('the film plays', long > 60 && long < 100, long);
+    await p.click('#nav a[href="#guide"]');
+    ok('the film stops when you go', await soon(p, () => document.querySelector('#movie').paused));
+    await p.close();
+  },
+  async keys() {
+    const p = await open(1280, 720);
+    for (let i = 0; i < 3; i++) {
+      await p.keyboard.press('ArrowRight');
+      await p.waitForTimeout(1500);
+    }
+    ok('arrow keys', (await at(p)) === 3);
+    await p.keyboard.press('Tab');
+    ok('Tab stays in the window', await p.evaluate(() => { const r = document.activeElement.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0; }));
+    await p.evaluate(() => (location.hash = 'guide-chat'));
+    await p.focus('#topics summary');
+    await p.keyboard.press('Enter');
+    ok('the list works with keys', await p.isVisible('#topics a[href="#guide-begin"]'));
+    await p.close();
+  },
+  async still() {
+    const p = await open(1440, 860, { reducedMotion: 'reduce' });
+    for (const i of [0, 1, 4, 5]) await go(p, i, 250);
+    ok('less motion', (await at(p)) === 5);
+    await p.close();
+  },
+  async speed() {
+    const p = await open(1440, 860);
+    const f = await p.evaluate(() => new Promise((done) => {
+      let n = 0;
+      const t = performance.now(), step = () => {
+        n++;
+        const s = (performance.now() - t) / 5000;
+        scrollTo({ top: s * 7.5 * innerHeight, behavior: 'instant' });
+        if (s < 1) requestAnimationFrame(step);
+        else done(n / 5);
+      };
+      step();
+    }));
+    ok('speed', f > 50, `${f} pictures a second`);
+    await p.close();
+  },
+  async words() {
+    const files = ['index.html', ...readdirSync(new URL('assets/', root)).filter((f) => /\.(js|css)$/.test(f)).map((f) => `assets/${f}`)];
+    const text = files.map((f) => readFileSync(new URL(f, root), 'utf8')).join('');
+    ok('no long dashes', !/[\u2013\u2014]/.test(text), text.match(/.{30}[\u2013\u2014].{20}/)?.[0] ?? '');
+    ok('no private folder', !/C:\\+Users/i.test(text));
+    ok('the film is small enough', statSync(new URL('film/anukri-film.mp4', root)).size < 15e6);
+  },
+};
+
+// No words over each other and none outside the window, at each stop
+for (const [w, h] of [[1280, 720], [1920, 1080], [1024, 768], [1366, 640], [700, 900], [390, 780], [360, 640], [844, 390]]) {
+  TESTS[`size ${w}x${h}`] = async () => {
+    const p = await open(w, h), out = [];
+    for (let i = 0; i < 6; i++) {
+      await go(p, i, 1500);
+      out.push(...(await p.evaluate((i) => {
+        const stop = document.querySelectorAll('.stop')[i], o = [], nav = document.querySelector('#nav').getBoundingClientRect().top;
+        const boxes = [...stop.querySelectorAll('.big,.mid,.low,.side,.sheet,#paper')].filter((e) => e.offsetWidth).map((e) => {
+          const words = document.createRange(), x = e.getBoundingClientRect();
+          words.selectNodeContents(e);
+          const r = e.matches('.sheet,#paper') ? x : words.getBoundingClientRect();
+          return { n: e.className || e.id, l: r.left, r: r.right, t: x.top, b: x.bottom };
+        });
+        for (const e of boxes) if (e.l < -1 || e.r > innerWidth + 1 || e.t < -1 || e.b > nav + 1) o.push(`${stop.id} ${e.n} out`);
+        boxes.forEach((a, k) => boxes.slice(k + 1).forEach((c) => {
+          if (Math.min(a.r, c.r) - Math.max(a.l, c.l) > 3 && Math.min(a.b, c.b) - Math.max(a.t, c.t) > 6) o.push(`${stop.id} ${a.n}/${c.n}`);
+        }));
+        if (document.documentElement.scrollWidth > innerWidth) o.push(`${stop.id} wide`);
+        return o;
+      }, i)));
+      if (w === 1280 || w === 390) await shot(p, `stop-${w}-${i}`);
+    }
+    ok(`${w}x${h}`, !out.length, out.join(', '));
+    await p.close();
+  };
+}
+
+const want = process.argv[2];
+const run = Object.entries(TESTS).filter(([name]) => !want || name.includes(want));
+// Speed is measured alone, so the other pages do not slow it down
+const one = ([name, test]) => test().catch((e) => ok(name, false, e.message.split('\n')[0]));
+await Promise.all(run.filter(([n]) => n !== 'speed').map(one));
+for (const t of run.filter(([n]) => n === 'speed')) await one(t);
+await browser.close();
+await new Promise((r) => server.httpServer.close(r));
+console.log(bad ? `${bad} BAD` : 'ALL OK');
+process.exit(bad ? 1 : 0);

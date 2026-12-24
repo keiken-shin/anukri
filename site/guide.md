@@ -1,0 +1,291 @@
+=== what | Begin | home | What Anukri is
+Anukri is a desktop app for reading and writing with confidential documents.
+You ask questions about long documents, such as contracts, reports, manuals and books, and the answer says which file and page it came from.
+Then you write new documents from them, and save the result as Word, Markdown or PDF.
+
+It works with language models that you run yourself, on your own computer or on one shared server for a team.
+Your chats and documents stay in a database on your computer.
+
+It makes three promises:
+
+- **Private.** Nothing goes out except to the model server that you set. The web is off until you turn it on in a chat.
+- **Grounded.** A claim in an answer can be traced to a file, a page and a passage.
+- **Honest.** You can see how much the model can hold, what it was given, and what was left out.
+
+=== begin | Begin | door | Install and first start
+You need Windows and a program that runs models.
+[Ollama](https://ollama.com) is the easiest one: when it has no model yet, Anukri offers one that fits your graphics card, and the small one that searches documents.
+
+1. Install Ollama and start it.
+2. Get Anukri from [GitHub](https://github.com/keiken-shin/anukri).
+3. Open it. A cat paints your way in and asks four short things: your name, the look, the model, and how much Anukri may help.
+
+You can see the first start again at any time in **Settings**, under **About Anukri**.
+
+> The ready-made installer for everyone is not out yet. Until then, you build the app from its source: see [Build it yourself](#guide-build).
+
+=== first | Begin | cup | Your first question
+1. Press `Ctrl+N` for a new chat.
+2. Drop a PDF, a Word file or a spreadsheet on the message box.
+3. Ask in your own words, for example "May I keep a cat?"
+4. Click a yellow number in the answer. The file opens at that page, with the closest sentence marked.
+5. Press `J` and `K` to go to the next source and back.
+6. Press `Ctrl+S` to save the answer as a Word file.
+
+If the answer is not in your files, Anukri says so.
+
+=== documents | Read | books | Documents
+Anukri reads PDF, Word, Excel, text and Markdown files, pictures, videos and recordings.
+Put them in one chat, or in a workspace where all its chats can use them.
+
+**How a long document is read**
+
+There is no page limit to think about.
+A long document is cut into passages, and only the passages that match your question go to the model.
+The search uses the meaning and also rare shared words, so a name or a number is found even when you say it in another way.
+
+**In a workspace, you choose for each file**
+
+| Choice | What it does |
+|---|---|
+| Whole file | The whole file goes into every chat in this workspace. Good for a short file that always matters. |
+| Passages | Only the passages that match each question go in. Best for long documents. |
+| Only when asked | Never sent on its own. It can still be searched when you ask. |
+
+A file can also have a short summary. You can look at it, and make it again.
+
+**Good to know**
+
+- Of a very long question, only the first 2,000 characters are used to search the documents.
+- A JPG or PNG works in a chat, but cannot be added to a workspace yet. A PDF of photos works everywhere.
+
+=== sources | Read | glass | Sources and proof
+Every claim in an answer can carry a numbered source.
+Click the number, and the page opens beside the chat with the closest sentence marked.
+
+- `J` and `K` go to the next claim and the one before.
+- "Open the file" opens the real file at that page.
+- After each answer, Anukri checks without a model that every number and every quotation is real.
+- When two versions of a document disagree, the newer version comes first.
+
+A small model forgets the numbers more often than a big one. See [How well the models do](#guide-tests).
+
+=== scans | Read | letters | Scans and handwriting
+Scanned PDFs and handwritten pages are read page by page, by the chat model itself when it can see pictures.
+If yours cannot, get `glm-ocr` in Ollama, and Anukri uses it for scans.
+
+In our tests, the smallest model read a clear English handwriting with 1% wrong letters, and a quick pen with 2%.
+
+> Do not trust it with handwriting in Indian scripts. No model that we tried can read it, and some write fluent text that is not on the page.
+
+=== listen | Read | radio | Recordings, videos and your voice
+Add a video or a recording, and Anukri listens to it on your computer.
+A source from it plays from the moment the words were said.
+It hears the words of a video, and it does not look at the picture.
+
+**Talk instead of type**
+
+Press `Ctrl+M`, speak, and press `Enter` when you are done.
+Your words are written in the message box, and you read them before you send them.
+The sound is deleted when your words are written.
+`Esc` stops, and throws it away.
+
+**The voice pack**
+
+Both need the voice pack. The app gets it once, when you ask for it (up to 1.3 GB).
+It works on Windows computers with an Intel or AMD processor.
+In **Settings**, under **Voice**, you choose the microphone and the language that you speak.
+
+=== chat | Work | chair | Chats
+- `Enter` sends, and `Shift+Enter` makes a new line.
+- You can edit a message that you sent, and go back to the older version.
+- You can stop an answer while it is written.
+- `Ctrl+K` finds a chat, a workspace or a draft.
+- A chat gets its name by itself. You can change it.
+- Code is colored, and formulas in LaTeX are drawn.
+- When a chat gets long, its oldest messages are summarized, so its start is not forgotten.
+
+**What Anukri has in mind**
+
+The small meter in the message box shows how many pages of room are left.
+Click it to see what the model was given: the rules, your notes, the talk so far, and the passages from your documents.
+It also shows what was left out, and why.
+
+**Ways to begin**
+
+A new chat offers four starts: summarize a document, compare two versions, turn notes into a document, and explain an error.
+You choose what the start page shows: the cat, these starts, recent chats, recent drafts and workspaces.
+
+=== workspaces | Work | home | Workspaces
+A workspace is a place for one piece of work. It keeps its chats, files, instructions and notes together.
+New chats in it see short summaries of the earlier ones.
+
+When you make one, you choose:
+
+| | What it means |
+|---|---|
+| Shared | Anukri already knows you here, and what it learns helps in your other chats too. |
+| Isolated | It starts fresh, with notes and a graph of its own. Nothing comes in, nothing goes out. |
+
+You can change your mind later, in the settings of the workspace.
+There you also write its instructions: the goal, the voice and the limits. Every chat in it follows them.
+
+**Archive**
+
+A chat or a workspace that is done can go to the archive.
+It is put away, not gone. Open it there to read it, or take it out again.
+
+=== notes | Work | letters | Notes and the graph
+**Notes** are the little things worth remembering, so you never have to say them twice: who you are, and where your work stands.
+They go into every chat.
+
+- Write your own on the **Notes** page.
+- Press "Remember this" under a message.
+- Or let Anukri note things down as you talk. You can undo each note, and you can turn this off.
+
+Each note has a size limit, and an older version can be restored.
+
+**The graph** shows how names, decisions and next steps from your chats connect.
+It fills itself, and a new chat gets the parts that fit its question.
+You can add an idea by hand, and look at the graph of one workspace or of everything that is shared.
+
+=== drafts | Work | ink | Drafts
+Use a draft for anything longer than an answer: a report, a procedure, an email, a page or a script.
+It opens beside the chat.
+
+- Ask for a change, or edit it yourself. Anukri is told which lines you changed.
+- Every version is kept. Look at an old one, or show what changed.
+- A draft stays, even when you delete its chat.
+- Save a document as Word (with real headings, lists and tables), as Markdown, or as PDF. Code is saved as its own file.
+
+=== diagrams | Work | paints | Diagrams
+Ask for steps, a mind map or a timeline, and Anukri draws it.
+Change its text by hand, and the picture follows.
+Then copy the picture into Word or PowerPoint, or save it.
+
+- A small model can draw a wrong step as neatly as a right one. Look at it before you use it.
+- A document that you save still holds the text of a diagram, not the picture. Copy the picture for now.
+
+=== folders | Work | books | A folder of your own
+Link a folder to a workspace, and its files are read where they are. "Sync now" picks up new and edited ones.
+
+You choose what Anukri may do there: **Read only** or **Can edit**.
+With "Can edit", the change is made in a copy first. You see the difference and say yes or no. Only then your file changes.
+Commands run without a shell. Some are allowed, some ask first, and some never run.
+
+Videos in a linked folder are left out, because reading a folder of them can take hours.
+
+=== personas | Work | cup | Personas
+A persona is a voice with rules of its own, for example a kind editor who writes short sentences and never uses a hard word.
+You give it a name, a picture and instructions.
+Choose one as the default, or let a workspace have its own.
+
+=== web | Work | radio | The web
+The web is off in every new chat.
+Turn it on in the message box, and in that chat Anukri can search, open links, and read what is said in a YouTube video.
+The search words go to DuckDuckGo, and a link is read from its own site.
+
+=== incognito | Work | window | Incognito chats
+An incognito chat is in no list, no notes and no graph.
+It is deleted with its files when you end it, when you close the app, or at the next start.
+
+=== settings | Work | key | Every setting
+@@settings@@
+
+=== shortcuts | Work | lamp | Shortcuts
+@@shortcuts@@
+
+=== models | Run it | stove | Which model fits
+| Memory on your graphics card | Model | It needs, with the search model |
+|---|---|---|
+| 6 GB | `qwen3.5:4b` | 5.0 GB |
+| 8 GB (tight) or 12 GB | `qwen3.5:9b` | 7.4 GB |
+| 24 GB | `qwen3.8:27b` | 16.8 GB |
+
+The search in documents needs one more small model, `qwen3-embedding:0.6b`. It takes 1.1 GB.
+Without a graphics card it works, but it is slow: even the smallest model needs about half a minute before the first word.
+
+**How much it reads at once**
+
+@@tests:How long the prompt can be@@
+
+=== team | Run it | house | One server for a team
+@@setup:Setting up Anukri for a team@@
+
+@@setup:1. The GPU server@@
+
+**Each PC**
+
+1. Install Anukri and go through the first start. On the page about models, click **My models run on another computer**.
+2. Type the name of the server and click **Connect**. Without a port, Anukri tries the usual ones. If the server asks for a key, the page asks for it too.
+3. Click the chat model, then **Next**.
+
+=== servers | Run it | lamp | Other model servers
+@@setup:Other model servers@@
+
+> llama.cpp is tested for real. LM Studio, vLLM and Jan are not tested with the real programs yet.
+
+=== privacy | Trust | window | What goes out, and when
+@@setup:What leaves the PC@@
+
+=== data | Trust | door | Your data: copy it, delete it
+Everything is in one folder on your computer: `%APPDATA%\com.anukri.app`.
+The file `anukri.db` holds your chats, notes, drafts and settings, and the folder `objects` holds the files that you added.
+
+- **Copy it.** Close Anukri and copy that folder.
+- **Delete parts of it.** In **Settings**, under **Privacy and data**, you can delete all chats, all files, all drafts, or all notes and the graph.
+- **Start like new.** This also deletes your workspaces, personas and settings. Your models, the voice pack and the files in your linked folders stay.
+
+What you delete is gone for good. If you may want it back, make a copy of the folder first.
+
+=== limits | Trust | cup | Known limits
+Anukri is early. These are the limits that we know today:
+
+- The installer is not signed yet, so Windows can show a warning.
+- It is made for Windows. There is no Mac or Linux version to download.
+- The voice pack needs an Intel or AMD processor.
+- Without a graphics card, answers are slow.
+- When several people ask one server at the same time, they wait for each other.
+- It is not yet tested with a screen reader.
+- If the search in documents fails, for example while Ollama is still starting, the app tries again. Then the answer says that the documents could not be searched. Ask again.
+
+**Left out on purpose**
+
+- No usage data and no crash reports.
+- The model does not move your mouse. Small models are not reliable enough for it, and a wrong click does harm.
+- No second model that judges the answers. In our test it did not make them better.
+
+=== how | Under the floor | lamp | How it works
+@@how:The idea@@
+
+@@how:Four principles@@
+
+@@how:Rules that hold@@
+
+=== decisions | Under the floor | key | Decisions
+@@how:Decisions@@
+
+=== tests | Under the floor | glass | How well the models do
+@@tests:Questions about documents@@
+
+**Diagrams**
+
+@@tests:Diagrams@@
+
+**Scans and handwriting**
+
+@@tests:Reading scans and handwriting@@
+
+**What makes a local model reliable**
+
+@@tests:What makes a local model reliable@@
+
+=== build | Under the floor | stove | Build it yourself
+@@readme:Getting started@@
+
+=== license | Under the floor | letters | License and parts
+@@readme:License@@
+
+**Built with**
+
+@@readme:Built with@@

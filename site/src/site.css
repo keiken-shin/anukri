@@ -1,0 +1,458 @@
+@import '@fontsource/baloo-2/latin-500.css';
+@import '@fontsource/baloo-2/latin-600.css';
+@import '@fontsource/baloo-2/devanagari-600.css';
+@import '@fontsource/atkinson-hyperlegible-next/latin-400.css';
+@import '@fontsource/atkinson-hyperlegible-next/latin-600.css';
+
+/* The walk.
+   --u is one unit of the logo box of the giant cat. All type comes from it: big, mid, small.
+   --m is the one left edge, --g the one ground. walk.js sets them for each window. */
+:root {
+  --say: 'Baloo 2', sans-serif;
+  --read: 'Atkinson Hyperlegible Next', system-ui, sans-serif;
+  color-scheme: light;
+  --ink: #202065;
+  --u: 36px;
+  --big: calc(2.8*var(--u));
+  --mid: max(24px,calc(.9*var(--u)));
+  --small: max(17px,calc(.55*var(--u)));
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  color: var(--ink);
+  font: 400 var(--small)/1.45 var(--read);
+  -webkit-font-smoothing: antialiased;
+  margin: 0;
+}
+h1, h2, h3, p {
+  margin: 0;
+}
+a {
+  color: inherit;
+}
+button {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+::selection {
+  color: #ffd25e;
+  background: #202065;
+}
+:focus-visible {
+  outline-offset: 5px;
+  border-radius: 4px;
+  outline: 3px solid;
+}
+:root:has(.walk) {
+  scrollbar-width: none;
+}
+.walk {
+  overflow-x: hidden;
+}
+#field, #world, #ink, #nav {
+  position: fixed;
+}
+#field, #ink {
+  width: 100%;
+  height: 100%;
+  inset: 0;
+}
+#ink {
+  pointer-events: none;
+}
+#field {
+  background: #ffd25e;
+}
+#field:after {
+  content: "";
+  mix-blend-mode: soft-light;
+  opacity: .55;
+  background: url("/art/wash.webp") center / cover;
+  position: absolute;
+  inset: 0;
+}
+#world {
+  will-change: transform;
+  inset: 0;
+}
+.stop {
+  inset: 0;
+  left: calc(var(--i)*100vw);
+  width: 100vw;
+  position: absolute;
+}
+.big {
+  left: var(--m);
+  top: calc(2.4*var(--u));
+  font: 600 var(--big)/.95 var(--say);
+  letter-spacing: -.025em;
+  white-space: nowrap;
+  margin-left: -.04em;
+  position: absolute;
+}
+.mid {
+  left: var(--m);
+  top: calc(8.4*var(--u));
+  width: 11.4em;
+  font: 500 var(--mid)/1.18 var(--say);
+  letter-spacing: -.01em;
+  text-wrap: balance;
+  position: absolute;
+}
+.low {
+  left: var(--m);
+  top: max(calc(11.4*var(--u)),calc(8.4*var(--u) + 2.36*var(--mid) + 12px));
+  position: absolute;
+}
+#write .mid {
+  width: 17em;
+}
+[data-one] .mid {
+  top: calc(5.9*var(--u));
+}
+[data-one] .low {
+  top: max(calc(8.9*var(--u)),calc(5.9*var(--u) + 2.36*var(--mid) + 12px));
+}
+.do {
+  text-underline-offset: .28em;
+  margin: -10px 0;
+  padding: 10px 0;
+  font-weight: 600;
+  text-decoration: underline .13em;
+  transition: text-underline-offset .2s;
+  display: inline-block;
+}
+.do:hover {
+  text-underline-offset: .42em;
+}
+#home .big, #get .big {
+  font-size: calc(1.98*var(--u));
+  top: auto;
+  bottom: calc(100vh - var(--g) + 7.5*var(--u));
+}
+#get .big {
+  bottom: calc(100vh - var(--g) + 8.6*var(--u));
+}
+.side {
+  left: var(--right);
+  max-width: 17em;
+  right: 64px;
+  bottom: calc(100vh - var(--g) + 4.6*var(--u));
+  position: absolute;
+}
+#get .side {
+  bottom: calc(100vh - var(--g));
+}
+.also, .try {
+  display: none;
+}
+.side p {
+  margin-bottom: 1.1em;
+}
+.sheet {
+  left: max(52%,calc(var(--m) + 13.6*var(--u)));
+  width: 31%;
+  top: calc(2.6*var(--u));
+  min-height: calc(10.2*var(--u));
+  padding: calc(1*var(--u)) calc(.95*var(--u));
+  font-size: max(16px,calc(.61*var(--u)));
+  color: #202065;
+  isolation: isolate;
+  line-height: 1.3;
+  position: absolute;
+}
+.sheet:before {
+  content: "";
+  z-index: -1;
+  filter: url("#wet");
+  background: #fffaf0;
+  position: absolute;
+  inset: 0;
+}
+.sheet b {
+  margin-bottom: calc(.75*var(--u));
+  font-weight: 600;
+  display: block;
+}
+.sheet p + p {
+  margin-top: calc(1.38*var(--u));
+}
+.sheet span {
+  white-space: nowrap;
+}
+.sheet .here {
+  background: #ffd25e;
+  box-shadow: -.25em 0 #ffd25e, .25em 0 #ffd25e;
+}
+.note {
+  width: 96%;
+  position: absolute;
+  top: 18%;
+  left: 2%;
+}
+.note .here {
+  mix-blend-mode: multiply;
+  transform: none;
+  background: #ffd25e !important;
+}
+.note img {
+  mix-blend-mode: multiply;
+  width: 100%;
+  display: block;
+}
+.note .here {
+  width: 73%;
+  height: 13%;
+  box-shadow: none;
+  background: none;
+  position: absolute;
+  top: 72%;
+  left: 11%;
+}
+#listen.on .big {
+  color: #fffaf0;
+  top: calc(2.6*var(--u));
+  line-height: .8;
+}
+#listen.on .mid {
+  left: auto;
+  right: 64px;
+  top: calc(2.6*var(--u));
+  width: 9.5em;
+}
+#listen.on .low {
+  left: calc(100vw - 64px - 9.5*var(--mid));
+  top: calc(8.9*var(--u));
+}
+.words button {
+  transition: opacity .3s;
+}
+.words .out {
+  opacity: .45;
+}
+.try {
+  transition: opacity .2s;
+}
+#stays .big {
+  top: calc(3*var(--u));
+}
+#stays .mid {
+  top: calc(6.5*var(--u));
+}
+#stays .low {
+  top: max(calc(9.5*var(--u)),calc(6.5*var(--u) + 2.36*var(--mid) + 12px));
+}
+#paper {
+  width: calc(4.6*var(--u));
+  height: calc(5.6*var(--u));
+  padding: calc(.7*var(--u));
+  font: 500 var(--mid)/1.05 var(--say);
+  color: #202065;
+  cursor: grab;
+  touch-action: none;
+  isolation: isolate;
+  display: flex;
+  position: absolute;
+  top: 30%;
+  left: 62%;
+}
+#paper:before {
+  content: "";
+  z-index: -1;
+  filter: url("#wet");
+  background: #fffaf0;
+  position: absolute;
+  inset: 0;
+}
+.try {
+  left: 62%;
+  top: calc(30% + 6.6*var(--u));
+  display: block;
+  position: absolute;
+}
+#paper {
+  z-index: 1;
+}
+#paper:active {
+  cursor: grabbing;
+}
+#nav {
+  left: var(--m);
+  justify-content: space-between;
+  align-items: center;
+  height: 62px;
+  display: flex;
+  bottom: 0;
+  right: 64px;
+}
+#nav span {
+  gap: calc(.9*var(--u));
+  display: flex;
+}
+#nav a {
+  opacity: .7;
+  align-items: center;
+  height: 44px;
+  text-decoration: none;
+  display: grid;
+}
+#nav a:hover, #nav a[aria-current] {
+  opacity: 1;
+}
+#nav a[aria-current] {
+  font-weight: 600;
+}
+@media (height <= 520px) {
+  :root {
+    --mid: max(17px,calc(.9*var(--u)));
+    --small: max(14px,calc(.55*var(--u)));
+  }
+  .sheet {
+    font-size: 14px;
+  }
+}
+@media (width <= 820px) and (aspect-ratio <= 10 / 9) {
+  :root {
+    --mid: 23px;
+    --small: 17px;
+    --big: min(14.6vw,56px);
+  }
+  .big {
+    top: 34px;
+  }
+  .mid {
+    width: auto;
+    top: 154px;
+    right: 22px;
+  }
+  .low {
+    top: 222px;
+  }
+  #home .big, #get .big {
+    top: 34px;
+    bottom: auto;
+  }
+  .side {
+    max-width: 20em;
+    inset: 206px 22px auto;
+  }
+  #home .big, #get .big {
+    font-size: var(--big);
+  }
+  #get .side {
+    top: 154px;
+  }
+  .also {
+    gap: 24px;
+    margin: 14px 0 0;
+    font-weight: 600;
+    display: flex;
+  }
+  .also a {
+    text-underline-offset: .28em;
+    padding: 10px 0;
+  }
+  #write .mid {
+    width: 17em;
+  }
+  #stays :is(.big, .mid, .low) {
+    left: 50px;
+  }
+  #stays .big {
+    top: 54px;
+  }
+  #stays .mid {
+    top: 118px;
+    right: 48px;
+  }
+  #stays .low {
+    top: 186px;
+  }
+  [data-one] .mid {
+    top: 98px;
+  }
+  [data-one] .low {
+    top: 166px;
+  }
+  .try {
+    top: calc(46% + 150px);
+    left: 52%;
+  }
+  #write .big {
+    font-size: min(10.8vw, 46px);
+    top: 34px;
+  }
+  #write .mid {
+    top: 136px;
+  }
+  #write .low {
+    top: 206px;
+  }
+  .sheet {
+    width: auto;
+    min-height: min(250px, 30vh);
+    padding: 22px 20px;
+    font-size: 17px;
+    top: max(38vh, 250px);
+    left: 22px;
+    right: 22px;
+  }
+  .sheet.cake {
+    min-height: 218px;
+  }
+  .sheet.cake .note {
+    width: 80%;
+    top: 46px;
+  }
+  .sheet b {
+    margin-bottom: 12px;
+  }
+  .sheet p + p {
+    margin-top: min(15px, 1.7vh);
+  }
+  #ask .low {
+    top: 196px;
+  }
+  #listen.on .big {
+    top: 34px;
+  }
+  #listen.on .mid {
+    width: auto;
+    top: 170px;
+    left: 22px;
+    right: 22px;
+  }
+  #listen.on .low {
+    top: 236px;
+    left: 22px;
+  }
+  #paper {
+    width: 112px;
+    height: 136px;
+    padding: 18px;
+    top: 46%;
+    left: 52%;
+  }
+  #nav {
+    height: 56px;
+    font-size: 16px;
+    left: 22px;
+    right: 22px;
+  }
+  #nav span {
+    justify-content: space-between;
+    gap: 0;
+    width: 100%;
+  }
+  #nav .more {
+    display: none;
+  }
+}

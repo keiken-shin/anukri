@@ -1,0 +1,194 @@
+/* The quiet pages: Guide, Brand and Film. */
+.read :is(#track, #world, #ink, #field) { display: none; }
+.read { background: #fffaf0; --ink: #202065; font-size: 18px; }
+.read #nav { top: 0; bottom: auto; left: 0; right: 0; height: 56px; padding: 0 64px 0 var(--m); background: var(--top); z-index: 3; }
+.read a { text-underline-offset: 0.2em; }
+.read[data-at='guide'] { --top: #a9c9f1; }
+.read[data-at='brand'] { --top: #ffd25e; }
+.read[data-at='film'] { --top: #f7b69b; }
+.read [hidden] { display: none; }
+
+#book { padding-bottom: 140px; }
+.top { position: relative; height: calc(8.4 * var(--u)); background: var(--top); overflow: hidden; }
+.top .big { top: auto; bottom: calc(1.7 * var(--u)); outline: 0; }
+#lie { position: absolute; left: 62vw; bottom: 0; width: 200vw; height: calc(5.4 * var(--u)); overflow: visible; }
+#lie, #perch { fill: none; stroke: #202065; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+#lie ellipse, #perch ellipse { fill: #202065; stroke: none; }
+.view { padding: calc(1.6 * var(--u)) 64px 0 var(--m); }
+.view .mid, .view h2 { position: static; width: auto; }
+
+/* Search: large on the first page of the guide, small beside a topic */
+.find input { width: min(100%, 24em); padding: 6px 0; font: 500 var(--mid) / 1.2 var(--say); color: inherit; background: none; border: 0; border-bottom: 6px solid #202065; border-radius: 0 0 3px 3px; outline: 0; }
+.find input::placeholder { color: #202065; opacity: 0.6; }
+.find input:focus { border-color: #b75a12; }
+#found { max-width: 40em; }
+#found a { display: block; padding: 14px 0; text-decoration: none; }
+#found b { display: block; font-weight: 600; text-decoration: underline; text-underline-offset: 0.2em; }
+#found em { font-style: normal; background: #ffe08a; }
+
+/* The first page: one row for each group, with its painting */
+#list { display: grid; gap: calc(1.7 * var(--u)); margin-top: calc(1.8 * var(--u)); }
+#list section { display: grid; grid-template-columns: calc(6.4 * var(--u)) minmax(0, 1fr); column-gap: calc(1.6 * var(--u)); align-items: center; }
+#list img { width: 100%; height: calc(5.4 * var(--u)); object-fit: contain; object-position: left bottom; }
+#list h2 { margin-bottom: 8px; font: 500 calc(1.5 * var(--u)) / 1.1 var(--say); letter-spacing: -0.02em; }
+#list section div div { columns: 3 12em; column-gap: calc(1.2 * var(--u)); }
+#list a { display: block; padding: 7px 0; break-inside: avoid; text-decoration: none; }
+:is(#list, #topics) a:hover { text-decoration: underline; }
+
+/* A topic: its painting and title on top, the list of all topics at the left */
+#group, #art, #where, body:not(.reading) #topics { display: none; }
+.reading #lie, .reading #list { display: none; }
+.reading { --side: 16.5rem; --gap: calc(1.7 * var(--u)); }
+.reading .top { height: calc(56px + 5.6 * var(--u)); background: var(--band); }
+.reading #nav { background: var(--band); }
+.reading .top .big { left: calc(var(--m) + var(--side) + var(--gap)); right: calc(64px + 8 * var(--u)); bottom: calc(0.9 * var(--u)); margin-left: -0.03em; font-size: calc(1.75 * var(--u)); line-height: 1; white-space: normal; text-wrap: balance; }
+.reading #group { display: block; position: absolute; left: var(--m); bottom: calc(1.05 * var(--u)); font: 500 var(--mid) / 1.2 var(--say); }
+.reading #art { display: block; position: absolute; right: 64px; bottom: calc(0.35 * var(--u)); width: calc(7 * var(--u)); height: calc(4.9 * var(--u)); object-fit: contain; object-position: right bottom; }
+.reading [data-view='guide'] { display: grid; grid-template-columns: var(--side) minmax(0, 40em); column-gap: var(--gap); align-items: start; }
+.reading #side { position: sticky; top: 56px; max-height: calc(100vh - 56px); margin-top: -12px; padding: 12px 6px 24px 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #20206540 transparent; }
+.reading .find input { width: 100%; font: 400 17px / 1.3 var(--read); border-bottom-width: 3px; }
+.reading .find { margin-bottom: 18px; }
+
+/* The cat sits at the topic that is open. Its tail comes down from the search line, so its top is cut there. */
+#topics { position: relative; clip-path: inset(-19px -20px -20px); padding-left: 52px; font-size: 17px; line-height: 1.3; }
+#topics summary { padding: 8px 0; font: 500 20px / 1.2 var(--say); cursor: pointer; list-style: none; }
+#topics summary::-webkit-details-marker { display: none; }
+#topics summary:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+#topics details[open] { padding-bottom: 10px; }
+#topics a { display: block; padding: 6px 0; text-decoration: none; }
+#topics a[aria-current] { font-weight: 600; }
+#topics .parts { padding-left: 16px; }
+#topics .parts a { padding: 5px 0; font-size: 16px; }
+#perch { position: absolute; top: 0; left: 0; width: 44px; height: 38.5px; overflow: visible; transform: translateY(var(--y)); transition: transform 0.45s cubic-bezier(0.3, 0.9, 0.3, 1); }
+
+#chapters article { display: none; line-height: 1.6; }
+#chapters article.open { display: block; }
+.searching :is(#chapters, #turn, #list) { display: none; }
+#chapters h3 { scroll-margin-top: 88px; }
+/* A link to a topic starts at its title, which stands above the article */
+#chapters article { scroll-margin-top: 9999px; }
+#chapters h3 { margin: 1.7em 0 0.5em; font: 500 26px / 1.2 var(--say); letter-spacing: -0.01em; }
+#chapters article > :first-child { margin-top: 0; }
+#chapters :is(p, ul, ol, .scroll, pre, blockquote) { margin: 0 0 1.1em; }
+#chapters li { margin: 0.35em 0; }
+#chapters li > p { margin: 0; }
+#chapters :is(ul, ol) { padding-left: 1.2em; }
+#chapters blockquote { font-weight: 600; }
+.scroll, #chapters pre { overflow-x: auto; }
+/* A soft edge says that the table goes on. It is there only while there is more at the right. */
+.scroll { animation: more linear both; animation-timeline: scroll(self x); }
+@keyframes more {
+  from { mask-image: linear-gradient(to right, #000 calc(100% - 40px), #0000); }
+  95% { mask-image: linear-gradient(to right, #000 calc(100% - 40px), #0000); }
+  to { mask-image: linear-gradient(to right, #000 100%, #0000); }
+}
+#chapters table { min-width: 100%; border-collapse: collapse; font-size: 17px; line-height: 1.45; }
+#chapters :is(th, td) { padding: 9px 18px 9px 0; text-align: left; vertical-align: top; border-bottom: 1px solid #20206530; }
+#chapters code { padding: 0.1em 0.3em; font-size: 0.92em; background: #a9c9f150; border-radius: 3px; overflow-wrap: anywhere; }
+#chapters :is(th, td) code { white-space: nowrap; }
+#chapters th code { padding: 0; background: none; }
+#chapters pre { padding: 16px; background: #a9c9f150; }
+#chapters pre code { padding: 0; background: none; }
+
+#turn { display: none; }
+.reading:not(.searching) #turn { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 3em; }
+#turn a { padding: 10px 0; font: 500 var(--mid) / 1.2 var(--say); text-decoration: none; }
+#turn a:hover b { text-decoration: underline; }
+#turn b { font-weight: 500; }
+#turn small { display: block; font: 400 17px / 1.5 var(--read); }
+#turn .next { grid-column: 2; text-align: right; }
+
+/* Brand */
+[data-view='brand'] section { display: grid; grid-template-columns: minmax(0, 9.5em) minmax(0, 34em); column-gap: calc(1.6 * var(--u)); padding: calc(1.3 * var(--u)) 0; font-size: 18px; }
+[data-view='brand'] section > .mid { line-height: 1.12; }
+[data-view='brand'] section p + p { margin-top: 0.9em; }
+[data-view='brand'] section.pull { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: end; padding-top: 0; }
+#logo { width: 100%; height: calc(11 * var(--u)); }
+.pull input { width: 100%; height: 44px; margin: 14px 0; accent-color: #202065; }
+.pull .mid { margin-bottom: 0.3em; }
+.pull .do { margin-right: 1.2em; }
+.deva { font: 600 calc(2.6 * var(--u)) / 1.2 var(--say); }
+.inks { display: grid; grid-template-columns: repeat(3, 1fr); }
+.inks p { margin: 0 !important; padding: calc(2 * var(--u)) 16px 14px; font-weight: 600; }
+.inks span { display: block; font-weight: 400; }
+.type .t1 { font: 600 var(--big) / 1 var(--say); letter-spacing: -0.025em; }
+.type .t2 { font: 500 var(--mid) / 1.2 var(--say); }
+.icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 4px; }
+.icons button { display: grid; place-items: center; width: 52px; height: 52px; }
+.icons svg { width: 28px; height: 28px; }
+.icons button:hover { background: #ffd25e; }
+
+/* Film: the whole picture is in the window at once */
+.read[data-at='film'] .top { height: calc(56px + 3 * var(--u)); }
+.read[data-at='film'] .top .big { bottom: calc(0.5 * var(--u)); font-size: calc(1.75 * var(--u)); }
+.read[data-at='film'] #lie { height: calc(2.9 * var(--u)); }
+[data-view='film'] { padding-top: calc(0.6 * var(--u)); }
+#screen { position: relative; width: min(100%, calc((100vh - 72px - 4.6 * var(--u)) * 16 / 9)); }
+#movie { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #ffd25e; }
+#start { position: absolute; inset: 0; container-type: inline-size; }
+#start span { position: absolute; left: 58.9%; top: 62%; display: flex; align-items: center; gap: 1.2cqw; font: 600 4.2cqw / 1.2 var(--say); letter-spacing: -0.02em; }
+#start svg { width: 4.4cqw; fill: currentColor; transition: transform 0.2s; }
+#start:hover svg { transform: translateX(0.5cqw); }
+#movie[controls] + #start { display: none; }
+.lead { max-width: 24em; margin: calc(1.1 * var(--u)) 0 0.6em; font: 500 var(--mid) / 1.25 var(--say); }
+#told > p:not(.lead) { max-width: 38em; }
+#told dl { display: grid; grid-template-columns: minmax(0, 15em) minmax(0, 30em); gap: 14px calc(1.2 * var(--u)); margin: calc(1.2 * var(--u)) 0 0; }
+#told dt { font-weight: 600; }
+#told dd { margin: 0; }
+
+@media (max-width: 1240px) {
+  .read { --m: 48px !important; }
+}
+@media (max-width: 820px) {
+  .read { --m: 22px !important; --u: 19px !important; }
+  .read #nav { padding: 0 22px; }
+  .read #nav span:first-child { width: auto; }
+  .read #nav span:first-child a:not(:first-child) { display: none; }
+  .read #nav .more { display: flex; gap: 22px; width: auto; }
+  .top { height: 170px; }
+  .top .big { top: auto !important; bottom: 24px; }
+  #lie { left: 66vw; height: 92px; }
+  .view { padding: 28px 22px 0; }
+
+  #list { gap: 40px; margin-top: 36px; }
+  #list section { grid-template-columns: 84px minmax(0, 1fr); column-gap: 20px; align-items: start; }
+  #list img { height: 96px; object-position: left top; }
+  #list h2 { font-size: 30px; }
+
+  .reading .top { height: 200px; }
+  .reading .top .big { left: 22px; right: 150px; font-size: 36px; }
+  .reading #group { display: none; }
+  .reading #art { right: 18px; width: 116px; height: 116px; }
+  .reading [data-view='guide'] { display: block; padding-top: 0; }
+  .reading #side { margin: 0 -22px 24px; padding: 0 22px; background: #fffaf0; z-index: 2; }
+  .reading #where { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; height: 52px; font-weight: 600; border-bottom: 3px solid #202065; }
+  #where span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #where::after { content: ''; flex: none; width: 9px; height: 9px; margin-right: 4px; border: solid currentColor; border-width: 0 2.5px 2.5px 0; transform: translateY(-3px) rotate(45deg); }
+  #where[aria-expanded='true']::after { transform: translateY(2px) rotate(225deg); }
+  .reading #where[aria-expanded='false'] + #way { display: none; }
+  /* The bar stays, and only the list under it scrolls */
+  .reading #side { overflow: visible; }
+  .reading #way { max-height: calc(100dvh - 130px); padding: 16px 0 24px; overflow-y: auto; }
+  #topics summary { padding: 11px 0; }
+  #topics a { padding: 10px 0; }
+  #chapters h3 { font-size: 24px; }
+  #chapters h3 { scroll-margin-top: 126px; }
+
+  [data-view='brand'] section, [data-view='brand'] section.pull { grid-template-columns: minmax(0, 1fr); row-gap: 14px; padding: 26px 0; }
+  #logo { height: 250px; }
+  .inks { grid-template-columns: 1fr 1fr; }
+  .inks p { padding-top: 56px; }
+  .deva { font-size: 64px; }
+  .type .t1 { font-size: 44px; }
+  .read[data-at='film'] .top { height: 150px; }
+  .read[data-at='film'] .top .big { bottom: 18px; font-size: 44px; }
+  .read[data-at='film'] #lie { height: 72px; }
+  #screen { width: calc(100% + 44px); margin: -28px -22px 0; }
+  #start span { top: 61%; font-size: 5.4cqw; }
+  #start svg { width: 5.6cqw; }
+  #told dl { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  #told dd { margin-bottom: 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #perch { transition: none; }
+}

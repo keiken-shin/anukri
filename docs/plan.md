@@ -25,6 +25,7 @@ git show <commit>:docs/specs/2026-11-23-local-harness-restructure.md
 | Try videos other than MP4 | open |
 | T9.94 Build the public installer in a neutral folder. A C library writes the folder of the person who builds into the program, 14 times, and Rust's `--remap-path-prefix` does not reach it | open |
 | T9.95 Start on Windows "N" editions, which have no media parts. Since 0.1.1 they are loaded only when they are used. Not tried on a real "N" edition | built, not tried |
+| T9.99 Put the website and the film online. Both are built (`site/`, `npm run site`). Open: the address of the site with a picture for shared links, a real phone, and "Get Anukri" goes to GitHub until T9.94 is done | built, not online |
 | R1.16 Sign the installer. Without it, Windows SmartScreen warns the person | on hold, decided 2026-12-23 |
 
 ## Next
@@ -34,6 +35,9 @@ git show <commit>:docs/specs/2026-11-23-local-harness-restructure.md
   The base is ready for them (`provider/`): OpenAI needs only its address and a key, and Claude needs its own file.
 - T9.86 Try Anukri with the real LM Studio, and with vLLM and Jan. **open, before the release.**
   llama.cpp is tested for real. LM Studio is tested only with a stand-in that answers as its documents say.
+- T9.101 Source marks for a short document that is sent whole. **open, seen 2026-12-25.**
+  The text of a short PDF holds lines such as `[page 4]`, and a small model takes the page for the source number. Then the app says that marks could not be found.
+  For a short recording, the times such as `[0:37]` stay plain text, and a click on them does nothing. A long document is searched, and its marks are right.
 - T9.81 Pictures of notes as a source in a workspace. **open.**
   A photo works in a chat, and a PDF of photos works everywhere. A JPG or PNG cannot be added to a workspace yet.
   A phone photo is large, so it must be made smaller and turned upright first.

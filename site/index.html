@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Anukri - your documents stay home</title>
+<meta name="description" content="Anukri reads your documents with you and helps you write. It shows the page behind each answer. Free and open source, for Windows, on your own computer.">
+<meta property="og:title" content="Anukri - your documents stay home">
+<meta property="og:description" content="It reads your documents with you, shows the page behind each answer, and helps you write. On your own computer.">
+<meta name="theme-color" content="#ffd25e">
+<link rel="icon" href="../public/anukri-mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="src/site.css">
+<link rel="stylesheet" href="src/book.css">
+</head>
+<body class="walk">
+<div id="field" aria-hidden="true"></div>
+
+<!-- The walk: six stops on one line. walk.js moves them. -->
+<main id="world">
+  <section class="stop" id="home" style="--i:0">
+    <h1 class="big">Your<br>documents<br>stay home.</h1>
+    <div class="side"><p>Anukri reads them with you, and helps you write. Free, for Windows, on your own computer.</p><a class="do" href="#get" data-go="5">Get Anukri</a></div>
+  </section>
+  <section class="stop" id="ask" style="--i:1">
+    <h2 class="big" id="q" aria-live="polite"></h2>
+    <p class="mid" id="a" aria-live="polite"></p>
+    <p class="low"><button class="do" id="next" type="button">Ask something else</button></p>
+    <article class="sheet" id="page"></article>
+  </section>
+  <section class="stop" id="listen" data-one style="--i:2">
+    <h2 class="big" id="word"></h2>
+    <p class="mid" id="heard"></p>
+    <p class="low"><button class="do" id="play" type="button">Play a lecture</button></p>
+  </section>
+  <section class="stop" id="write" style="--i:3">
+    <h2 class="big words"><button type="button" class="out" aria-pressed="false">Marriage is work.</button><br><button type="button" aria-pressed="true">You owe me a cake.</button></h2>
+    <p class="mid">A wedding speech. You write, it helps, and every version stays.</p>
+    <p class="low"><button class="do" id="back" type="button">Go back one version</button></p>
+  </section>
+  <section class="stop" id="stays" data-one style="--i:4">
+    <h2 class="big">It stays in.</h2>
+    <p class="mid">Nothing of yours goes out, unless you send it.</p>
+    <p class="low"><a class="do" href="#guide-privacy">Read every detail</a></p>
+    <button id="paper" type="button" aria-label="Throw the letter at the edge">Dear<br>diary</button>
+    <p class="try">Try to throw it out.</p>
+  </section>
+  <section class="stop" id="get" style="--i:4">
+    <h2 class="big">Take it<br>home.</h2>
+    <div class="side"><p>Free and open source, for Windows. There is no installer yet, so for now you build it yourself.</p><a class="do" id="take" href="https://github.com/keiken-shin/anukri">Get Anukri on GitHub</a><p class="also"><a href="#film">Film</a><a href="#guide">Guide</a><a href="#brand">Brand</a></p></div>
+  </section>
+</main>
+<canvas id="ink" aria-hidden="true"></canvas>
+<nav id="nav" aria-label="Anukri"><span><a href="#home">Home</a><a href="#ask">Ask</a><a href="#listen">Listen</a><a href="#write">Write</a><a href="#stays">Stays in</a><a href="#get">Get</a></span><span class="more"><a href="#film">Film</a><a href="#guide">Guide</a><a href="#brand">Brand</a></span></nav>
+
+<!-- The quiet pages. book.js opens them. -->
+<div id="book" hidden>
+  <header class="top">
+    <p id="group"></p>
+    <h1 class="big" id="title" tabindex="-1"></h1>
+    <img id="art" alt="" hidden>
+    <svg id="lie" aria-hidden="true" viewBox="0 0 400 30" preserveAspectRatio="xMinYMax meet"><path d="M4000 25.2H7.4C4.6 25.2 3.4 23.2 3.6 19C4 12.4 8.6 9 14 9C16 9 17.6 9.3 19 10L19.9 5.7L23.2 8.6H25.2L28.4 5.7L28.7 11.4C29.7 15.4 28.9 20.1 24.8 20.1H10.4"/><ellipse cx="21.4" cy="14.4" rx="1.5" ry="1.75"/><path d="M24.4 14.6Q25.7 16.6 27 14.5" style="stroke-width:1"/></svg>
+  </header>
+
+  <div class="view" data-view="guide">
+    <aside id="side">
+      <button id="where" type="button" aria-expanded="false" aria-controls="way"><span></span></button>
+      <div id="way">
+        <form class="find" role="search"><input id="find" type="search" autocomplete="off" placeholder="What do you want to know?" aria-label="Search the guide"></form>
+        <nav id="topics" aria-label="Topics">
+          <svg id="perch" aria-hidden="true" viewBox="0 0 32 28"><path d="M3.6 -3000V19C3.6 23.2 4.6 25.2 7.4 25.2H24.8M3.6 19C4 12.4 8.6 9 14 9C16 9 17.6 9.3 19 10L19.9 5.7L23.2 8.6H25.2L28.4 5.7L28.7 11.4C29.7 15.4 28.9 20.1 24.8 20.1H10.4"/><ellipse cx="21.4" cy="14.4" rx="1.5" ry="1.75"/><path d="M24.4 14.6Q25.7 16.6 27 14.5" style="stroke-width:1.2"/></svg>
+        </nav>
+      </div>
+    </aside>
+    <div id="text">
+      <div id="found" aria-live="polite"></div>
+      <nav id="list" aria-label="All topics"></nav>
+      <div id="chapters"><!--guide--></div>
+      <nav id="turn" aria-label="The topic before and the next one"></nav>
+    </div>
+  </div>
+
+  <div class="view" data-view="brand">
+    <section class="pull"><canvas id="logo" role="img" aria-label="The logo, one brush line"></canvas><div><h2 class="mid" id="logot"></h2><p id="logos"></p><input type="range" id="pull" min="0" max="100" value="50" aria-label="From a book, to a cat, to its eyes"><p><button class="do" type="button" data-copy="cat">Copy the cat</button> <button class="do" type="button" data-copy="eyes">Copy the eyes</button></p></div></section>
+    <section><h2 class="mid">First the intent, then the doing.</h2><div><p class="deva" lang="sa">अनुकृ</p><p><i>anu</i> is "after, alongside". <i>kṛ</i> is "to do, to make". You decide what you want, and Anukri works alongside you. In everyday Sanskrit the word often means "to imitate". Our reading goes back to its two parts. Say it <i>a-nu-kri</i>.</p></div></section>
+    <section><h2 class="mid">Six colors, one ink.</h2><div class="inks" id="inks"></div></section>
+    <section><h2 class="mid">Two letters, three sizes.</h2><div class="type"><p class="t1">Your documents</p><p class="t2">Baloo 2 speaks. It is as round as the brush, and the name is drawn like it.</p><p>Atkinson Hyperlegible Next reads. The Braille Institute made it for people who do not see well.</p></div></section>
+    <section><h2 class="mid">Say it like a friend.</h2><div><p>We say "you". We use short words. We say what happens, and what does not. When the cat does not know, it says so.</p><p>We write "The questions go to the model server that you chose". We do not write "100% secure".</p></div></section>
+    <section><h2 class="mid" id="iconname">Small drawings, by the same hand.</h2><div class="icons" id="icons"><!--icons--></div></section>
+  </div>
+
+  <div class="view" data-view="film">
+    <div id="screen"><video id="movie" playsinline preload="none" poster="film/anukri-film.jpg" src="film/anukri-film.mp4" width="1920" height="1080" aria-describedby="told"></video><button id="start" type="button" aria-label="Play the film"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 4.8C7.5 3.6 8.8 2.9 9.8 3.6L19.6 10.4C20.6 11.1 20.6 12.9 19.6 13.6L9.8 20.4C8.8 21.1 7.5 20.4 7.5 19.2Z"/></svg>Play</span></button></div>
+    <div id="told">
+      <p class="lead">Mia, Grandma, Sam and Leo are invented.<br>The app is real.</p>
+      <p>We gave Anukri a rental contract, a kitchen note, a lecture and a wedding speech, on one computer at home. Its answers are word for word. We only cut the waiting.</p>
+      <dl>
+        <dt>Mia found a cat.</dt><dd>Her contract has 18 pages. She asks "May I keep a cat?", and page 3 says yes.</dd>
+        <dt>Grandma never wrote a recipe.</dt><dd>There is only a note, written by hand. It becomes a real recipe, and Leo still gets his slice.</dd>
+        <dt>Sam slept through the lecture.</dt><dd>Anukri listened. It plays the moment that matters for the exam.</dd>
+        <dt>Leo's speech is tomorrow.</dt><dd>The start gets funnier, and he sees each word that changed. The cake stays in.</dd>
+      </dl>
+    </div>
+  </div>
+</div>
+
+<div id="track" aria-hidden="true"></div>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute"><filter id="wet" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".018" numOctaves="3" seed="4"/><feDisplacementMap in="SourceGraphic" scale="14"/></filter></svg>
+<script type="module" src="src/book.js"></script>
+<script type="module" src="src/walk.js"></script>
+</body>
+</html>

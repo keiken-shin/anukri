@@ -25,3 +25,5 @@ dist-ssr
 
 # Pictures that scripts/e2e takes
 /phase2-context-panel.png
+# Pictures that site/check.mjs takes
+/site/.check
