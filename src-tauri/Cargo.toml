@@ -1,6 +1,6 @@
 [package]
 name = "anukri"
-version = "0.1.1"
+version = "0.1.2"
 description = "Anukri - a local, private AI workspace"
 authors = ["Anukri"]
 license = "Apache-2.0"
