@@ -8,7 +8,8 @@ import { cn } from '@/utils';
 import { ModelSelector } from './ModelSelector';
 import { ActionMenu } from './ActionMenu';
 import { EDIT_TOOLS, FileAccess } from './FileAccess';
-import { AttachmentThumbnail } from './AttachmentThumbnail';
+import { FileTile } from '@/components/files/FileTile';
+import { sizeOf, videoPicture } from '@/services/files';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -101,6 +102,13 @@ export function ChatInput({
   const isContextWarning = contextRatio > 0.8;
   const isContextCritical = contextRatio > 1.0;
 
+  // A file that was just added is at the end of the row, so show the end.
+  const fileRow = useRef<HTMLDivElement>(null);
+  const filesBefore = useRef(0);
+  useEffect(() => {
+    if (attachments.length > filesBefore.current) fileRow.current?.scrollTo({ left: fileRow.current.scrollWidth, behavior: 'smooth' });
+    filesBefore.current = attachments.length;
+  }, [attachments.length]);
   const stillReading = Object.keys(reading).length > 0;
   // Without a model the message would leave the box and go nowhere.
   const reallyPreventSubmit = preventSubmit || isContextCritical || stillReading || !selectedModelId || !!modelsError;
@@ -157,7 +165,10 @@ export function ChatInput({
       return;
     }
     if (!inBox()) return;
-    readRecording(att.objectId, name, from)
+    readRecording(att.objectId, name, from, undefined, async () => {
+      const picture = await videoPicture(att.objectId, name, typeof from === 'string' ? from : null);
+      if (picture) update(key, (b) => ({ attachments: b.attachments.map((a) => (a.id === att.id ? { ...a, picture } : a)) }));
+    })
       .then(() => readDone(att.id, null))
       .catch((e) => readDone(att.id, e instanceof Error ? e.message : String(e)));
   };
@@ -175,7 +186,7 @@ export function ChatInput({
     }
     try {
       const objectId = await invoke<string>('store_object', { data: Array.from(bytes) });
-      const att: Attachment = { id: crypto.randomUUID(), type: isImage ? 'image' : 'document', name, objectId };
+      const att: Attachment = { id: crypto.randomUUID(), type: isImage ? 'image' : 'document', name, objectId, ...(isImage && (await sizeOf(bytes))) };
       update(key, (b) => ({
         attachments: [...b.attachments, att],
         reading: isImage ? b.reading : { ...b.reading, [att.id]: null },
@@ -413,41 +424,53 @@ export function ChatInput({
         )}
       >
         {attachments.length > 0 && (
-          <InputGroupAddon align="block-start" className="flex-wrap gap-2 px-4 pt-3">
-            {attachments.map((att) => {
-              const blocked = preventSubmit && att.type === 'image';
-              return (
-                <div key={att.id} className="group/att relative inline-block">
-                  <div className={cn(blocked && 'opacity-50 grayscale')}>
-                    <AttachmentThumbnail
-                      attachment={att}
-                      status={att.id in reading ? (reading[att.id] === null ? 'reading' : 'failed') : undefined}
-                    />
+          <InputGroupAddon align="block-start" className="px-4 pt-3">
+            {/* One line, so the box keeps its height. The padding leaves room for the
+                remove buttons and the focus ring, which a scrolling row cuts off. */}
+            <div
+              ref={fileRow}
+              onWheel={(e) => {
+                e.currentTarget.scrollLeft += e.deltaY;
+              }}
+              className="-m-2 fade-sides flex min-w-0 flex-1 gap-2 p-2"
+            >
+              {attachments.map((att) => {
+                const blocked = preventSubmit && att.type === 'image';
+                return (
+                  <div key={att.id} className="group/att relative shrink-0">
+                    <div className={cn(blocked && 'opacity-50 grayscale')}>
+                      <FileTile
+                        file={att}
+                        group={attachments.filter((a) => a.type === 'image')}
+                        room="box"
+                        status={att.id in reading ? (reading[att.id] === null ? 'reading' : 'failed') : undefined}
+                      />
+                    </div>
+                    {blocked && (
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <span className="absolute -top-1.5 -left-1.5 z-20 rounded-full bg-card">
+                            <AlertCircle className="size-4 text-destructive" />
+                          </span>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          This model cannot read images. Remove it or choose a vision model.
+                        </TooltipContent>
+                      </Tooltip>
+                    )}
+                    <Button
+                      variant="secondary"
+                      size="icon"
+                      onClick={() => removeAttachment(att.id)}
+                      aria-label={`Remove ${att.name}`}
+                      className="absolute -top-1.5 -right-1.5 z-20 size-5 rounded-full border opacity-0 shadow-sm group-hover/att:opacity-100 focus-visible:opacity-100 [&_svg]:size-3"
+                    >
+                      <X />
+                    </Button>
                   </div>
-                  {blocked && (
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <span className="absolute -top-1.5 -left-1.5 z-20 rounded-full bg-card">
-                          <AlertCircle className="size-4 text-destructive" />
-                        </span>
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        This model cannot read images. Remove it or choose a vision model.
-                      </TooltipContent>
-                    </Tooltip>
-                  )}
-                  <Button
-                    variant="secondary"
-                    size="icon"
-                    onClick={() => removeAttachment(att.id)}
-                    aria-label={`Remove ${att.name}`}
-                    className="absolute -top-1.5 -right-1.5 z-20 size-5 rounded-full border opacity-0 shadow-sm group-hover/att:opacity-100 focus-visible:opacity-100 [&_svg]:size-3"
-                  >
-                    <X />
-                  </Button>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </InputGroupAddon>
         )}
         {(readErrors.length > 0 || attachError || dictationError) && (

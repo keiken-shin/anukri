@@ -212,7 +212,7 @@ export function AssistantMessageGroup({
               <VariantSwitch index={variantIndex} total={totalVariants} onSwitch={onSwitchVariant} />
             )}
           </div>
-          <span className="font-mono text-[10px] text-muted-foreground select-none">
+          <span className="text-[11px] text-muted-foreground tabular-nums select-none">
             {timeOf((finalMessage as Message).created_at)}
           </span>
         </div>

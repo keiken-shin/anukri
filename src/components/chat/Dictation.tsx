@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { InputGroupButton } from '@/components/ui/input-group';
 import { Spinner } from '@/components/ui/spinner';
 import { useDictationStore } from '@/stores/dictationStore';
-import { clock } from './Listen';
+import { clock } from '@/services/fileText';
 
 /** Stands in the place of the buttons under the message while you talk (T8.20). */
 export function DictationBar({ onDone }: { onDone: () => void }) {

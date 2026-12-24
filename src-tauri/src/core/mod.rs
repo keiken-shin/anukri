@@ -34,6 +34,7 @@ pub mod learn;
 pub mod ledger;
 pub mod map;
 pub mod models;
+pub mod looks;
 pub mod naming;
 pub mod open;
 pub mod permission;

@@ -63,6 +63,7 @@ export { SoundIcon } from './SoundIcon';
 export { Mic } from './Mic';
 export { Sparkles } from './Sparkles';
 export { Scissors } from './Scissors';
+export { Pause } from './Pause';
 export { Play } from './Play';
 export { Pin } from './Pin';
 export { PinOff } from './PinOff';

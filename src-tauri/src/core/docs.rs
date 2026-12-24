@@ -1036,7 +1036,7 @@ pub fn folder_of(db: &Database, project_id: &str) -> Option<std::path::PathBuf> 
 
 /// The bytes of a document: from the linked folder for a folder file, else
 /// from the object store.
-fn source_bytes(app: &tauri::AppHandle, db: &Database, object_id: &str) -> Result<Vec<u8>, String> {
+pub(crate) fn source_bytes(app: &tauri::AppHandle, db: &Database, object_id: &str) -> Result<Vec<u8>, String> {
     let Some(d) = document(db, object_id) else { return read_object_bytes(app, object_id) };
     let Some(rel) = d.path else { return read_object_bytes(app, object_id) };
     let root = folder_of(db, &d.owner).ok_or("The workspace's folder is not there any more.")?;

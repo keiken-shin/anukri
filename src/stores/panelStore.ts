@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
-export type PanelName = 'sidebar' | 'draft' | 'source' | 'graph';
+export type PanelName = 'sidebar' | 'draft' | 'source' | 'file' | 'graph';
 
 interface PanelStore {
   /** Widths in pixels that the person chose. A panel that is not here has its own first width. */

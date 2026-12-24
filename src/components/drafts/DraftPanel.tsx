@@ -73,10 +73,10 @@ const unsaved = new Map<string, string>();
  */
 export function DraftPanel() {
   const open = useUiStore((s) => s.draft);
-  const wide = useUiStore((s) => s.draftWide);
+  const wide = useUiStore((s) => s.wide);
   const openDraft = useUiStore((s) => s.openDraft);
   const closeDraft = useUiStore((s) => s.closeDraft);
-  const toggleWide = useUiStore((s) => s.toggleDraftWide);
+  const toggleWide = useUiStore((s) => s.toggleWide);
   const revision = useDraftStore((s) => (open ? s.revision[open.id] ?? 0 : 0));
   const { pathname } = useLocation();
 

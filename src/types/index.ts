@@ -78,6 +78,11 @@ export interface Attachment {
   type: 'image' | 'text' | 'document';
   name: string;
   objectId: string;
+  /** Of a picture, in pixels. Older messages do not have it. */
+  width?: number;
+  height?: number;
+  /** One small picture out of a video, as a data URL. */
+  picture?: string;
 }
 
 export interface Message {

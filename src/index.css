@@ -33,6 +33,42 @@
    open. Only the row itself, not the rows inside it. */
 @custom-variant row-on (li:has(> [data-sidebar]:is(:hover, :focus-visible), > [aria-haspopup="menu"][aria-expanded="true"]) > &);
 
+/* A row that scrolls sideways. It fades only on a side where more is hidden: a
+   row that fits has no timeline, so both fades stay at zero. */
+@property --fade-l {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-r {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@utility fade-sides {
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-padding-inline: 2.5rem;
+  mask-image: linear-gradient(to right, transparent, black var(--fade-l), black calc(100% - var(--fade-r)), transparent);
+  animation: fade-sides linear both;
+  animation-timeline: scroll(self inline);
+}
+@keyframes fade-sides {
+  0% {
+    --fade-l: 0px;
+    --fade-r: 2.5rem;
+  }
+  15%,
+  85% {
+    --fade-l: 2.5rem;
+    --fade-r: 2.5rem;
+  }
+  100% {
+    --fade-l: 2.5rem;
+    --fade-r: 0px;
+  }
+}
+
 /* One line that fades out at its end when it is too long. The timeline runs
    only when there is more text than room, so a name that fits stays whole. */
 @utility fade-end {
@@ -180,9 +216,10 @@
   --selection: color-mix(in oklch, var(--primary) 20%, var(--background));
   --overlay: oklch(0.2 0.02 262 / 0.4);
 
-  /* Code blocks are dark in both themes */
-  --code-bg: oklch(0.2 0.014 262);
-  --code-fg: oklch(0.92 0.006 85);
+  /* Code lies on a tone of the sheet, not on a black block: next to the soft
+     sheets that was the hardest thing on the screen. */
+  --code-bg: oklch(0.968 0.006 85);
+  --code-fg: oklch(0.3 0.022 262);
 
   /* The mark: its tile is a darker shade of the accent, in light and dark */
   --brand-ink: oklch(from var(--accent-base) calc(l * 0.78) c h);
@@ -236,7 +273,8 @@
   --selection: color-mix(in oklch, var(--primary) 32%, var(--background));
   --overlay: oklch(0 0 0 / 0.55);
   --brand-edge: oklch(1 0 0 / 0.14);
-  --code-bg: oklch(0.15 0.012 262);
+  --code-bg: oklch(0.175 0.012 262);
+  --code-fg: oklch(0.9 0.006 85);
 
   /* The neutral ramp turns over: low steps are dark surfaces, high steps light text. */
   --color-zinc-50: oklch(0.205 0.012 262);
@@ -787,6 +825,9 @@
   --foreground: var(--paper-foreground);
   --muted: color-mix(in oklch, var(--paper-foreground) 8%, var(--paper));
   --muted-foreground: color-mix(in oklch, var(--paper-foreground) 70%, var(--paper));
+  --code-bg: color-mix(in oklch, var(--paper-foreground) 6%, var(--paper));
+  --code-fg: var(--paper-foreground);
+  --border: color-mix(in oklch, var(--paper-foreground) 14%, var(--paper));
 }
 
 /* Names lie over dots and lines, and the idea under the pointer over all of

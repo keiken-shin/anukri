@@ -5,6 +5,8 @@ import { TitleBar } from './TitleBar';
 import { ResizeHandle } from './ResizeHandle';
 import { SearchDialog } from '@/components/common/SearchDialog';
 import { ProofPanel } from '@/components/chat/ProofPanel';
+import { FilePanel } from '@/components/files/FilePanel';
+import { PictureView } from '@/components/files/PictureView';
 import { NotesDialog } from '@/components/memory/NotesDialog';
 import { cn } from '@/utils';
 
@@ -50,7 +52,12 @@ export function AppShell() {
   // A draft set to fill the page takes the page's place, until it is closed
   // or set back beside it.
   const draftOpen = useUiStore((s) => s.draft !== null);
-  const draftFills = useUiStore((s) => s.draftWide) && draftOpen && showDraft;
+  const file = useUiStore((s) => s.file);
+  // A file belongs to its chat. Here and not in the panel, which starts when a
+  // file opens and would close it at once.
+  React.useEffect(() => useUiStore.getState().closeFile(), [location.pathname]);
+  const showFile = file !== null && (showPanel || location.pathname.startsWith('/workspaces/'));
+  const panelFills = useUiStore((s) => s.wide) && ((draftOpen && showDraft) || showFile);
 
   return (
     <TooltipProvider delayDuration={300}>
@@ -88,7 +95,7 @@ export function AppShell() {
                 className="-left-2"
               />
             )}
-            <main className={cn('relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm', draftFills && 'hidden')}>
+            <main className={cn('relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm', panelFills && 'hidden')}>
               {/* Every page scrolls by itself: see `Page`. */}
               {/* A new key for each section, so its page comes in softly. Going
                   from chat to chat keeps the page. */}
@@ -113,6 +120,9 @@ export function AppShell() {
                 same place as the graph, and the store never opens both. */}
             {showPanel && <ProofPanel />}
 
+            {/* An attached file. A new key for each, so nothing of the last one stays. */}
+            {showFile && <FilePanel key={file.id} />}
+
             {/* A draft: on a chat, in a workspace, and in the library. Same slot again. */}
             {showDraft && draftOpen && (
               <Suspense fallback={null}>
@@ -123,6 +133,7 @@ export function AppShell() {
 
           <SearchDialog />
           <NotesDialog />
+          <PictureView />
           {settingsUsed.current && (
             <Suspense fallback={null}>
               <SettingsModal />

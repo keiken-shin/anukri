@@ -4,6 +4,8 @@ import { toast } from 'sonner';
 import { Play } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
+import { Player } from '@/components/files/Player';
+import { clock } from '@/services/fileText';
 
 /**
  * Hear the proof: a source from a recording plays from the moment its words
@@ -39,25 +41,7 @@ export function Listen({ objectId, from }: { objectId: string; from: number }) {
         {loading ? <Spinner /> : <Play />}
         Play from {clock(from)}
       </Button>
-      {url && (
-        <audio
-          ref={audio}
-          src={url}
-          controls
-          autoPlay
-          className="h-9 w-full"
-          onLoadedMetadata={(e) => {
-            e.currentTarget.currentTime = from;
-          }}
-        />
-      )}
+      {url && <Player src={url} audio={audio} from={from} autoPlay />}
     </div>
   );
-}
-
-/** "1:07", or "1:02:07" from an hour on (`clock` in core/voice.rs). */
-export function clock(secs: number): string {
-  const two = (n: number) => String(n).padStart(2, '0');
-  const [h, m, s] = [Math.floor(secs / 3600), Math.floor(secs / 60) % 60, secs % 60];
-  return h > 0 ? `${h}:${two(m)}:${two(s)}` : `${m}:${two(s)}`;
 }

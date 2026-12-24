@@ -39,6 +39,7 @@ The screen is React (`src/`). Everything else is Rust in the same program (`src-
 | Changes to a person's files | `permission.rs`, `approval.rs`, `worktree.rs`, `exec.rs`, `checks.rs`, `map.rs` |
 | Drafts, and the preview of model-written pages | `drafts.rs`, `canvas.rs` |
 | Diagrams | `diagram.rs`, and on the screen `services/diagram.ts` and `services/diagramText.ts` |
+| How an attached file looks: its pages, or one picture of a video | `looks.rs`, and on the screen `components/files/`, `services/files.ts` and `services/fileText.ts` |
 | Sound, voice and dictation | `sound.rs`, `voice.rs`, `dictate.rs` |
 | Model providers: Ollama, LM Studio, llama.cpp and others | `provider/` |
 | Small jobs for a model, and getting a model | `jobs.rs`, `models.rs` |

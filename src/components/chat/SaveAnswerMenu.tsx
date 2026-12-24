@@ -155,15 +155,15 @@ export async function saveDocumentAs(markdown: string, title: string, format: Do
 /** Save a code draft as its own file, exactly as written. */
 export const saveTextAs = (content: string, title: string, ext: string) => saveFileAs(title, ext, (path) => invoke('save_text', { path, content }));
 
-/** Save a drawn picture. */
-export async function savePictureAs(png: Blob, title: string) {
+/** Save a picture: one that was drawn, or one that was attached. */
+export async function savePictureAs(picture: Blob, title: string, ext = 'png') {
   const base64 = await new Promise<string>((yes, no) => {
     const r = new FileReader();
     r.onload = () => yes(String(r.result).split(',')[1]);
     r.onerror = () => no(r.error);
-    r.readAsDataURL(png);
+    r.readAsDataURL(picture);
   });
-  return saveFileAs(title, 'png', (path) => invoke('save_picture', { path, base64 }));
+  return saveFileAs(title, ext, (path) => invoke('save_picture', { path, base64 }));
 }
 
 async function saveFileAs(title: string, ext: string, write: (path: string) => Promise<unknown>): Promise<string | null> {

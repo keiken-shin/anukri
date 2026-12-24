@@ -3,7 +3,7 @@ import { Badge } from '@/components/ui/badge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useUiStore } from '@/stores/uiStore';
 import { isRecording } from '@/services/documents';
-import { clock } from './Listen';
+import { clock } from '@/services/fileText';
 import { claimIn } from './proof';
 
 /** One numbered passage an answer was given (`Hit` in core/docs.rs). */

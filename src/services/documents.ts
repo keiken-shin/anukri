@@ -62,9 +62,10 @@ const PIECE = 8 * 1024 * 1024;
 /**
  * Listen to a video or a recording and read it into the search index. `from`
  * is its place on the disk, or the file itself when it was dropped here. That
- * one goes over in pieces: a video does not fit in memory.
+ * one goes over in pieces: a video does not fit in memory. `onHere` runs when
+ * all of it can be read, before the listening, which takes the longest.
  */
-export async function readRecording(objectId: string, name: string, from: string | File, owner?: string): Promise<DocumentInfo> {
+export async function readRecording(objectId: string, name: string, from: string | File, owner?: string, onHere?: () => Promise<void>): Promise<DocumentInfo> {
   if (typeof from !== 'string') {
     // Only its ending is used, and a header cannot hold every letter.
     const headers = { 'x-id': objectId, 'x-name': encodeURIComponent(name) };
@@ -72,6 +73,7 @@ export async function readRecording(objectId: string, name: string, from: string
       await invoke('recording_piece', await from.slice(at, at + PIECE).arrayBuffer(), { headers });
     }
   }
+  await onHere?.();
   return invoke<DocumentInfo>('read_recording', {
     objectId,
     name,

@@ -758,7 +758,7 @@ export function ChatPage() {
             variant="outline"
             size="icon"
             onClick={scrollToBottom}
-            className="absolute -top-12 left-1/2 z-10 -translate-x-1/2 rounded-full bg-card shadow-md"
+            className="absolute -top-12 left-1/2 z-10 -translate-x-1/2 rounded-full bg-card shadow-md dark:bg-card dark:hover:bg-accent"
             aria-label="Scroll to the latest message"
           >
             <ArrowDown />

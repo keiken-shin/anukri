@@ -1,5 +1,7 @@
 import { create } from 'zustand';
+import type { MadeFile } from '@/components/chat/FileCard';
 import type { Source } from '@/components/chat/Citations';
+import type { Attachment } from '@/types';
 
 /**
  * The passage the reader is checking a claim against (T7.4, `ProofPair`).
@@ -21,6 +23,9 @@ export interface OpenDraft {
   n?: number;
 }
 
+/** The file open beside the chat: one that was attached, or one an answer made. */
+export type OpenFile = Pick<Attachment, 'id' | 'name' | 'picture'> & Partial<Pick<Attachment, 'type' | 'objectId'>> & { made?: MadeFile };
+
 interface UiStore {
   /** The first start is on the screen. Null until it is known if this person is new. */
   welcome: boolean | null;
@@ -33,8 +38,11 @@ interface UiStore {
   /** The quick look at the notes, and the workspace they are from. */
   notes: { projectId?: string } | null;
   draft: OpenDraft | null;
-  /** The draft fills the page, for reading. */
-  draftWide: boolean;
+  file: OpenFile | null;
+  /** Pictures over the whole window, and which one is shown. */
+  pictures: { files: Attachment[]; at: number } | null;
+  /** The draft or the file fills the page, for reading. */
+  wide: boolean;
 
   openSearch: () => void;
   closeSearch: () => void;
@@ -49,7 +57,11 @@ interface UiStore {
   stepProof: (by: 1 | -1) => void;
   openDraft: (d: OpenDraft) => void;
   closeDraft: () => void;
-  toggleDraftWide: () => void;
+  openFile: (f: OpenFile) => void;
+  closeFile: () => void;
+  openPictures: (files: Attachment[], at: number) => void;
+  closePictures: () => void;
+  toggleWide: () => void;
   toggleSidebar: () => void;
   openSettings: (tab?: string) => void;
   closeSettings: () => void;
@@ -66,7 +78,9 @@ export const useUiStore = create<UiStore>((set) => ({
   proof: null,
   notes: null,
   draft: null,
-  draftWide: false,
+  file: null,
+  pictures: null,
+  wide: false,
 
   openSearch: () => set({ searchOpen: true }),
   closeSearch: () => set({ searchOpen: false }),
@@ -74,12 +88,16 @@ export const useUiStore = create<UiStore>((set) => ({
   // One sheet beside the page at a time. Two would squeeze the answer, which
   // is the one thing the reader must keep in view.
   toggleGraphPanel: () =>
-    set((state) => (state.graphPanelOpen ? { graphPanelOpen: false } : { graphPanelOpen: true, proof: null, draft: null })),
-  setGraphPanelOpen: (v) => set(v ? { graphPanelOpen: true, proof: null, draft: null } : { graphPanelOpen: false }),
-  openProof: (p) => set({ proof: p, graphPanelOpen: false, draft: null }),
-  openDraft: (d) => set({ draft: d, proof: null, graphPanelOpen: false }),
-  closeDraft: () => set({ draft: null, draftWide: false }),
-  toggleDraftWide: () => set((state) => ({ draftWide: !state.draftWide })),
+    set((state) => (state.graphPanelOpen ? { graphPanelOpen: false } : { graphPanelOpen: true, proof: null, draft: null, file: null })),
+  setGraphPanelOpen: (v) => set(v ? { graphPanelOpen: true, proof: null, draft: null, file: null } : { graphPanelOpen: false }),
+  openProof: (p) => set({ proof: p, graphPanelOpen: false, draft: null, file: null }),
+  openDraft: (d) => set({ draft: d, proof: null, graphPanelOpen: false, file: null }),
+  closeDraft: () => set((s) => (s.draft ? { draft: null, wide: false } : {})),
+  openFile: (f) => set({ file: f, draft: null, proof: null, graphPanelOpen: false }),
+  closeFile: () => set((s) => (s.file ? { file: null, wide: false } : {})),
+  openPictures: (files, at) => set({ pictures: { files, at } }),
+  closePictures: () => set({ pictures: null }),
+  toggleWide: () => set((state) => ({ wide: !state.wide })),
   closeProof: () => set({ proof: null }),
   openNotes: (projectId) => set({ notes: { projectId } }),
   closeNotes: () => set({ notes: null }),
