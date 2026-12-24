@@ -131,22 +131,21 @@ export function ModelPage() {
     );
 
   // Another program for models runs here already. Nothing has to be installed.
+  const theirs = others.map((s) => (
+    <button key={s.at} type="button" className="row" onClick={() => void updateSetting('ollama_host', s.at).then(loadModels)}>
+      <div>
+        {s.name === 'Model server' ? 'A model server' : s.name}
+        <small>It runs at {s.at.replace('http://', '')}.</small>
+      </div>
+      <ChevronRight className="size-4 text-muted-foreground" />
+    </button>
+  ));
   if (modelsError && others.length > 0)
     return (
       <>
         <Title>What should run your models?</Title>
         <Lead>Anukri found {others.length === 1 ? 'this' : 'these'} on your computer.</Lead>
-        <div className="flex flex-col gap-2">
-          {others.map((s) => (
-            <button key={s.at} type="button" className="row" onClick={() => void updateSetting('ollama_host', s.at).then(loadModels)}>
-              <div>
-                {s.name === 'Model server' ? 'A model server' : s.name}
-                <small>It runs at {s.at.replace('http://', '')}.</small>
-              </div>
-              <ChevronRight className="size-4 text-muted-foreground" />
-            </button>
-          ))}
-        </div>
+        <div className="flex flex-col gap-2">{theirs}</div>
       </>
     );
 
@@ -171,6 +170,8 @@ export function ModelPage() {
           </button>
         )}
         <GetModel have={false} step="2. " disabled={!here} className="rounded-[11px] px-3.5" />
+        {/* Ollama is here without a model, and another program has one. */}
+        {theirs}
       </div>
     </>
   );

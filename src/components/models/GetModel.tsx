@@ -25,7 +25,7 @@ export function GetModel({ have, step, disabled, className }: { have: boolean; s
         <p className="text-sm">{have ? 'Let Anukri search your documents' : `Load a model in ${where}`}</p>
         <p className="text-xs leading-relaxed text-muted-foreground">
           {have
-            ? `It needs one more small model, qwen3-embedding 0.6B. Add it in ${where}, or keep Ollama running with it on this computer.`
+            ? `It needs one more small model, qwen3-embedding 0.6B. Add it in ${where}, or run it next to it on this computer: with Ollama, or with a second llama.cpp at port 8081.`
             : 'Then come back. Anukri uses the models it finds there.'}
         </p>
       </div>

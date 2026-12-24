@@ -12,17 +12,41 @@ use serde_json::Value;
 /// check on 2026-12-10).
 pub const DEFAULT_EMBED_MODEL: &str = "qwen3-embedding:0.6b";
 
+/// Who on this computer can search next to a server that has no model for it.
+const SEARCH_HOMES: [&str; 2] = [
+    ollama::HOME,
+    "http://127.0.0.1:8081", // a second llama.cpp
+];
+
 /// Where documents are searched: the address, and what the model is called
 /// there. A server like llama.cpp runs one model, the one that chats. Then
-/// Ollama on this computer can do the searching next to it.
+/// another one on this computer can do the searching next to it.
 pub async fn search_home(endpoint: &str, model: &str) -> Option<(Server, String)> {
     let server = Server::at(endpoint).await;
     if let Some(name) = server.find(model).await {
         return Some((server, name));
     }
-    let home = Server::at(ollama::HOME).await;
-    let name = provider::same(&home.models().await.ok()?, model)?;
-    Some((home, name))
+    first_with(&SEARCH_HOMES, model).await
+}
+
+/// The first of these that has the model. All are asked at the same time: where
+/// nobody listens, Windows takes seconds to say so.
+async fn first_with(homes: &'static [&'static str], model: &str) -> Option<(Server, String)> {
+    let mut looks = tokio::task::JoinSet::new();
+    for at in homes {
+        let model = model.to_string();
+        looks.spawn(async move {
+            let home = Server::at(at).await;
+            let name = provider::same(&home.models().await.ok()?, &model)?;
+            Some((home, name))
+        });
+    }
+    while let Some(look) = looks.join_next().await {
+        if let Ok(Some(found)) = look {
+            return Some(found);
+        }
+    }
+    None
 }
 
 /// Ask once, without reasoning, and return the visible answer.
@@ -138,7 +162,7 @@ pub async fn embed(endpoint: &str, model: &str, inputs: &[String]) -> Result<Vec
         return Err(if Server::at(endpoint).await.gets_models() {
             format!("The embedding model \"{0}\" is not on the server. Run `ollama pull {0}` there.", model)
         } else {
-            format!("Your model server has no model that can search documents. Add {} to it, or run Ollama with that model on this computer too.", model)
+            format!("Your model server has no model that can search documents. Add {} to it, or run that model on this computer too, with Ollama or with a second llama.cpp at port 8081.", model)
         });
     };
     let out = server.vectors(&name, inputs).await?;

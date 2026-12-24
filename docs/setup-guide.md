@@ -64,7 +64,14 @@ Give it the address in **Settings**, then **Models**. It finds out by itself whi
   In LM Studio this is *Context Length*. For llama.cpp it is `-c 32768 -np 1`.
 - **Search in documents.** This needs one more small model, Qwen3 Embedding 0.6B.
   LM Studio can have it next to the chat model.
-  llama.cpp runs one model, so keep Ollama on the PC with `qwen3-embedding:0.6b`, and Anukri uses that for the search only.
+  llama.cpp runs one model, so start a second one for the search, on the same PC, at port 8081.
+  Anukri finds it by itself:
+
+  ```bash
+  llama-server -m Qwen3-Embedding-0.6B-Q8_0.gguf --embeddings --port 8081 -c 8192 -b 8192 -ub 8192 -np 1
+  ```
+
+  Or keep Ollama on the PC with `qwen3-embedding:0.6b`. Anukri uses it for the search only.
   Documents that were read already stay searchable, because it is the same model.
 - **Pictures and scans.** For llama.cpp, add the picture part of the model with `--mmproj`.
 - **Getting models.** Only Ollama can get a model from inside Anukri. In the others you add models yourself.
