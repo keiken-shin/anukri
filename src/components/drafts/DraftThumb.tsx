@@ -19,7 +19,7 @@ function Shrunk({ by, className, children }: { by: number; className?: string; c
 /** The whole diagram: its top alone says little. */
 function Drawn({ source }: { source: string }) {
   const { drawing } = useDrawing(source);
-  return drawing && <img src={asUrl(drawing.svg)} alt="" className="size-full object-contain p-2" />;
+  return drawing && <img src={asUrl(drawing.svg)} alt="" className="arrive size-full object-contain p-2" />;
 }
 
 /**

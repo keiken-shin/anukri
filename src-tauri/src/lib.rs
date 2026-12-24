@@ -62,6 +62,22 @@ fn rename_legacy_db(dir: &std::path::Path) -> std::io::Result<()> {
     std::fs::rename(old, new)
 }
 
+/// The window, in its own color from the first moment. Else it is white until
+/// the page is drawn, and a dark app begins with a flash.
+fn open_window(app: &tauri::App) -> tauri::Result<()> {
+    let config = &app.config().app.windows[0];
+    let window = tauri::WebviewWindowBuilder::from_config(app.handle(), config)?.visible(false).build()?;
+    let dark = match core::ledger::setting(&app.state::<Database>(), "theme").as_deref() {
+        Some("dark") => true,
+        Some("light") => false,
+        _ => window.theme()? == tauri::Theme::Dark,
+    };
+    // `--background` in index.css.
+    let desk = if dark { tauri::window::Color(10, 12, 17, 255) } else { tauri::window::Color(237, 236, 232, 255) };
+    window.set_background_color(Some(desk))?;
+    window.show()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     core::start::watch();
@@ -118,6 +134,7 @@ pub fn run() {
             core::voice::sweep(&app_dir);
             // Files added to a linked folder while the app was closed.
             core::docs::sync_all_folders(app.handle());
+            open_window(app)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

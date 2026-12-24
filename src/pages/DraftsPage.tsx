@@ -17,6 +17,7 @@ import { useProjectStore } from '@/stores/projectStore';
 import { useSessionStore } from '@/stores/sessionStore';
 import { useUiStore } from '@/stores/uiStore';
 import { formatRelativeTime } from '@/utils';
+import { hold } from '@/utils/softly';
 
 const ALL = 'all';
 
@@ -46,11 +47,11 @@ export function DraftsPage() {
 
   useEffect(() => {
     let live = true;
-    invoke<Draft[]>('list_drafts', {
+    hold(invoke<Draft[]>('list_drafts', {
       projectId: project === ALL ? null : project,
       kind: kind === ALL ? null : kind,
       query: query || null,
-    }).then((d) => live && setDrafts(d));
+    })).then((d) => live && setDrafts(d));
     return () => {
       live = false;
     };

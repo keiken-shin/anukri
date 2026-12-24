@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useProjectStore } from '@/stores/projectStore';
 import { useSessionStore } from '@/stores/sessionStore';
+import { hold } from '@/utils/softly';
 
 const TABS = { chats: 'Chats', sources: 'Sources', knowledge: 'Knowledge' };
 
@@ -31,8 +32,8 @@ export function WorkspacePage() {
 
   useEffect(() => {
     touchProject(id);
-    fetchProjectFiles(id);
-    useSessionStore.getState().fetchProjectSessions(id);
+    void hold(fetchProjectFiles(id));
+    void hold(useSessionStore.getState().fetchProjectSessions(id));
   }, [id, touchProject, fetchProjectFiles]);
 
   if (!workspace) return <Page>{!loading && <Nothing>This workspace is not there any more.</Nothing>}</Page>;

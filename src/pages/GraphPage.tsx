@@ -30,6 +30,7 @@ import { useRunStore } from '@/stores/runStore';
 import { NODE_CATEGORIES, NODE_CATEGORY_COLORS, categoryName } from '@/types';
 import type { NodeCategory } from '@/types';
 import { cn } from '@/utils';
+import { hold } from '@/utils/softly';
 
 const ALL = 'all';
 
@@ -104,7 +105,7 @@ function OlderChats() {
   const learned = useRunStore((s) => s.learned);
 
   useEffect(() => {
-    if (at === null) invoke<string[]>('unread_chats').then(setIds, () => setIds([]));
+    if (at === null) hold(invoke<string[]>('unread_chats')).then(setIds, () => setIds([]));
   }, [at, learned]);
 
   const read = async () => {
@@ -162,7 +163,7 @@ export function GraphPage() {
 
   useEffect(() => {
     setSelected(null);
-    void fetchGraph(of === ALL ? undefined : of);
+    void hold(fetchGraph(of === ALL ? undefined : of));
   }, [of, fetchGraph]);
 
   const isCode = view === 'code';

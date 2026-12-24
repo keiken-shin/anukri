@@ -15,6 +15,7 @@ import { clock, csvRows, extOf, kindOfFile, pagesOf, saidLine, shapeOf, sheetOf 
 import { useUiStore, type OpenFile } from '@/stores/uiStore';
 import { cn } from '@/utils';
 import { Player } from './Player';
+import { hold } from '@/utils/softly';
 
 /** The window slows down when it holds more than this. The file itself has all of it. */
 const MOST_LETTERS = 300_000;
@@ -249,9 +250,9 @@ export function FilePanel() {
     const fail = (e: unknown) => live && setError(e instanceof Error ? e.message : String(e));
     if (file.type === 'text') {
       // The older kind, kept as plain text.
-      invoke<string>('read_object_text', { id: objectId }).then((t) => live && setText(t), fail);
+      hold(invoke<string>('read_object_text', { id: objectId })).then((t) => live && setText(t), fail);
     } else {
-      if (shapeOf(file.name) === 'pages') invoke<[number, number][]>('pdf_pages', { objectId }).then((p) => live && setSizes(p), () => {});
+      if (shapeOf(file.name) === 'pages') hold(invoke<[number, number][]>('pdf_pages', { objectId })).then((p) => live && setSizes(p), () => {});
       const load = async () => {
         const l = await lookAt(objectId);
         if (!live) return;
@@ -264,7 +265,7 @@ export function FilePanel() {
           if (live) setText(t ?? '');
         }
       };
-      load().catch(fail);
+      hold(load()).catch(fail);
     }
     return () => {
       live = false;

@@ -25,6 +25,7 @@ import { DiagramBody, DraftBody } from './DraftBody';
 import { SaveDiagram, saveDiagram } from './SaveDiagram';
 import { SidePanel } from '@/components/layout/SidePanel';
 import { codeExtension, isDiagram, isPage, kindName, kindOf } from './kinds';
+import { hold } from '@/utils/softly';
 
 /** The chat on screen, if the page is one. */
 function chatIdOf(pathname: string): string | null {
@@ -94,7 +95,7 @@ export function DraftPanel() {
   useEffect(() => {
     if (!id) return;
     let live = true;
-    Promise.all([invoke<Draft>('get_draft', { id }), invoke<DraftVersion[]>('get_draft_versions', { draftId: id })])
+    hold(Promise.all([invoke<Draft>('get_draft', { id }), invoke<DraftVersion[]>('get_draft_versions', { draftId: id })]))
       .then(([d, v]) => {
         if (!live) return;
         setDraft(d);

@@ -1,16 +1,17 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { part, readParts, useSoftLocation } from '@/utils/softly';
 import { AppShell } from '@/components/layout/AppShell';
 import { WorkspacesPage } from '@/pages/WorkspacesPage';
 
 // Every page but the first is loaded when it is first opened, so the chat's
 // Markdown and maths code and the graph editor are not in the start-up file.
-const ChatPage = lazy(() => import('@/pages/ChatPage').then((m) => ({ default: m.ChatPage })));
-const MemoryPage = lazy(() => import('@/pages/MemoryPage').then((m) => ({ default: m.MemoryPage })));
-const ArchivePage = lazy(() => import('@/pages/ArchivePage').then((m) => ({ default: m.ArchivePage })));
-const DraftsPage = lazy(() => import('@/pages/DraftsPage').then((m) => ({ default: m.DraftsPage })));
-const GraphPage = lazy(() => import('@/pages/GraphPage').then((m) => ({ default: m.GraphPage })));
-const WorkspacePage = lazy(() => import('@/pages/WorkspacePage').then((m) => ({ default: m.WorkspacePage })));
+const ChatPage = part(() => import('@/pages/ChatPage').then((m) => m.ChatPage));
+const MemoryPage = part(() => import('@/pages/MemoryPage').then((m) => m.MemoryPage));
+const ArchivePage = part(() => import('@/pages/ArchivePage').then((m) => m.ArchivePage));
+const DraftsPage = part(() => import('@/pages/DraftsPage').then((m) => m.DraftsPage));
+const GraphPage = part(() => import('@/pages/GraphPage').then((m) => m.GraphPage));
+const WorkspacePage = part(() => import('@/pages/WorkspacePage').then((m) => m.WorkspacePage));
 // Seen once, so its film and its paintings are not in the start-up file.
 const Welcome = lazy(() => import('@/components/welcome/Welcome').then((m) => ({ default: m.Welcome })));
 import { useSessionStore } from '@/stores/sessionStore';
@@ -24,6 +25,28 @@ import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { answerDiagramChecks } from '@/services/diagram';
 import { VoicePackDialog } from '@/components/voice/VoicePack';
 import { tellCleared } from '@/components/settings/ClearThings';
+
+function Pages() {
+  return (
+    <Routes location={useSoftLocation()}>
+      <Route element={<AppShell />}>
+        <Route index element={<WorkspacesPage />} />
+        <Route path="/workspaces" element={<WorkspacesPage />} />
+        <Route path="/workspaces/:workspaceId" element={<WorkspacePage />} />
+        <Route path="/chat" element={<ChatPage />} />
+        <Route path="/chat/:sessionId" element={<ChatPage />} />
+        <Route path="/memory" element={<MemoryPage />} />
+        <Route path="/graph" element={<GraphPage />} />
+        <Route path="/archive" element={<ArchivePage />} />
+        <Route path="/drafts" element={<DraftsPage />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+    </Routes>
+  );
+}
+
+/** Nothing of the app shows until it is known who is here, or it would flash up before the film. */
+const Cover = () => <div className="fixed inset-0 z-40 bg-background" />;
 
 function App() {
   const { fetchSessions } = useSessionStore();
@@ -64,6 +87,7 @@ function App() {
       .finally(() => {
         useUiStore.getState().welcome ?? useUiStore.setState({ welcome: false });
         tellCleared();
+        readParts();
       });
 
     return () => {
@@ -76,25 +100,11 @@ function App() {
     <BrowserRouter>
       {/* `contents`: it only takes the app out of reach while the first start is on. */}
       <div inert={welcome !== false} className="contents">
-        <Routes>
-          <Route element={<AppShell />}>
-            <Route index element={<WorkspacesPage />} />
-            <Route path="/workspaces" element={<WorkspacesPage />} />
-            <Route path="/workspaces/:workspaceId" element={<WorkspacePage />} />
-            <Route path="/chat" element={<ChatPage />} />
-            <Route path="/chat/:sessionId" element={<ChatPage />} />
-            <Route path="/memory" element={<MemoryPage />} />
-            <Route path="/graph" element={<GraphPage />} />
-            <Route path="/archive" element={<ArchivePage />} />
-            <Route path="/drafts" element={<DraftsPage />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Route>
-        </Routes>
+        <Pages />
       </div>
-      {/* Nothing of the app shows until it is known who is here, or it would flash up before the film. */}
-      {welcome !== false && <div className="fixed inset-0 z-40 bg-background" />}
+      {welcome === null && <Cover />}
       {welcome && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<Cover />}>
           <Welcome />
         </Suspense>
       )}

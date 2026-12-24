@@ -19,6 +19,7 @@ import { ShortcutsPanel } from './ShortcutsPanel';
 import { StartPanel } from './StartPanel';
 import { YouPanel } from './YouPanel';
 import { VoicePanel } from './VoicePanel';
+import { softly } from '@/utils/softly';
 
 const PARTS: Record<SectionId, { icon: Icon; panel: () => React.ReactNode }> = {
   appearance: { icon: Sun, panel: AppearancePanel },
@@ -92,7 +93,7 @@ export function SettingsModal() {
         }}
       >
         <DialogDescription className="sr-only">Changes are saved as you make them.</DialogDescription>
-        <Tabs value={activeTab} onValueChange={async (id) => (await leaveEditor()) && setTab(id)} orientation="vertical" className="flex w-full flex-row gap-0">
+        <Tabs value={activeTab} onValueChange={async (id) => (await leaveEditor()) && softly(() => setTab(id), 'settings')} orientation="vertical" className="flex w-full flex-row gap-0">
           <div className="flex w-60 shrink-0 flex-col border-r bg-sidebar px-3 pt-5 pb-4">
             <DialogTitle className="mb-3 px-2 text-lg font-semibold">Settings</DialogTitle>
             <InputGroup className="mb-3 h-8 bg-card">
@@ -183,7 +184,7 @@ export function SettingsModal() {
             )}
           </div>
 
-          <div ref={panel} className="min-w-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
+          <div ref={panel} data-stage="settings" className="min-w-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
             {IDS.map((id) => {
               const { panel: Panel } = PARTS[id];
               return (

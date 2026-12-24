@@ -2,14 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Minus, Plus } from '@/components/icons';
 import { asUrl, drawDiagram, PAPER, type Drawing } from '@/services/diagram';
+import { hold } from '@/utils/softly';
 
 /** The drawing of a text. While the text changes, the last good one stays. */
-export function useDrawing(source: string, wait = 0) {
+/** `must`: what shows it waits for the picture, instead of a sheet that is empty at first. */
+export function useDrawing(source: string, wait = 0, must = false) {
   const [state, setState] = useState<{ drawing: Drawing | null; error: string | null }>({ drawing: null, error: null });
   useEffect(() => {
     let live = true;
     const t = setTimeout(() => {
-      drawDiagram(source).then(
+      const work = drawDiagram(source);
+      (must ? hold(work) : work).then(
         (drawing) => live && setState({ drawing, error: null }),
         (e: Error) => live && setState((s) => ({ ...s, error: e.message })),
       );
@@ -18,7 +21,7 @@ export function useDrawing(source: string, wait = 0) {
       live = false;
       clearTimeout(t);
     };
-  }, [source, wait]);
+  }, [source, wait, must]);
   return state;
 }
 

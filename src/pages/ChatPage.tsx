@@ -1,4 +1,4 @@
-import { useEffect, useRef, useCallback, useState, useMemo } from 'react';
+import { useEffect, useLayoutEffect, useRef, useCallback, useState, useMemo } from 'react';
 import { Link, useParams, useNavigate, useLocation } from 'react-router-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { useUiStore } from '@/stores/uiStore';
@@ -29,6 +29,7 @@ import { useModels } from '@/hooks/useModels';
 import type { Message } from '@/types';
 import { autoTitle, cn, parseThinking } from '@/utils';
 import { toast } from 'sonner';
+import { hold } from '@/utils/softly';
 import { ROOT, threadOf } from '@/utils/thread';
 
 import { Button } from '@/components/ui/button';
@@ -39,27 +40,12 @@ import { ChatMenu } from '@/components/chat/ChatMenu';
 
 const EMPTY_MESSAGES: any[] = [];
 
-/** Go to another page with a soft change, for the light that goes out (T8.27). */
-function useSoftNavigate() {
-  const navigate = useNavigate();
-  return (to: string) => {
-    if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return void navigate(to);
-    document.startViewTransition(() => {
-      navigate(to);
-      // ponytail: the router does not say when it is done. If the page is
-      // slower than this, the change is only less soft.
-      return new Promise((done) => setTimeout(done, 60));
-    });
-  };
-}
-
 export function ChatPage() {
   const { sessionId: place } = useParams<{ sessionId: string }>();
   const incognito = place === INCOGNITO;
   const incognitoChat = useSessionStore((s) => s.incognito) ?? undefined;
   const sessionId = incognito ? incognitoChat?.id : place;
   const navigate = useNavigate();
-  const softly = useSoftNavigate();
   const location = useLocation();
 
   const { sessions, createSession, startIncognito, endIncognito, updateSession } = useSessionStore();
@@ -174,7 +160,7 @@ export function ChatPage() {
   // Load messages when session changes
   useEffect(() => {
     if (sessionId && !messagesBySession[sessionId]) {
-      fetchMessages(sessionId);
+      void hold(fetchMessages(sessionId));
     }
   }, [sessionId, fetchMessages, messagesBySession]);
 
@@ -188,7 +174,16 @@ export function ChatPage() {
 
   // Scroll to bottom when messages change
   const prevPathLengthRef = useRef(activePath.length);
-  
+  const openedRef = useRef<string>(undefined);
+
+  // A chat opens at its end. It does not run there from the top.
+  useLayoutEffect(() => {
+    if (openedRef.current === sessionId || (sessionId && activePath.length === 0)) return;
+    openedRef.current = sessionId;
+    prevPathLengthRef.current = activePath.length;
+    messagesEndRef.current?.scrollIntoView({ behavior: 'instant' });
+  }, [sessionId, activePath.length]);
+
   useEffect(() => {
     const isNewMessage = activePath.length > prevPathLengthRef.current;
     prevPathLengthRef.current = activePath.length;
@@ -459,7 +454,7 @@ export function ChatPage() {
     handleStop();
     try {
       await endIncognito();
-      softly('/chat');
+      navigate('/chat');
     } catch (e) {
       toast.error('Could not delete the chat', { description: `${e} It is deleted when you close Anukri.` });
     }
@@ -509,7 +504,7 @@ export function ChatPage() {
             </Button>
           ) : (
             <>
-              <Button variant="ghost" size="icon-sm" className="text-muted-foreground" onClick={() => softly(`/chat/${INCOGNITO}`)} title="Incognito chat" aria-label="Incognito chat">
+              <Button variant="ghost" size="icon-sm" className="text-muted-foreground" onClick={() => navigate(`/chat/${INCOGNITO}`)} title="Incognito chat" aria-label="Incognito chat">
                 <IncognitoIcon className="size-[18px]" />
               </Button>
               <StartChoices />

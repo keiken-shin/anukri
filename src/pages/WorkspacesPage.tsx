@@ -21,6 +21,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { hold } from '@/utils/softly';
 
 function NewWorkspace({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
@@ -87,7 +88,7 @@ export function WorkspacesPage() {
   const [renaming, setRenaming] = useState<string | null>(null);
 
   useEffect(() => {
-    fetchProjects();
+    void hold(fetchProjects());
   }, [fetchProjects]);
 
   const q = filter.trim().toLowerCase();

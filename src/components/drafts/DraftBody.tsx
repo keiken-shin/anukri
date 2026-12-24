@@ -95,7 +95,7 @@ function DocumentChanges({ before, after }: { before: string; after: string }) {
 
 /** A diagram as it looks, or what is wrong with its text. */
 export function DiagramBody({ source, title, wait, onFix }: { source: string; title: string; wait?: number; onFix?: (error: string) => void }) {
-  const { drawing, error } = useDrawing(source, wait);
+  const { drawing, error } = useDrawing(source, wait, true);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {error && (

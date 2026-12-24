@@ -400,12 +400,6 @@
     translate: 0 6px;
   }
 }
-@keyframes arrive-right {
-  from {
-    opacity: 0;
-    translate: 14px 0;
-  }
-}
 /* `overflow` only while it moves, or it would cut the focus rings inside. */
 @keyframes unfold {
   from {
@@ -421,14 +415,123 @@
 .arrive {
   animation: arrive 260ms var(--ease-settle) backwards;
 }
-.arrive-right {
-  animation: arrive-right 280ms var(--ease-settle) backwards;
-}
 .fold[data-state="open"] {
   animation: unfold 240ms var(--ease-settle);
 }
 .fold[data-state="closed"] {
   animation: unfold 180ms var(--ease-settle) reverse forwards;
+}
+
+/*
+ * Soft changes (`softly`).
+ *
+ * The sheets stay where they are, or glide to their new size. Only the words on
+ * them change. Both blend at one even pace: so the sheet is never empty, and
+ * what is the same on both does not even flicker. Only on the way to another
+ * page the words come up a little, and the message box glides to its place.
+ */
+[data-stage] {
+  view-transition-scope: all;
+}
+.soft-sheet {
+  view-transition-name: sheet;
+}
+.soft-words {
+  view-transition-name: words;
+}
+.soft-panel {
+  view-transition-name: panel;
+}
+/* The keyboard and the mouse go to the real page below the pictures. */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-group(*) {
+  animation-duration: 280ms;
+  animation-timing-function: var(--ease-settle);
+}
+/* These two make it a true blend: what is the same keeps its full strength. */
+::view-transition-image-pair(*) {
+  isolation: isolate;
+}
+::view-transition-old(*),
+::view-transition-new(*) {
+  mix-blend-mode: plus-lighter;
+}
+::view-transition-old(*) {
+  animation: soft-out 180ms linear both;
+}
+::view-transition-new(*) {
+  animation: soft-in 180ms linear both;
+}
+/* A sheet can change its size. Its frame goes along, its words do not stretch. */
+::view-transition-old(sheet),
+::view-transition-new(sheet),
+::view-transition-old(box),
+::view-transition-new(box) {
+  height: 100%;
+}
+::view-transition-group(words),
+::view-transition-group(panel) {
+  overflow: clip;
+}
+::view-transition-old(words),
+::view-transition-new(words),
+::view-transition-old(panel),
+::view-transition-new(panel) {
+  width: auto;
+}
+[data-to-page] .soft-box {
+  view-transition-name: box;
+}
+[data-to-page]::view-transition-new(words) {
+  animation: soft-in 180ms linear both, soft-rise 280ms var(--ease-settle) both;
+}
+::view-transition-new(panel):only-child {
+  animation: soft-in 180ms linear both, soft-aside 280ms var(--ease-settle) both;
+}
+::view-transition-old(panel):only-child {
+  animation: soft-out 180ms linear both, soft-aside 280ms var(--ease-settle) reverse both;
+}
+/* The desk between the sheets. */
+[data-stage="page"]::view-transition-old(root) {
+  display: none;
+}
+[data-stage="page"]::view-transition-new(root) {
+  animation: none;
+}
+@keyframes soft-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes soft-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes soft-rise {
+  from {
+    translate: 0 8px;
+  }
+}
+@keyframes soft-aside {
+  from {
+    translate: 24px 0;
+  }
+}
+/* Still a blend, or it would flash. But nothing moves. */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*) {
+    animation-duration: 1ms;
+  }
+  [data-to-page]::view-transition-new(words),
+  ::view-transition-new(panel):only-child {
+    animation: soft-in 180ms linear both;
+  }
+  ::view-transition-old(panel):only-child {
+    animation: soft-out 180ms linear both;
+  }
 }
 
 /* The mark of the open tab is one piece that glides from tab to tab. Without
@@ -469,7 +572,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :is(.arrive, .arrive-right, .fold[data-state]) {
+  :is(.arrive, .fold[data-state]) {
     animation-duration: 1ms;
   }
   :is([data-slot], .glide::before) {

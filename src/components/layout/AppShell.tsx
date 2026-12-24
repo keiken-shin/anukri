@@ -1,4 +1,4 @@
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { AppSidebar } from './Sidebar';
 import { TitleBar } from './TitleBar';
@@ -9,18 +9,15 @@ import { FilePanel } from '@/components/files/FilePanel';
 import { PictureView } from '@/components/files/PictureView';
 import { NotesDialog } from '@/components/memory/NotesDialog';
 import { cn } from '@/utils';
+import { part } from '@/utils/softly';
 
 // The graph editor is large, and the panel only shows on chat pages.
 // The draft panel brings the Markdown reader and the compare code; it loads
 // the first time a draft is opened, not with the app.
-const DraftPanel = lazy(() => import('@/components/drafts/DraftPanel').then((m) => ({ default: m.DraftPanel })));
-const KnowledgeGraphPanel = lazy(() =>
-  import('@/components/graph/KnowledgeGraphPanel').then((m) => ({ default: m.KnowledgeGraphPanel }))
-);
+const DraftPanel = part(() => import('@/components/drafts/DraftPanel').then((m) => m.DraftPanel));
+const KnowledgeGraphPanel = part(() => import('@/components/graph/KnowledgeGraphPanel').then((m) => m.KnowledgeGraphPanel));
 // Settings load on first open, then stay mounted so the close animation runs.
-const SettingsModal = lazy(() =>
-  import('@/components/settings/SettingsModal').then((m) => ({ default: m.SettingsModal }))
-);
+const SettingsModal = part(() => import('@/components/settings/SettingsModal').then((m) => m.SettingsModal));
 import { SidebarProvider } from '@/components/ui/sidebar';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useUiStore } from '@/stores/uiStore';
@@ -83,7 +80,7 @@ export function AppShell() {
               a flex item is never narrower than its content by default, so
               one long line of code in a page widened the whole app past the
               window, and the part off screen could not be reached. */}
-          <div className="relative flex min-h-0 min-w-0 flex-1 gap-2 p-2 pl-0">
+          <div data-stage="page" className="relative flex min-h-0 min-w-0 flex-1 gap-2 p-2 pl-0">
             {!sidebarCollapsed && (
               <ResizeHandle
                 label="Resize: side bar"
@@ -95,13 +92,10 @@ export function AppShell() {
                 className="-left-2"
               />
             )}
-            <main className={cn('relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm', panelFills && 'hidden')}>
+            <main className={cn('soft-sheet relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm', panelFills && 'hidden')}>
               {/* Every page scrolls by itself: see `Page`. */}
-              {/* A new key for each section, so its page comes in softly. Going
-                  from chat to chat keeps the page. */}
-              <div key={location.pathname.split('/')[1] || 'workspaces'} className="arrive min-h-0 flex-1">
-                {/* Pages load on first visit (App.tsx). Loading is from disk and
-                    takes a moment, so nothing is drawn meanwhile, not a spinner. */}
+              <div className="soft-words min-h-0 flex-1">
+                {/* Only for a page that is opened before its file is read (`part`). */}
                 <Suspense fallback={null}>
                   <Outlet />
                 </Suspense>

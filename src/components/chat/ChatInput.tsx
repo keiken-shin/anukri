@@ -372,7 +372,7 @@ export function ChatInput({
 
   return (
     <div
-      className="@container relative flex w-full flex-col gap-2"
+      className="soft-box @container relative flex w-full flex-col gap-2"
       onDragEnter={handleDragEnter}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}

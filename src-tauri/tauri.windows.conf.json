@@ -3,6 +3,7 @@
   "app": {
     "windows": [
       {
+        "create": false,
         "title": "Anukri",
         "width": 1280,
         "height": 800,

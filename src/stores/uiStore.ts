@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { MadeFile } from '@/components/chat/FileCard';
 import type { Source } from '@/components/chat/Citations';
 import type { Attachment } from '@/types';
+import { softly } from '@/utils/softly';
 
 /**
  * The passage the reader is checking a claim against (T7.4, `ProofPair`).
@@ -68,7 +69,11 @@ interface UiStore {
   toggleSettings: () => void;
 }
 
-export const useUiStore = create<UiStore>((set) => ({
+export const useUiStore = create<UiStore>((set, get) => {
+  // What opens or closes a sheet beside the page. It is there a moment later:
+  // the old picture is taken first.
+  const beside = (state: Partial<UiStore>) => softly(() => set(state));
+  return {
   welcome: null,
   searchOpen: false,
   graphPanelOpen: false,
@@ -87,18 +92,17 @@ export const useUiStore = create<UiStore>((set) => ({
   toggleSearch: () => set((state) => ({ searchOpen: !state.searchOpen })),
   // One sheet beside the page at a time. Two would squeeze the answer, which
   // is the one thing the reader must keep in view.
-  toggleGraphPanel: () =>
-    set((state) => (state.graphPanelOpen ? { graphPanelOpen: false } : { graphPanelOpen: true, proof: null, draft: null, file: null })),
-  setGraphPanelOpen: (v) => set(v ? { graphPanelOpen: true, proof: null, draft: null, file: null } : { graphPanelOpen: false }),
-  openProof: (p) => set({ proof: p, graphPanelOpen: false, draft: null, file: null }),
-  openDraft: (d) => set({ draft: d, proof: null, graphPanelOpen: false, file: null }),
-  closeDraft: () => set((s) => (s.draft ? { draft: null, wide: false } : {})),
-  openFile: (f) => set({ file: f, draft: null, proof: null, graphPanelOpen: false }),
-  closeFile: () => set((s) => (s.file ? { file: null, wide: false } : {})),
+  toggleGraphPanel: () => get().setGraphPanelOpen(!get().graphPanelOpen),
+  setGraphPanelOpen: (v) => beside(v ? { graphPanelOpen: true, proof: null, draft: null, file: null } : { graphPanelOpen: false }),
+  openProof: (p) => beside({ proof: p, graphPanelOpen: false, draft: null, file: null }),
+  openDraft: (d) => beside({ draft: d, proof: null, graphPanelOpen: false, file: null }),
+  closeDraft: () => void (get().draft && beside({ draft: null, wide: false })),
+  openFile: (f) => beside({ file: f, draft: null, proof: null, graphPanelOpen: false }),
+  closeFile: () => void (get().file && beside({ file: null, wide: false })),
   openPictures: (files, at) => set({ pictures: { files, at } }),
   closePictures: () => set({ pictures: null }),
-  toggleWide: () => set((state) => ({ wide: !state.wide })),
-  closeProof: () => set({ proof: null }),
+  toggleWide: () => beside({ wide: !get().wide }),
+  closeProof: () => void (get().proof && beside({ proof: null })),
   openNotes: (projectId) => set({ notes: { projectId } }),
   closeNotes: () => set({ notes: null }),
   stepProof: (by) =>
@@ -113,4 +117,5 @@ export const useUiStore = create<UiStore>((set) => ({
   openSettings: (tab) => set((s) => ({ settingsOpen: true, settingsTab: tab ?? s.settingsTab })),
   closeSettings: () => set({ settingsOpen: false }),
   toggleSettings: () => set((state) => ({ settingsOpen: !state.settingsOpen })),
-}));
+  };
+});
