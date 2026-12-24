@@ -9,6 +9,20 @@ const plain = (at: string) =>
 export interface Server {
   name: string;
   at: string;
+  /** It asks for a key, and has none or a wrong one from us. */
+  wantsKey: boolean;
+}
+
+/** On this computer, so nobody else can listen, and its graphics card counts. */
+export const isHere = (at: string) => /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|\/|$)/i.test(at);
+
+/** Someone on the same network can read what goes to this address. */
+export const isOpenAddress = (at: string) => /^http:/i.test(at) && !isHere(at);
+
+/** The model servers on this computer, or at an address as a person types it. */
+export async function findServers(typed?: string): Promise<Server[]> {
+  const list = await invoke<{ name: string; at: string; wants_key: boolean }[]>('find_servers', { typed });
+  return list.map(({ name, at, wants_key }) => ({ name, at, wantsKey: wants_key }));
 }
 
 /**
@@ -21,8 +35,8 @@ export function useServers(again?: unknown, every?: number): Server[] {
   useEffect(() => {
     let gone = false;
     const look = async () => {
-      const list = await invoke<[string, string][]>('find_servers').catch(() => []);
-      if (!gone) setFound(list.map(([name, at]) => ({ name, at })));
+      const list = await findServers().catch(() => []);
+      if (!gone) setFound(list);
     };
     void look();
     const timer = every ? setInterval(look, every) : undefined;

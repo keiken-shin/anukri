@@ -10,7 +10,7 @@ import { Slider } from '@/components/ui/slider';
 import { Spinner } from '@/components/ui/spinner';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useModels } from '@/hooks/useModels';
-import { useServers } from '@/hooks/useServers';
+import { findServers, useServers } from '@/hooks/useServers';
 import { useProviderStore } from '@/stores/providerStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { cn } from '@/utils';
@@ -30,7 +30,8 @@ const nearestStop = (n: number) =>
 export function ModelsPanel() {
   const { settings, updateSetting } = useSettingsStore();
   const { models, modelsLoading, modelsError, setActiveModel, reload } = useModels();
-  const status = modelsLoading ? 'checking' : modelsError ? 'disconnected' : 'connected';
+  const [seeking, setSeeking] = useState(false);
+  const status = modelsLoading || seeking ? 'checking' : modelsError ? 'disconnected' : 'connected';
   const server = useProviderStore((s) => s.server);
   const others = useServers(status);
   const [host, setHost] = useState(settings.ollama_host);
@@ -43,10 +44,17 @@ export function ModelsPanel() {
     setActiveModel(id);
   };
 
-  const saveHost = () => {
+  const saveHost = async () => {
     const typed = host.trim();
-    const h = !typed || /^https?:\/\//i.test(typed) ? typed : `http://${typed}`;
-    if (h && h !== settings.ollama_host) updateSetting('ollama_host', h);
+    let h = !typed || /^https?:\/\//i.test(typed) ? typed : `http://${typed}`;
+    if (!h || h === settings.ollama_host || seeking) return;
+    // Without a port, the usual ones are tried.
+    if (!/^https:|:\d+(\/|$)/i.test(h)) {
+      setSeeking(true);
+      h = (await findServers(h).catch(() => []))[0]?.at ?? h;
+      setSeeking(false);
+    }
+    void updateSetting('ollama_host', h);
   };
 
   const ctx = settings.ollama_num_ctx || DEFAULT_CONTEXT;
@@ -83,8 +91,8 @@ export function ModelsPanel() {
             id="setting-ollama-host"
             value={host}
             onChange={(e) => setHost(e.target.value)}
-            onBlur={saveHost}
-            onKeyDown={(e) => e.key === 'Enter' && saveHost()}
+            onBlur={() => void saveHost()}
+            onKeyDown={(e) => e.key === 'Enter' && void saveHost()}
             spellCheck={false}
             className="font-mono"
           />

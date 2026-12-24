@@ -3,10 +3,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { isOpenAddress } from '@/hooks/useServers';
 import { Setting } from './Setting';
-
-/** Someone on the same network can read what goes to this address. */
-const open = (host: string) => /^http:/i.test(host) && !/^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|\/|$)/i.test(host);
 
 /** The key of the model server. The screen can set it, and never gets it back. */
 export function ServerKey({ host, onChange }: { host: string; onChange: () => void }) {
@@ -61,7 +59,7 @@ export function ServerKey({ host, onChange }: { host: string; onChange: () => vo
           </Button>
         </form>
       )}
-      {(has || typed) && open(host) && (
+      {(has || typed) && isOpenAddress(host) && (
         <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
           This address starts with http, so the key travels unprotected. Others on your network could read it.
         </p>

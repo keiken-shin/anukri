@@ -12,31 +12,36 @@ use serde_json::Value;
 /// check on 2026-12-10).
 pub const DEFAULT_EMBED_MODEL: &str = "qwen3-embedding:0.6b";
 
-/// Who on this computer can search next to a server that has no model for it.
-const SEARCH_HOMES: [&str; 2] = [
-    ollama::HOME,
-    "http://127.0.0.1:8081", // a second llama.cpp
-];
+/// Who can search next to a server that has no model for it: Ollama, or a
+/// second llama.cpp at port 8081. On the same computer as that server, or here.
+fn search_homes(endpoint: &str) -> Vec<String> {
+    let url = tauri::Url::parse(endpoint).ok();
+    // Only next to a plain address. One with https must not lead to one without.
+    let there = url.filter(|u| u.scheme() == "http").and_then(|u| u.host_str().map(|h| format!("http://{}", h)));
+    let mut homes: Vec<String> = there.iter().flat_map(|h| [format!("{h}:11434"), format!("{h}:8081")]).collect();
+    homes.extend([ollama::HOME.to_string(), "http://127.0.0.1:8081".to_string()]);
+    homes
+}
 
 /// Where documents are searched: the address, and what the model is called
 /// there. A server like llama.cpp runs one model, the one that chats. Then
-/// another one on this computer can do the searching next to it.
+/// another one can do the searching next to it.
 pub async fn search_home(endpoint: &str, model: &str) -> Option<(Server, String)> {
     let server = Server::at(endpoint).await;
     if let Some(name) = server.find(model).await {
         return Some((server, name));
     }
-    first_with(&SEARCH_HOMES, model).await
+    first_with(search_homes(endpoint), model).await
 }
 
 /// The first of these that has the model. All are asked at the same time: where
 /// nobody listens, Windows takes seconds to say so.
-async fn first_with(homes: &'static [&'static str], model: &str) -> Option<(Server, String)> {
+async fn first_with(homes: Vec<String>, model: &str) -> Option<(Server, String)> {
     let mut looks = tokio::task::JoinSet::new();
     for at in homes {
         let model = model.to_string();
         looks.spawn(async move {
-            let home = Server::at(at).await;
+            let home = Server::at(&at).await;
             let name = provider::same(&home.models().await.ok()?, &model)?;
             Some((home, name))
         });
@@ -181,6 +186,14 @@ pub async fn ask_once(endpoint: String, model: String, system: String, user: Str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_search_runs_next_to_the_server_or_here() {
+        let near = search_homes("http://gpu-pc:8080/v1");
+        assert_eq!(near[..2], ["http://gpu-pc:11434", "http://gpu-pc:8081"]);
+        assert!(near.contains(&ollama::HOME.to_string()));
+        assert!(search_homes("https://models.example.com").iter().all(|h| h.contains("127.0.0.1")));
+    }
 
     #[test]
     fn a_page_the_model_says_again_is_kept_once() {

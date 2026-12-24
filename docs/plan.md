@@ -23,7 +23,7 @@ git show <commit>:docs/specs/2026-11-23-local-harness-restructure.md
 | Try the app on a computer without an NVIDIA card. Without any graphics card, the smallest model is slow ([measured](model-tests.md)) | open |
 | Try `qwen3.5:9b` on a real card with 8 GB. With the search model it needs 7.4 GB, so it is tight | open |
 | Try videos other than MP4 | open |
-| T9.93 Install Anukri on a second computer and use it with llama.cpp alone. 0.1.3 opens there since 2026-12-24, with the chats of an old Verdant version. The first start as a new person and a chat with llama.cpp are not tried there yet | open |
+| T9.93 Install Anukri on a second computer and use it with a model server on another computer. 0.1.3 opens there since 2026-12-24. Since 0.1.5 the first start takes the address of another computer. The first start as a new person and a chat with that server are not tried there yet | open |
 | T9.94 Build the public installer in a neutral folder. A C library writes the folder of the person who builds into the program, 14 times, and Rust's `--remap-path-prefix` does not reach it | open |
 | T9.95 Start on Windows "N" editions, which have no media parts. Since 0.1.1 they are loaded only when they are used. Not tried on a real "N" edition | built, not tried |
 | R1.16 Sign the installer. Without it, Windows SmartScreen warns the person | on hold, decided 2026-12-23 |

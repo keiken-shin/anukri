@@ -11,13 +11,14 @@ import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { loadModels } from '@/hooks/useModels';
-import { useServers } from '@/hooks/useServers';
+import { isHere, useServers } from '@/hooks/useServers';
 import { useModelStore } from '@/stores/modelStore';
 import { useProviderStore } from '@/stores/providerStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useVoiceStore } from '@/stores/voiceStore';
 import { inSize } from '@/utils';
 import { bestModel, fits } from './fits';
+import { ElsewhereRow, OtherServer } from './OtherServer';
 
 function Title({ children }: { children: ReactNode }) {
   return <h1 tabIndex={-1}>{children}</h1>;
@@ -72,6 +73,7 @@ export function ModelPage() {
   const others = useServers(undefined, 4000);
   const { settings, updateSetting } = useSettingsStore();
   const { advice, advise } = useModelStore();
+  const [elsewhere, setElsewhere] = useState(false);
   const graphics = advice?.graphics ?? 0;
   const ready = models.length > 0;
   const chosen = models.find((m) => m.id === settings.default_model)?.id ?? bestModel(models, graphics)?.id;
@@ -83,7 +85,7 @@ export function ModelPage() {
     const again = setInterval(() => void loadModels(), 2500);
     return () => clearInterval(again);
   }, [ready]);
-  useEffect(() => void advise(), [advise, modelsError]);
+  useEffect(() => void advise(), [advise, modelsError, settings.ollama_host]);
 
   // What shows as chosen is what the first chat uses.
   useEffect(() => {
@@ -92,11 +94,28 @@ export function ModelPage() {
     if (chosen !== settings.default_model) updateSetting('default_model', chosen).catch(console.error);
   }, [advice, chosen, settings.default_model, setActiveModel, updateSetting]);
 
+  // Another program for models runs here already. Nothing has to be installed.
+  const theirs = others.map((s) => (
+    <button key={s.at} type="button" className="row" onClick={() => void updateSetting('ollama_host', s.at).then(loadModels).then(() => setElsewhere(false))}>
+      <div>
+        {s.name === 'Model server' ? 'A model server' : s.name}
+        <small>It runs at {s.at.replace('http://', '')}.</small>
+      </div>
+      <ChevronRight className="size-4 text-muted-foreground" />
+    </button>
+  ));
+
+  if (elsewhere) return <OtherServer onDone={() => setElsewhere(false)}>{theirs}</OtherServer>;
+  const row = <ElsewhereRow again={ready && !isHere(settings.ollama_host)} onClick={() => setElsewhere(true)} />;
+
   if (ready)
     return (
       <>
         <Title>Choose what Anukri thinks with.</Title>
-        <Lead>{models.length === 1 ? 'This model is ready for you.' : 'These models are ready for you.'}</Lead>
+        <Lead>
+          {models.length === 1 ? 'This model is ready for you' : 'These models are ready for you'}
+          {isHere(settings.ollama_host) ? '.' : `, at ${settings.ollama_host.replace(/^https?:\/\//, '')}.`}
+        </Lead>
         <div role="radiogroup" aria-label="Model" className="-m-1 flex max-h-[min(224px,30vh)] flex-col gap-2 overflow-y-auto p-1">
           {models.map((m) => {
             const good = fits(m, graphics);
@@ -114,7 +133,10 @@ export function ModelPage() {
             );
           })}
         </div>
-        <GetModel have className="mt-2 rounded-[11px] px-3.5" />
+        <div className="mt-2 flex flex-col gap-2">
+          <GetModel have className="rounded-[11px] px-3.5" />
+          {row}
+        </div>
       </>
     );
 
@@ -130,22 +152,15 @@ export function ModelPage() {
       </>
     );
 
-  // Another program for models runs here already. Nothing has to be installed.
-  const theirs = others.map((s) => (
-    <button key={s.at} type="button" className="row" onClick={() => void updateSetting('ollama_host', s.at).then(loadModels)}>
-      <div>
-        {s.name === 'Model server' ? 'A model server' : s.name}
-        <small>It runs at {s.at.replace('http://', '')}.</small>
-      </div>
-      <ChevronRight className="size-4 text-muted-foreground" />
-    </button>
-  ));
   if (modelsError && others.length > 0)
     return (
       <>
         <Title>What should run your models?</Title>
         <Lead>Anukri found {others.length === 1 ? 'this' : 'these'} on your computer.</Lead>
-        <div className="flex flex-col gap-2">{theirs}</div>
+        <div className="flex flex-col gap-2">
+          {theirs}
+          {row}
+        </div>
       </>
     );
 
@@ -153,7 +168,7 @@ export function ModelPage() {
   return (
     <>
       <Title>{here ? 'Now a model to think with.' : 'One thing is missing.'}</Title>
-      <Lead>Anukri thinks with Ollama, a free program that runs models on your own computer.</Lead>
+      <Lead>Anukri needs a program that runs models. Ollama is a free one, for your own computer.</Lead>
       <div className="flex flex-col gap-2">
         {here ? (
           <div className="row">
@@ -172,6 +187,7 @@ export function ModelPage() {
         <GetModel have={false} step="2. " disabled={!here} className="rounded-[11px] px-3.5" />
         {/* Ollama is here without a model, and another program has one. */}
         {theirs}
+        {row}
       </div>
     </>
   );

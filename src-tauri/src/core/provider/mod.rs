@@ -36,6 +36,9 @@ const USUAL: [&str; 5] = [
 
 const QUICK: Duration = Duration::from_secs(5);
 
+/// llama.cpp says 503 to everything until its model is loaded.
+const NOT_READY: &str = "The model server is still loading its model, or has too much to do. Try again in a moment.";
+
 // ── what goes in and what comes out, the same for all ─────────────────────────
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -257,6 +260,7 @@ impl Server {
                     }
                     return Ok(server);
                 }
+                Err(No::Other(why)) if why == NOT_READY => return Err(No::Other(why)),
                 Ok(false) | Err(No::Refused(_) | No::Other(_)) => {}
                 Err(no) => return Err(no),
             }
@@ -297,6 +301,9 @@ impl Server {
         }
         if matches!(status.as_u16(), 401 | 403) {
             return Err(No::Key);
+        }
+        if status.as_u16() == 503 {
+            return Err(No::Other(NOT_READY.into()));
         }
         let text = res.text().await.unwrap_or_default();
         let v: Value = serde_json::from_str(&text).unwrap_or_default();
@@ -459,16 +466,54 @@ pub async fn server_look(endpoint: String) -> Result<About, String> {
     }
 }
 
-/// The model servers that run on this computer now: name and address.
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Found {
+    name: &'static str,
+    at: String,
+    wants_key: bool,
+}
+
+/// The model servers that run now: on this computer, or at an address as a
+/// person types it. Without a port there, the usual ones are tried.
 #[tauri::command]
-pub async fn find_servers() -> Vec<(&'static str, &'static str)> {
-    let wait = Duration::from_millis(1200);
-    let looks = USUAL.map(|at| tauri::async_runtime::spawn(async move { Server::look(at, wait).await.ok().map(|s| (s.provider.name(), at)) }));
-    let mut found = Vec::new();
+pub async fn find_servers(typed: Option<String>) -> Result<Vec<Found>, String> {
+    let (places, wait) = match &typed {
+        None => (USUAL.map(String::from).to_vec(), Duration::from_millis(1200)),
+        Some(t) => (places(t)?, QUICK),
+    };
+    let looks: Vec<_> = places
+        .into_iter()
+        .map(|at| tauri::async_runtime::spawn(async move { (Server::look(&at, wait).await, root(&at).to_string()) }))
+        .collect();
+    let (mut found, mut other) = (Vec::new(), None);
     for l in looks {
-        found.extend(l.await.ok().flatten());
+        match l.await.map_err(|e| e.to_string())? {
+            (Ok(s), at) => found.push(Found { name: s.provider.name(), at, wants_key: false }),
+            // Here it is only an offer, and one with a key would not work at once.
+            (Err(No::Key), at) if typed.is_some() => found.push(Found { name: "Model server", at, wants_key: true }),
+            (Err(No::Other(why)), _) => other = Some(why),
+            _ => {}
+        }
     }
-    found
+    match typed {
+        Some(t) if found.is_empty() => Err(other.unwrap_or_else(|| format!("No model server answers at {}.", t.trim()))),
+        _ => Ok(found),
+    }
+}
+
+/// Where to look for the address that a person typed.
+fn places(typed: &str) -> Result<Vec<String>, String> {
+    let typed = typed.trim();
+    let full = if typed.contains("://") { typed.to_string() } else { format!("http://{}", typed) };
+    let url = tauri::Url::parse(&full).ok().filter(|u| matches!(u.scheme(), "http" | "https"));
+    let Some((url, host)) = url.and_then(|u| u.host_str().map(String::from).map(|h| (u, h))) else {
+        return Err("This does not look like an address. It is a name or a number, like gpu-pc or 192.168.1.20.".into());
+    };
+    if url.port().is_some() || url.scheme() == "https" {
+        return Ok(vec![full]);
+    }
+    let ports = USUAL.iter().filter_map(|u| u.rsplit(':').next());
+    Ok(ports.map(|p| format!("http://{}:{}", host, p)).chain([full]).collect())
 }
 
 #[cfg(test)]
@@ -480,6 +525,29 @@ mod tests {
         assert_eq!(root("http://localhost:1234/v1/"), "http://localhost:1234");
         assert_eq!(root(" http://gpu:11434/ "), "http://gpu:11434");
         assert_eq!(root(""), ollama::HOME);
+    }
+
+    #[tokio::test]
+    async fn an_address_without_a_port_is_tried_at_the_usual_ones() {
+        let gpu = places(" gpu-pc ").unwrap();
+        assert!(gpu.contains(&"http://gpu-pc:11434".into()) && gpu.contains(&"http://gpu-pc:8080".into()) && gpu.ends_with(&["http://gpu-pc".into()]));
+        assert!(places("[fe80::1]").unwrap().contains(&"http://[fe80::1]:11434".into()));
+        assert_eq!(places("192.168.1.20:9000").unwrap(), ["http://192.168.1.20:9000"]);
+        assert_eq!(places("https://models.example.com/v1").unwrap(), ["https://models.example.com/v1"]);
+        for wrong in ["", "two words", "ftp://gpu", "http://"] {
+            assert!(places(wrong).is_err(), "{wrong}");
+        }
+        // One that is still loading its model.
+        let busy = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = busy.local_addr().unwrap().to_string();
+        std::thread::spawn(move || {
+            use std::io::{Read, Write};
+            let (mut s, _) = busy.accept().unwrap();
+            let _ = s.read(&mut [0; 2000]);
+            let _ = s.write_all(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}");
+        });
+        assert_eq!(find_servers(Some(at)).await.unwrap_err(), NOT_READY);
+        assert_eq!(find_servers(Some("127.0.0.1:9".into())).await.unwrap_err(), "No model server answers at 127.0.0.1:9.");
     }
 
     #[test]
