@@ -6,6 +6,8 @@ interface ConfirmOptions {
   confirmText?: string;
   cancelText?: string;
   kind?: 'danger' | 'warning' | 'info';
+  /** Enter cancels: for what takes a lot away at once. */
+  careful?: boolean;
 }
 
 interface ConfirmStore {

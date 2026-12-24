@@ -71,6 +71,18 @@ export const SETTINGS = list({
   data: { section: 'privacy', title: 'Where your things are', about: 'Your chats, documents, notes and settings are in one folder on this computer.', words: 'folder storage database backup files location path export' },
   leaves: { section: 'privacy', title: 'What leaves this computer', words: 'internet network online web search cloud send private offline' },
   usage: { section: 'privacy', title: 'Usage data', about: 'Anukri sends no usage data and no crash reports to anyone.', words: 'telemetry analytics tracking statistics' },
+  clear: {
+    section: 'privacy',
+    title: 'Delete your things',
+    about: 'They are gone for good. If you may want them back, first make a copy of the folder above.',
+    words: 'clear remove erase wipe all chats history media files pictures videos documents drafts notes memory graph space',
+  },
+  fresh: {
+    section: 'privacy',
+    title: 'Start like new',
+    about: 'Deletes everything above, your workspaces, personas and settings. Your models, the voice pack and the files in your linked folders stay.',
+    words: 'reset clear remove erase wipe delete all data everything factory first start over fresh clean',
+  },
 
   keys: { section: 'shortcuts', title: 'Keyboard shortcuts', words: 'keys ctrl hotkey enter escape new chat search save dictate' },
 

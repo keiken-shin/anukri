@@ -8,25 +8,22 @@ pub struct Database {
 impl Database {
     pub fn new(db_path: &str) -> SqliteResult<Self> {
         let conn = Connection::open(db_path)?;
-        let db = Database {
-            conn: Mutex::new(conn),
-        };
-        db.initialize()?;
-        Ok(db)
+        Self::prepare(&conn)?;
+        Ok(Database { conn: Mutex::new(conn) })
     }
 
-    fn initialize(&self) -> SqliteResult<()> {
-        let conn = self.conn.lock().unwrap();
+    /// Everything an open database needs, also an empty one.
+    pub fn prepare(conn: &Connection) -> SqliteResult<()> {
         // Enable WAL mode for better concurrent performance
         conn.execute_batch("PRAGMA journal_mode=WAL;")?;
         conn.execute_batch("PRAGMA foreign_keys=ON;")?;
         // What is deleted is written over, or its words stay in the file.
         conn.execute_batch("PRAGMA secure_delete=ON;")?;
-        self.run_migrations(&conn)?;
+        Self::run_migrations(conn)?;
         Ok(())
     }
 
-    fn run_migrations(&self, conn: &Connection) -> SqliteResult<()> {
+    fn run_migrations(conn: &Connection) -> SqliteResult<()> {
         conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS schema_version (
                 version INTEGER PRIMARY KEY,
@@ -138,9 +135,9 @@ mod tests {
                 }
                 conn.execute_batch("ALTER TABLE sessions ADD COLUMN tools TEXT;").unwrap();
             }
+            Database::prepare(&conn).unwrap();
+            Database::prepare(&conn).unwrap();
             let db = Database { conn: Mutex::new(conn) };
-            db.initialize().unwrap();
-            db.initialize().unwrap();
             let names = |db: &Database| -> Vec<String> { shape(db).iter().map(|s| s.split(':').next().unwrap().into()).collect() };
             assert_eq!(names(&db), names(&Database::new(":memory:").unwrap()));
             let conn = db.conn.lock().unwrap();
@@ -173,8 +170,8 @@ mod tests {
                 if ran < keep {
                     break;
                 }
+                Database::prepare(&conn).unwrap_or_else(|e| panic!("step {} cut after {}: {}", i + 1, keep, e));
                 let db = Database { conn: Mutex::new(conn) };
-                db.initialize().unwrap_or_else(|e| panic!("step {} cut after {}: {}", i + 1, keep, e));
                 assert!(shape(&db) == whole, "step {} cut after {}", i + 1, keep);
                 cuts += 1;
             }

@@ -4,6 +4,7 @@ import { Folder } from '@/components/icons';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useSettingsStore } from '@/stores/settingsStore';
+import { ClearKinds, StartLikeNew } from './ClearThings';
 import { Setting, Settings } from './Setting';
 
 export function PrivacyPanel() {
@@ -38,6 +39,12 @@ export function PrivacyPanel() {
       </Setting>
       <Setting id="usage">
         <Badge variant="outline">None</Badge>
+      </Setting>
+      <Setting id="clear" below>
+        <ClearKinds />
+      </Setting>
+      <Setting id="fresh">
+        <StartLikeNew />
       </Setting>
     </Settings>
   );

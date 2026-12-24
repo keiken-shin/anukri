@@ -20,6 +20,7 @@ pub mod calibration;
 pub mod canvas;
 pub mod checks;
 pub mod cite;
+pub mod clear;
 pub mod context;
 pub mod diagram;
 pub mod dictate;

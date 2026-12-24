@@ -1315,6 +1315,14 @@ pub fn cancel_in_chat(app: &AppHandle, conn: &rusqlite::Connection, session_id: 
     }
 }
 
+/// Stop every answer that is being written.
+pub fn cancel_all(app: &AppHandle) {
+    for id in app.state::<RunRegistry>().active() {
+        app.state::<RunRegistry>().cancel(&id);
+        app.state::<approval::ApprovalDesk>().close_run(&id);
+    }
+}
+
 /// The window's answer to a permission prompt.
 ///
 /// Returns false when the question is no longer open: already answered, or

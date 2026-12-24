@@ -15,7 +15,7 @@ fn label(at: &str) -> String {
 #[cfg(windows)]
 mod store {
     use windows::core::{HSTRING, PCWSTR, PWSTR};
-    use windows::Win32::Security::Credentials::{CredDeleteW, CredFree, CredReadW, CredWriteW, CREDENTIALW, CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC};
+    use windows::Win32::Security::Credentials::{CredDeleteW, CredEnumerateW, CredFree, CredReadW, CredWriteW, CREDENTIALW, CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC};
 
     pub fn read(label: &str) -> Option<String> {
         let mut found = std::ptr::null_mut::<CREDENTIALW>();
@@ -42,6 +42,20 @@ mod store {
         unsafe { CredWriteW(&new, 0) }.map_err(|e| format!("Windows could not keep the key: {}", e.message()))
     }
 
+    /// Every label that begins like this.
+    pub fn all(start: &str) -> Vec<String> {
+        let (mut n, mut found) = (0, std::ptr::null_mut::<*mut CREDENTIALW>());
+        unsafe {
+            // An error also when there is none.
+            if CredEnumerateW(&HSTRING::from(format!("{start}*")), None, &mut n, &mut found).is_err() {
+                return vec![];
+            }
+            let labels = std::slice::from_raw_parts(found, n as usize).iter().filter_map(|c| (**c).TargetName.to_string().ok()).collect();
+            CredFree(found as _);
+            labels
+        }
+    }
+
     pub fn delete(label: &str) -> Result<(), String> {
         unsafe { CredDeleteW(&HSTRING::from(label), CRED_TYPE_GENERIC, None) }.map_err(|e| format!("Windows could not delete the key: {}", e.message()))
     }
@@ -56,6 +70,9 @@ mod store {
     }
     pub fn write(_: &str, _: &str) -> Result<(), String> {
         Err("Anukri can keep a key only on Windows for now.".into())
+    }
+    pub fn all(_: &str) -> Vec<String> {
+        vec![]
     }
     pub fn delete(_: &str) -> Result<(), String> {
         Ok(())
@@ -79,6 +96,11 @@ pub async fn server_key_set(endpoint: String, key: String) -> Result<(), String>
     }
 }
 
+/// Take away the key of every address that begins like this.
+pub fn forget_all(start: &str) -> Result<(), String> {
+    store::all(&label(start)).iter().try_for_each(|l| store::delete(l))
+}
+
 #[tauri::command]
 pub async fn server_has_key(endpoint: String) -> bool {
     read(root(&endpoint)).is_some()
@@ -97,6 +119,16 @@ mod tests {
         assert!(server_key_set(at.clone(), "two words".into()).await.is_err());
         server_key_set(at.clone(), "".into()).await.unwrap();
         assert!(!server_has_key(at.clone()).await);
-        server_key_set(at, "".into()).await.unwrap();
+        server_key_set(at.clone(), "".into()).await.unwrap();
+
+        // All of them at once, and the one of another address stays.
+        let other = format!("http://other-{}.invalid", uuid::Uuid::new_v4());
+        for to in [format!("{at}:1"), format!("{at}:2"), other.clone()] {
+            server_key_set(to, "abc".into()).await.unwrap();
+        }
+        forget_all(&at).unwrap();
+        assert!(!server_has_key(format!("{at}:1")).await && !server_has_key(format!("{at}:2")).await);
+        assert!(server_has_key(other.clone()).await);
+        server_key_set(other, "".into()).await.unwrap();
     }
 }

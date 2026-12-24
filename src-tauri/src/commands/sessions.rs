@@ -238,6 +238,8 @@ fn erase(conn: &rusqlite::Connection, objects: &Path, id: &str) -> Result<(), St
     // Documents attached in the chat are owned by its id, not tied by a
     // foreign key, so they go first.
     tx.execute("DELETE FROM documents WHERE owner = ?1", params![id]).map_err(text)?;
+    // A memory of the old Verdant app holds on to its chat.
+    tx.execute("UPDATE memories SET source_session = NULL WHERE source_session = ?1", params![id]).map_err(text)?;
     tx.execute("DELETE FROM sessions WHERE id = ?1", params![id]).map_err(text)?;
     tx.commit().map_err(text)?;
 

@@ -169,6 +169,7 @@ async fn take_notes(db: &Database, ctx: &ToolContext, num_ctx: usize, text: &str
     );
     let system = if asked { format!("{NOTES_PROMPT}{ASKED_PROMPT}") } else { NOTES_PROMPT.to_string() };
     let answer = jobs::chat_json(&ctx.endpoint, &ctx.helper_model, num_ctx, &system, &user, notes_schema(kinds)).await?;
+    still_there(db, &ctx.session_id)?;
 
     let mut kept = Vec::new();
     for n in answer["notes"].as_array().into_iter().flatten().take(MAX_NOTES) {
@@ -264,6 +265,14 @@ fn switched_on(db: &Database) -> bool {
     ledger::setting(db, "auto_remember").as_deref() != Some("false")
 }
 
+/// The chat can be deleted while the model reads it, and then nothing of it
+/// may be kept.
+fn still_there(db: &Database, session_id: &str) -> Result<(), String> {
+    let conn = db.conn.lock().map_err(|e| e.to_string())?;
+    let there = conn.prepare("SELECT 1 FROM sessions WHERE id = ?1").and_then(|mut s| s.exists(params![session_id]));
+    if there.map_err(|e| e.to_string())? { Ok(()) } else { Err("The chat was deleted.".into()) }
+}
+
 /// Read one piece of a chat into the graph.
 async fn read_piece(db: &Database, ctx: &ToolContext, num_ctx: usize, said: &[Said]) -> Result<(usize, usize), String> {
     let (known, own) = graph::labels(db, &ctx.scope, &ctx.session_id);
@@ -278,6 +287,7 @@ async fn read_piece(db: &Database, ctx: &ToolContext, num_ctx: usize, said: &[Sa
     let words = graph::stems(&text);
     let near: Vec<String> = known.into_iter().filter(|k| graph::stems(k).iter().any(|w| words.contains(w))).take(40).collect();
     let r = graph::review(&ctx.endpoint, &ctx.helper_model, num_ctx, &text, &near, &own, &found).await?;
+    still_there(db, &ctx.session_id)?;
     graph::write(db, &ctx.scope, &ctx.session_id, &r, &found.0)
 }
 

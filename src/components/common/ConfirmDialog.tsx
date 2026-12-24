@@ -14,6 +14,7 @@ import {
 export function ConfirmDialog() {
   const { isOpen, options, respond } = useConfirmStore();
   const actionRef = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
   // Keep the last text on screen while the dialog animates out.
   const last = useRef(options);
   if (options) last.current = options;
@@ -29,7 +30,7 @@ export function ConfirmDialog() {
         // Focus the confirm button, so Enter confirms, as it always has.
         onOpenAutoFocus={(e) => {
           e.preventDefault();
-          actionRef.current?.focus();
+          (opts.careful ? cancelRef : actionRef).current?.focus();
         }}
       >
         <AlertDialogHeader className="text-left">
@@ -37,7 +38,7 @@ export function ConfirmDialog() {
           <AlertDialogDescription>{opts.message}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel onClick={() => respond(false)}>
+          <AlertDialogCancel ref={cancelRef} onClick={() => respond(false)}>
             {opts.cancelText || 'Cancel'}
           </AlertDialogCancel>
           <AlertDialogAction

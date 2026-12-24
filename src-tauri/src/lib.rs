@@ -249,6 +249,8 @@ pub fn run() {
             core::open::open_link,
             core::open::show_in_folder,
             core::open::open_data_folder,
+            core::clear::stored_things,
+            core::clear::clear_things,
             core::open::open_license,
             core::docx::save_text,
             core::docx::save_picture,

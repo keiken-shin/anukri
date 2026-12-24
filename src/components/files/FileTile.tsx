@@ -12,13 +12,13 @@ import { cn } from '@/utils';
 
 const LIFT = 'transition-[translate,rotate,scale,box-shadow] duration-200 ease-(--ease-settle)';
 
-/** The url a promise gives, or null until then. */
-function useUrl(make: (id: string) => Promise<string>, id: string | null): string | null {
-  const [url, setUrl] = useState<string | null>(null);
+/** The url a promise gives, null until then, and false when there is none. */
+function useUrl(make: (id: string) => Promise<string>, id: string | null): string | null | false {
+  const [url, setUrl] = useState<string | null | false>(null);
   useEffect(() => {
     if (id === null) return;
     let live = true;
-    make(id).then((u) => live && setUrl(u), (e) => console.warn('No picture of', id, e));
+    make(id).then((u) => live && setUrl(u), () => live && setUrl(false));
     return () => {
       live = false;
     };
@@ -37,12 +37,13 @@ function Print({ file, group, room }: { file: Attachment; group: Attachment[]; r
     <button
       type="button"
       data-slot="file"
+      disabled={src === false}
       onClick={() => useUiStore.getState().openPictures(group, group.indexOf(file))}
-      aria-label={`Look at ${file.name}`}
+      aria-label={src === false ? `${file.name} was deleted` : `Look at ${file.name}`}
       title={file.name}
       style={room === 'box' ? undefined : size ? { width: size.w * scale, aspectRatio: `${size.w} / ${size.h}` } : undefined}
       className={cn(
-        'block max-w-full cursor-zoom-in overflow-hidden border bg-muted shadow-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+        'block max-w-full cursor-zoom-in disabled:cursor-default overflow-hidden border bg-muted shadow-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
         room === 'box' ? 'size-16 rounded-xl' : 'rounded-2xl hover:-translate-y-0.5 hover:shadow-md',
         LIFT,
         room !== 'box' && !size && 'size-40',
@@ -55,6 +56,12 @@ function Print({ file, group, room }: { file: Attachment; group: Attachment[]; r
           className="size-full object-cover"
           onLoad={(e) => !size && setSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
         />
+      ) : src === false ? (
+        // An old message can hold a picture that was deleted since.
+        <span className="flex size-full flex-col items-center justify-center gap-1.5 p-2 text-xs text-muted-foreground">
+          <ImageIcon className="size-4" />
+          {room !== 'box' && 'Deleted'}
+        </span>
       ) : (
         <Skeleton className="flex size-full items-center justify-center rounded-none">
           <ImageIcon className="size-4 text-muted-foreground" />

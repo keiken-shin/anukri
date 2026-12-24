@@ -51,7 +51,7 @@ git show <commit>:docs/specs/2026-11-23-local-harness-restructure.md
 - T9.85 A calculator tool, for sums over numbers from documents. **open, not decided.**
 - T9.80 A model download can get very slow. **open, seen 2026-12-23.**
   It fell from 6 MB a second to under 1, and was fast again after stop and go on. Anukri could do that by itself.
-- T9.77 Delete the files that chats deleted before T9.76 left in the `objects` folder. **open, needs the person's yes.**
+- T9.77 Delete the files that chats deleted before T9.76 left in the `objects` folder. "Delete" for files in Settings takes them too, with all other files. **open, needs the person's yes.**
 - R1.17 Measure several people at once on a team's real server. **open, needs the server.**
   On one 24 GB card, Ollama answered three people one after another: the first words came after 0.9, 5 and 10 seconds.
 

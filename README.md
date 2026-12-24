@@ -88,6 +88,7 @@ They are a dot and a dash, which is the letter A in Morse code.
 ## Privacy
 
 - Chats, documents and settings are stored on your computer only.
+- You can delete all chats, all files, all drafts, all notes, or everything at once, in Settings, under Privacy and data.
 - The model runs on the server you set in Settings.
 - Web search is off until you turn it on in a chat. When it is on, the search words go to DuckDuckGo, and a link that is read is fetched from its own site.
 - With Ollama, new models come from ollama.com, and only when you ask for one. Ollama downloads them, and nothing of yours is sent.

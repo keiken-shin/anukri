@@ -43,6 +43,7 @@ The screen is React (`src/`). Everything else is Rust in the same program (`src-
 | Sound, voice and dictation | `sound.rs`, `voice.rs`, `dictate.rs` |
 | Model providers: Ollama, LM Studio, llama.cpp and others | `provider/` |
 | What a person sees when the app cannot start, and the start log | `start.rs` |
+| Delete all chats, files, drafts or notes, or everything | `clear.rs` |
 | Small jobs for a model, and getting a model | `jobs.rs`, `models.rs` |
 
 ## Rules that hold

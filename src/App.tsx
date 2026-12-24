@@ -23,6 +23,7 @@ import { Toaster } from '@/components/ui/sonner';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { answerDiagramChecks } from '@/services/diagram';
 import { VoicePackDialog } from '@/components/voice/VoicePack';
+import { tellCleared } from '@/components/settings/ClearThings';
 
 function App() {
   const { fetchSessions } = useSessionStore();
@@ -60,7 +61,10 @@ function App() {
     init()
       .catch(console.error)
       // Whatever went wrong, the app is better than an empty sheet.
-      .finally(() => useUiStore.getState().welcome ?? useUiStore.setState({ welcome: false }));
+      .finally(() => {
+        useUiStore.getState().welcome ?? useUiStore.setState({ welcome: false });
+        tellCleared();
+      });
 
     return () => {
       unlisten?.();
