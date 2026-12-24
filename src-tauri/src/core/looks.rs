@@ -146,6 +146,7 @@ mod draw {
     }
 
     pub fn frame(from: &Path) -> Result<(u32, Vec<u8>), String> {
+        crate::core::sound::media_parts()?;
         start();
         unsafe { read_frame(from) }.map_err(|e| format!("No picture in this video: {}", e))
     }

@@ -31,6 +31,7 @@ impl Kind {
 /// when it gives false.
 #[cfg(windows)]
 pub fn take(from: &Path, to: &Path, kind: Kind, go_on: &dyn Fn(f64) -> bool) -> Result<f64, String> {
+    media_parts()?;
     with_com(to, || unsafe { media::take(from, to, kind, go_on) })
 }
 
@@ -40,6 +41,7 @@ pub fn take(from: &Path, to: &Path, kind: Kind, go_on: &dyn Fn(f64) -> bool) -> 
 /// connected, the one chosen in Windows is used. Gives the length in seconds.
 #[cfg(windows)]
 pub fn record(to: &Path, microphone: &str, go_on: &dyn Fn(f64, &[u8]) -> bool) -> Result<f64, String> {
+    media_parts()?;
     with_com(to, || unsafe { media::record(to, microphone, go_on) })
 }
 
@@ -52,7 +54,22 @@ pub struct Microphone {
 /// The microphones that are connected now. Opens none of them.
 #[cfg(windows)]
 pub fn microphones() -> Result<Vec<Microphone>, String> {
+    media_parts()?;
     in_com(|| unsafe { media::microphones() }).map_err(|e| format!("Windows does not say which microphones there are: {}", e))
+}
+
+/// Some Windows editions ("N") have no media parts. They are loaded at the first
+/// use (build.rs), and using one that is not there ends the program. So ask first.
+#[cfg(windows)]
+pub fn media_parts() -> Result<(), String> {
+    use windows::core::w;
+    use windows::Win32::System::LibraryLoader::{LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32};
+    for dll in [w!("mfplat.dll"), w!("mf.dll"), w!("mfreadwrite.dll")] {
+        if unsafe { LoadLibraryExW(dll, None, LOAD_LIBRARY_SEARCH_SYSTEM32) }.is_err() {
+            return Err("This Windows has no parts for sound and video. In Windows Settings, open Optional features and add the Media Feature Pack.".into());
+        }
+    }
+    Ok(())
 }
 
 #[cfg(windows)]

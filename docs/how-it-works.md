@@ -42,6 +42,7 @@ The screen is React (`src/`). Everything else is Rust in the same program (`src-
 | How an attached file looks: its pages, or one picture of a video | `looks.rs`, and on the screen `components/files/`, `services/files.ts` and `services/fileText.ts` |
 | Sound, voice and dictation | `sound.rs`, `voice.rs`, `dictate.rs` |
 | Model providers: Ollama, LM Studio, llama.cpp and others | `provider/` |
+| What a person sees when the app cannot start, and the start log | `start.rs` |
 | Small jobs for a model, and getting a model | `jobs.rs`, `models.rs` |
 
 ## Rules that hold

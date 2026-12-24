@@ -64,6 +64,7 @@ fn rename_legacy_db(dir: &std::path::Path) -> std::io::Result<()> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    core::start::watch();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
@@ -74,7 +75,8 @@ pub fn run() {
             core::canvas::serve(&ctx.app_handle().state::<Database>(), req.uri().path())
         })
         .setup(|app| {
-            let app_dir = data_dir(app.handle()).expect("Failed to get app data dir");
+            let app_dir = data_dir(app.handle()).expect("Windows did not say where Anukri can keep its files");
+            core::start::note("the data folder is known");
             // A test folder (ANUKRI_DATA_DIR) only gets its database renamed;
             // the user's real old folder is never moved into it.
             let moved = if std::env::var_os("ANUKRI_DATA_DIR").is_some() {
@@ -82,10 +84,10 @@ pub fn run() {
             } else {
                 migrate_legacy_data(&app_dir.with_file_name("com.verdant.app"), &app_dir)
             };
-            moved.expect("Failed to move data from before the rename");
-            std::fs::create_dir_all(&app_dir).expect("Failed to create app data dir");
+            moved.expect("The data from before the rename could not be moved");
+            std::fs::create_dir_all(&app_dir).expect("The folder for the data could not be made");
             let db_path = app_dir.join(DB_FILE);
-            let db = Database::new(db_path.to_str().unwrap()).expect("Failed to initialize database");
+            let db = Database::new(db_path.to_str().unwrap()).expect("The database could not be opened");
             // Attachments live only in the chat box, so after a restart any
             // document still unowned was never sent. Remove it and its file.
             core::docs::discard_unsent(&db, &app_dir.join("objects"), None);
@@ -93,6 +95,7 @@ pub fn run() {
             if let Err(e) = commands::sessions::erase_incognito(&db, &app_dir.join("objects")) {
                 eprintln!("[incognito] a chat could not be deleted: {}", e);
             }
+            core::start::note("the database is open");
             app.manage(db);
             // Tracks the cancel flag of every run in flight.
             app.manage(RunRegistry::default());
@@ -255,8 +258,11 @@ pub fn run() {
             core::run::get_run_steps,
         ])
         .build(tauri::generate_context!())
-        .expect("error while running tauri application")
+        .expect("The window could not be made")
         .run(|app, event| {
+            if let tauri::RunEvent::Ready = event {
+                core::start::done();
+            }
             if let tauri::RunEvent::Exit = event {
                 if let Ok(objects) = commands::objects::get_objects_dir(app) {
                     let _ = commands::sessions::erase_incognito(&app.state::<Database>(), &objects);

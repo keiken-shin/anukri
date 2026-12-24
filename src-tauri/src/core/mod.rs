@@ -42,6 +42,7 @@ pub mod provider;
 pub mod recap;
 pub mod run;
 pub mod sound;
+pub mod start;
 pub mod tasks;
 pub mod tools;
 pub mod voice;
