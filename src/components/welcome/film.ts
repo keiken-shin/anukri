@@ -7,6 +7,10 @@
  *
  * Places are in pixels. x grows to the right, page n is at `n * step`, and
  * y = 0 is the ground, so what is above it is negative.
+ *
+ * The window can change its size at any moment, also in the middle of a move.
+ * `resize` then stretches the whole world. So a move must not keep a place in
+ * pixels: it keeps a share of the width, or asks again on each frame.
  */
 import { NAME_DOT, NAME_LINES, NAME_STROKE } from '@/components/brand/AnukriName';
 import type { AccentSetting } from '@/types';
@@ -121,6 +125,8 @@ export class Film {
   private painted = -1e9;
   private added: Record<Added, number> = { sky: 0, hills: 0, shore: 0, home: 0, sun: 0 };
   private name = { written: 0, alpha: 0 };
+  /** The opening: the cat lies in the middle of the window, over its name. */
+  private inMiddle = false;
   private nameLines: { points: Point[]; from: number; length: number }[] = [];
   private nameLength = 0;
   private drops: { x: number; y: number; vx: number; vy: number; r: number; life: number }[] = [];
@@ -252,24 +258,21 @@ export class Film {
   private async opening() {
     const { cat, camera } = this;
     this.host.bars('12vh');
-    cat.size = Math.min(this.w * 0.62, this.h * 0.5) / 32;
-    cat.x = this.w / 2;
-    cat.y = this.h * 0.44 + 9.6 * cat.size - this.ground;
+    this.inMiddle = true;
+    this.toMiddle();
     cat.open = [0, 0];
     cat.snap('logo');
     cat.from = cat.to = cat.eyes = cat.breath = 0;
 
     // Very close to the paper: one line. Then the camera steps back, and you see what the line is.
-    const middle: Point = [this.w / 2, this.h * 0.5 - this.ground];
-    this.focus(cat.tip(this.t), 4.2);
-    await this.wait(0.45);
+    await this.move(0.45, () => this.focus(cat.tip(this.t), 4.2));
     await this.move(
       3.1,
       (p) => {
         cat.to = p < 0.42 ? ease.start(p / 0.42) * 0.25 + p * 0.02 : mix(0.2584, 1, ease.soft((p - 0.42) / 0.58));
         const back = ease.both(clamp((p - 0.2) / 0.74));
         const tip = cat.tip(this.t);
-        this.focus([mix(tip[0], middle[0], back), mix(tip[1], middle[1], back)], Math.exp(mix(Math.log(4.2), 0, back)));
+        this.focus([mix(tip[0], this.w / 2, back), mix(tip[1], this.h * 0.5 - this.ground, back)], Math.exp(mix(Math.log(4.2), 0, back)));
       },
       ease.even,
     );
@@ -296,28 +299,31 @@ export class Film {
 
     // Down to the paper. Where it runs, there is ground.
     const page = this.show(0);
-    const left = this.w * 0.13;
-    await this.jump(() => [left, 0], 0.62, this.h * 0.06, this.big);
+    const left = () => this.w * 0.13;
+    this.inMiddle = false;
+    await this.jump(() => [left(), 0], 0.62, this.h * 0.06, this.big);
     this.splash(cat.x, 0, 8, 0.8);
     cat.dir = 1;
     cat.pose = 'stand';
-    this.also(0.5, (p) => this.paintTo(left + 20 + p * 70));
+    this.also(0.5, (p) => this.paintTo(left() + 20 + p * 70));
     await this.wait(0.14);
     page.classList.remove('wait');
     this.host.opened();
     this.also(2.6, (p) => (this.added.sky = p));
-    await this.runTo(this.w * 0.8, 1.15, ease.both, () => this.paintTo(cat.x - 6 * this.big));
-    const from = this.painted;
-    this.also(0.9, (p) => this.paintTo(mix(from, this.w * 1.35, p)), ease.end);
+    await this.runTo(() => this.w * 0.8, 1.15, ease.both, () => this.paintTo(cat.x - 6 * this.big));
+    const from = this.painted / this.w;
+    this.also(0.9, (p) => this.paintTo(mix(from, 1.35, p) * this.w), ease.end);
     this.busy = false;
     this.focusPage();
     await this.wait(0.12);
     if (!this.free) await this.toTitle();
+    this.hurried();
   }
 
   /** Straight to page 1. */
   skipOpening() {
     void this.play(async () => {
+      this.inMiddle = false;
       this.host.bars('0vh');
       Object.assign(this.camera, { x: 0, y: 0, zoom: 1 });
       this.name = { written: 0, alpha: 0 };
@@ -365,7 +371,7 @@ export class Film {
     const wasFree = this.free;
     this.free = false;
     const old = this.page!;
-    const [from, to] = [camera.x, n * this.stepWide];
+    const from = this.pageN;
     const forward = n > this.pageN;
     this.leave(old);
     cat.happy = cat.tilt = cat.squash = 0;
@@ -373,7 +379,7 @@ export class Film {
     if (cat.folded > 0) await this.unfold();
     if (cat.y < -4) {
       const beside = Math.min(170, this.w * 0.16);
-      await this.jump(() => [from + this.title.left + beside, 0], 0.4, 40, this.big);
+      await this.jump(() => [camera.x + this.title.left + beside, 0], 0.4, 40, this.big);
       this.splash(cat.x, 0, 8, 0.8);
     }
     cat.size = this.big;
@@ -381,10 +387,9 @@ export class Film {
 
     const page = this.show(n);
     this.host.bars(n === LAST ? 'max(44px, 6vh)' : '0vh');
-    const start = cat.x;
-    const end = to + (n === LAST ? this.beside() : forward ? this.title.left - 26 : this.title.left + 150);
-    const paintedFrom = this.painted;
-    const paintedTo = Math.max(paintedFrom, to + this.w * 1.35);
+    const start = cat.x / this.w;
+    const end = () => n * this.stepWide + (n === LAST ? this.beside() : this.title.left + (forward ? -26 : 150));
+    const painted = this.painted / this.w;
     const adds = ADDS[n];
     if (!this.added[adds]) {
       const slow = adds === 'sun';
@@ -398,13 +403,14 @@ export class Film {
     await this.move(
       1.7,
       (p) => {
-        camera.x = mix(from, to, ease.both(p));
+        camera.x = mix(from, n, ease.both(p)) * this.stepWide;
         camera.zoom = 1 + 0.05 * Math.sin(p * Math.PI);
         // It is ahead of the camera at first, and the camera catches up.
-        const x = mix(start, end, n === LAST ? ease.both(p) * 0.4 + ease.soft(p) * 0.6 : ease.soft(p));
+        const x = mix(start * this.w, end(), n === LAST ? ease.both(p) * 0.4 + ease.soft(p) * 0.6 : ease.soft(p));
         cat.walk(x - cat.x);
         cat.x = x;
-        this.paintTo(mix(Math.max(paintedFrom, x - 6 * this.big), paintedTo, p ** 3));
+        const before = painted * this.w;
+        this.paintTo(mix(Math.max(before, x - 6 * this.big), Math.max(before, n * this.stepWide + this.w * 1.35), p ** 3));
       },
       ease.even,
     );
@@ -443,7 +449,7 @@ export class Film {
       cat.purring = false;
       if (this.still) return;
       if (cat.folded > 0) await this.unfold();
-      if (cat.x - camera.x > this.w * 0.36 && cat.y > -4) await this.runTo(camera.x + this.w * 0.32, 0.62, ease.start);
+      if (cat.x - camera.x > this.w * 0.36 && cat.y > -4) await this.runTo(() => camera.x + this.w * 0.32, 0.62, ease.start);
       const unit = place.width / 32;
       this.landing = { x: place.left + 4.9 * unit, y: place.top + 15.8 * unit, unit };
       this.later(0.6, () => this.also(0.34, (p) => cat.fold(p)));
@@ -454,16 +460,16 @@ export class Film {
 
   // ------------------------------------------------------ what the cat does
 
-  private async runTo(x: number, seconds: number, e: Ease, each?: () => void) {
+  private async runTo(to: () => number, seconds: number, e: Ease, each?: () => void) {
     const { cat } = this;
-    const from = cat.x;
-    cat.dir = x < from ? -1 : 1;
+    const from = cat.x / this.w;
+    cat.dir = to() < cat.x ? -1 : 1;
     cat.pose = 'stand';
     cat.stride = cat.run = 1;
     await this.move(
       seconds,
       (p) => {
-        const next = mix(from, x, p);
+        const next = mix(from * this.w, to(), p);
         cat.walk(next - cat.x);
         cat.x = next;
         each?.();
@@ -476,19 +482,20 @@ export class Film {
   /** `to` is asked again on the way, because a page can move under it. */
   private async jump(to: () => Point, seconds: number, height: number, size: number) {
     const { cat } = this;
-    const from = { x: cat.x, y: cat.y, size: cat.size };
+    const from = { x: cat.x / this.w, y: cat.y / this.h, size: cat.size };
+    this.onTitle = false;
     cat.pose = 'crouch';
     cat.stride = 0;
     await this.move(0.11, (p) => (cat.squash = -0.16 * p));
     cat.pose = 'jump';
-    const far = to()[0] - from.x;
+    const far = to()[0] - cat.x;
     if (Math.abs(far) > 2) cat.dir = Math.sign(far);
     await this.move(
       seconds,
       (p) => {
         const [x, y] = to();
-        cat.x = mix(from.x, x, p);
-        cat.y = mix(from.y, y, p) - height * 4 * p * (1 - p);
+        cat.x = mix(from.x * this.w, x, p);
+        cat.y = mix(from.y * this.h, y, p) - height * 4 * p * (1 - p);
         cat.size = mix(from.size, size, p);
         cat.squash = 0.1 * Math.sin(p * Math.PI);
         cat.tilt = (p - 0.5) * 0.55 * cat.dir * (height > 30 ? 1 : 0.3);
@@ -525,17 +532,24 @@ export class Film {
     const { cat } = this;
     const x = this.perch()[0];
     if (Math.abs(cat.x - x) > this.w * 0.3) {
-      const near = x + (cat.x > x ? 90 : -60);
-      await this.runTo(near, clamp(Math.abs(near - cat.x) / 900, 0.25, 0.8), ease.soft);
+      const off = cat.x > x ? 90 : -60;
+      await this.runTo(() => this.perch()[0] + off, clamp(Math.abs(x + off - cat.x) / 900, 0.25, 0.8), ease.soft);
     }
     await this.jump(() => this.perch(), 0.46, 46, 2.2);
     cat.dir = 1;
     cat.pose = 'logo';
+    this.onTitle = true;
     await this.wait(0.2);
     await this.move(0.44, (p) => cat.fold(p));
     cat.open = [1, 0];
-    this.onTitle = true;
     if (this.hintAt === Infinity) this.hintAt = this.t + 2.2;
+  }
+
+  private toMiddle() {
+    const { cat } = this;
+    cat.size = Math.min(this.w * 0.62, this.h * 0.5) / 32;
+    cat.x = this.w / 2;
+    cat.y = this.h * 0.44 + 9.6 * cat.size - this.ground;
   }
 
   private setFree() {
@@ -577,8 +591,9 @@ export class Film {
   private pounce(x: number, y: number) {
     this.nextPounce = this.t + 1.1;
     this.free = false;
+    const at = x / this.w;
     void this.play(async () => {
-      await this.jump(() => [x, 0], 0.5, clamp(-y - 12 * this.big + 40, 34, this.h * 0.3), this.big);
+      await this.jump(() => [at * this.w, 0], 0.5, clamp(-y - 12 * this.big + 40, 34, this.h * 0.3), this.big);
       this.splash(this.cat.x, 0, 8, 0.8);
       this.setFree();
     });
@@ -989,13 +1004,16 @@ export class Film {
       c.height = this.h * this.dpr;
     }
     this.host.painting.parentElement!.style.setProperty('--ground', `${this.ground}px`);
-    if (!before || !this.page) return;
-    const place = ((this.cat.x - this.camera.x) / before) * this.w;
-    this.camera.x = this.pageN * this.stepWide;
-    if (this.painted > 0) this.painted = Math.max(this.painted, this.camera.x + this.w * 1.35);
+    if (!before) return;
+    // The world is as many windows wide as before.
+    const wider = this.w / before;
+    this.painted *= wider;
+    for (const thing of [this.camera, this.cat, ...this.prints, ...this.drops]) thing.x *= wider;
     this.measure();
+    if (this.inMiddle) this.toMiddle();
     if (this.onTitle) [this.cat.x, this.cat.y] = this.perch();
-    else this.cat.x = this.camera.x + clamp(place, 60, this.w - 60);
+    // One that sleeps wakes up, and goes out of the way of a page that has moved.
+    this.pointer.movedAt = this.t;
   };
 
   private listen() {
