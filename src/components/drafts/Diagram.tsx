@@ -5,17 +5,28 @@ import { asUrl, drawDiagram, PAPER, type Drawing } from '@/services/diagram';
 import { hold } from '@/utils/softly';
 
 /** The drawing of a text. While the text changes, the last good one stays. */
+// Drawing is hard work for the one thread that also moves the screen. So the
+// small ones take turns, and one whose page is gone is not drawn at all.
+let turn = Promise.resolve();
+
 /** `must`: what shows it waits for the picture, instead of a sheet that is empty at first. */
 export function useDrawing(source: string, wait = 0, must = false) {
   const [state, setState] = useState<{ drawing: Drawing | null; error: string | null }>({ drawing: null, error: null });
   useEffect(() => {
     let live = true;
     const t = setTimeout(() => {
-      const work = drawDiagram(source);
-      (must ? hold(work) : work).then(
-        (drawing) => live && setState({ drawing, error: null }),
-        (e: Error) => live && setState((s) => ({ ...s, error: e.message })),
-      );
+      const draw = () =>
+        drawDiagram(source).then(
+          (drawing) => live && setState({ drawing, error: null }),
+          (e: Error) => live && setState((s) => ({ ...s, error: e.message })),
+        );
+      if (must) void hold(draw());
+      else
+        turn = turn.then(async () => {
+          if (!live) return;
+          await draw();
+          await new Promise((r) => setTimeout(r));
+        });
     }, wait);
     return () => {
       live = false;

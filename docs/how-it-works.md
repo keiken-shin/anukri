@@ -77,10 +77,10 @@ The person sees the difference and says yes or no. After a yes, the project's ow
 Commands run without a shell. Some are allowed, some ask, and some never run.
 
 **Model-written pages** run on their own origin, with no way to the network or to the app.
-- **The screen changes softly.**
-  The old page stays until the new one is complete, and then they blend (`src/utils/softly.tsx`).
-  What a page must have before it shows itself goes through `hold`, and a page in a file of its own through `part`.
-  The window opens in its own color, so nothing flashes at the start.
+
+**The screen changes softly.** The old page stays until the new one is complete, and then they blend (`src/utils/softly.tsx`).
+What a page must have before it shows itself goes through `hold`, and a page in a file of its own through `part`.
+The window opens in its own color, so nothing flashes at the start.
 
 ## Decisions
 
