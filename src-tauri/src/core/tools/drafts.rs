@@ -6,6 +6,7 @@
 //! to its own chat, so it cannot change one the person did not bring in.
 
 use super::{arg_str, ToolContext};
+use crate::core::diagram;
 use crate::core::drafts::{self, NewVersion, KINDS};
 use crate::db::Database;
 use serde_json::{json, Value};
@@ -26,12 +27,12 @@ pub fn definitions() -> Vec<Value> {
             "type": "function",
             "function": {
                 "name": WRITE,
-                "description": "Write a draft for the person: a document, report, procedure, email, page or script they will keep, save or run. Use it for anything longer than a short answer. Without draft_id it makes a new draft; with draft_id it replaces that draft's whole text as a new version. The person sees the draft beside the chat, so do not repeat it in your reply.",
+                "description": "Write a draft for the person: a document, report, procedure, email, diagram, page or script they will keep, save or run. Use it for anything longer than a short answer. Without draft_id it makes a new draft; with draft_id it replaces that draft's whole text as a new version. The person sees the draft beside the chat, so do not repeat it in your reply.",
                 "parameters": {
                     "type": "object",
                     "properties": {
                         "title": { "type": "string", "description": "A short title, also used as the file name." },
-                        "kind": { "type": "string", "enum": KINDS, "description": "document for writing meant to be read (Markdown, starting with a # heading); code for a program or a web page." },
+                        "kind": { "type": "string", "enum": KINDS, "description": "document for writing meant to be read (Markdown, starting with a # heading); code for a program or a web page; diagram for anything to draw, such as steps, a process, a mind map or a timeline (Mermaid text only, starting with flowchart TD, mindmap, sequenceDiagram or timeline, and nothing above that line; a timeline has one line for each event: January : Pump installed; put every flowchart label in double quotes: A[\"Check the oil\"]; no source numbers, and no colors unless the person asks)." },
                         "language": { "type": "string", "description": "For code only: html, python, javascript, typescript, rust, css, json, ..." },
                         "content": { "type": "string", "description": "The complete text of the draft." },
                         "change": { "type": "string", "description": "One short line saying what this version changed, such as 'First draft' or 'Step 3 made shorter'." },
@@ -65,6 +66,46 @@ pub fn definitions() -> Vec<Value> {
             }
         }),
     ]
+}
+
+/// The whole diagram that this call would write, to try it first. None: the
+/// call is not about a diagram, or it fails by itself.
+pub fn diagram_in(name: &str, args: &Value, ctx: &ToolContext, db: &Database) -> Option<String> {
+    let old = own_draft(args, ctx, db).ok().and_then(|id| drafts::get(db, &id).ok());
+    let kind = old.map(|d| d.kind).or_else(|| kind_of(args).ok())?;
+    if kind != diagram::KIND {
+        return None;
+    }
+    let text = if name == EDIT { edited(args, ctx, db).ok()?.1 } else { text_of(args, &kind).to_string() };
+    (!text.trim().is_empty()).then_some(text)
+}
+
+/// What the model reads when its diagram has a mistake in it.
+pub fn not_drawn(why: &str, args: &Value) -> Value {
+    // Small models forget the id on the second try, and start a new draft.
+    let id = arg_str(args, "draft_id").map(str::trim).filter(|id| !id.is_empty());
+    let again = id.map(|id| format!(" with draft_id {}", id)).unwrap_or_default();
+    json!({ "error": format!(
+        "Nothing was saved, because this diagram cannot be drawn.\n{}\n\
+         In a flowchart, a box is one short name without spaces, and then its words in brackets and quotes: Tell[\"Tell Sam (on call)\"]. \
+         A color has a line of its own at the end: style Tell fill:#f3c5bd\n\
+         Correct that line and call the tool again{}.",
+        why, again
+    ) })
+}
+
+/// What `write` keeps of the content.
+fn text_of<'a>(args: &'a Value, kind: &str) -> &'a str {
+    let content = arg_str(args, "content").unwrap_or("");
+    if kind == diagram::KIND { diagram::bare(content) } else { content }
+}
+
+fn kind_of(args: &Value) -> Result<String, String> {
+    let kind = arg_str(args, "kind").map(|k| k.trim().to_ascii_lowercase()).unwrap_or_default();
+    if !KINDS.contains(&kind.as_str()) {
+        return Err(format!("kind must be one of: {}.", KINDS.join(", ")));
+    }
+    Ok(kind)
 }
 
 pub fn run(name: &str, args: &Value, ctx: &ToolContext, db: &Database) -> Value {
@@ -118,10 +159,10 @@ fn ok(draft_id: &str, n: i64) -> Value {
 }
 
 fn write(args: &Value, ctx: &ToolContext, db: &Database) -> Result<Value, String> {
-    let content = arg_str(args, "content").unwrap_or("");
-    check_size(content)?;
+    check_size(arg_str(args, "content").unwrap_or(""))?;
     if args.get("draft_id").and_then(Value::as_str).is_some_and(|s| !s.trim().is_empty()) {
         let id = own_draft(args, ctx, db)?;
+        let content = text_of(args, &drafts::get(db, &id)?.kind);
         let (change, sources) = (change_line(args, "New version"), ctx.sources.to_json(content));
         let v = drafts::add_version(db, &id, new_version(content, &change, sources.as_deref(), ctx))?;
         return Ok(ok(&id, v.n));
@@ -130,10 +171,8 @@ fn write(args: &Value, ctx: &ToolContext, db: &Database) -> Result<Value, String
     if title.is_empty() {
         return Err("Give the draft a title.".into());
     }
-    let kind = arg_str(args, "kind").map(|k| k.trim().to_ascii_lowercase()).unwrap_or_default();
-    if !KINDS.contains(&kind.as_str()) {
-        return Err(format!("kind must be one of: {}.", KINDS.join(", ")));
-    }
+    let kind = kind_of(args)?;
+    let content = text_of(args, &kind);
     let language = arg_str(args, "language").map(|l| l.trim().to_ascii_lowercase()).filter(|l| !l.is_empty());
     if kind == "code" && language.is_none() {
         return Err("A code draft needs its language, such as html or python.".into());
@@ -150,7 +189,8 @@ fn write(args: &Value, ctx: &ToolContext, db: &Database) -> Result<Value, String
     Ok(ok(&d.id, v.n))
 }
 
-fn edit(args: &Value, ctx: &ToolContext, db: &Database) -> Result<Value, String> {
+/// The draft and its text with the edits in it. Writes nothing.
+fn edited(args: &Value, ctx: &ToolContext, db: &Database) -> Result<(String, String), String> {
     let id = own_draft(args, ctx, db)?;
     let edits = args.get("edits").and_then(Value::as_array).filter(|e| !e.is_empty()).ok_or("edits must be a list of { old, new }.")?;
     let mut body = drafts::latest(db, &id)?.content;
@@ -170,6 +210,11 @@ fn edit(args: &Value, ctx: &ToolContext, db: &Database) -> Result<Value, String>
         }
     }
     check_size(&body)?;
+    Ok((id, body))
+}
+
+fn edit(args: &Value, ctx: &ToolContext, db: &Database) -> Result<Value, String> {
+    let (id, body) = edited(args, ctx, db)?;
     let (change, sources) = (change_line(args, "Edited"), ctx.sources.to_json(&body));
     let v = drafts::add_version(db, &id, new_version(&body, &change, sources.as_deref(), ctx))?;
     Ok(ok(&id, v.n))
@@ -211,6 +256,21 @@ mod tests {
         assert_eq!(out["version"], 1);
         assert!(out["note"].as_str().unwrap().contains("Do not repeat"));
         assert_eq!(drafts::latest(&db, &id_of(&out)).unwrap().content, "# Plan\nText");
+    }
+
+    #[test]
+    fn a_diagram_is_tried_as_it_will_be_kept() {
+        let (db, ctx) = (db(), ctx());
+        let new = json!({"title": "Pump", "kind": "diagram", "content": "```mermaid\nflowchart TD\n  A --> B\n```", "change": "c"});
+        assert_eq!(diagram_in(WRITE, &new, &ctx, &db).as_deref(), Some("flowchart TD\n  A --> B"));
+        let id = id_of(&run(WRITE, &new, &ctx, &db));
+        assert_eq!(drafts::latest(&db, &id).unwrap().content, "flowchart TD\n  A --> B");
+        let change = json!({"draft_id": id, "edits": [{"old": "A --> B", "new": "A --> C"}], "change": "c"});
+        assert_eq!(diagram_in(EDIT, &change, &ctx, &db).as_deref(), Some("flowchart TD\n  A --> C"));
+        assert_eq!(drafts::latest(&db, &id).unwrap().n, 1, "trying it writes nothing");
+        assert!(not_drawn("Line 2", &change)["error"].as_str().unwrap().contains(&id));
+        let doc = json!({"title": "Plan", "kind": "document", "content": "x", "change": "c"});
+        assert_eq!(diagram_in(WRITE, &doc, &ctx, &db), None);
     }
 
     #[test]

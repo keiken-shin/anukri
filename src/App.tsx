@@ -21,6 +21,7 @@ import { useRunStore } from '@/stores/runStore';
 import { useUiStore } from '@/stores/uiStore';
 import { Toaster } from '@/components/ui/sonner';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
+import { answerDiagramChecks } from '@/services/diagram';
 import { VoicePackDialog } from '@/components/voice/VoicePack';
 
 function App() {
@@ -33,6 +34,7 @@ function App() {
   // Initialize all data on app start
   useEffect(() => {
     let unlisten: (() => void) | undefined;
+    let stopChecks: (() => void) | undefined;
 
     const init = async () => {
       // Attach the run listener first and only once, at app level. The agent
@@ -40,6 +42,7 @@ function App() {
       // keeps streaming into the store while the user is on another page.
       unlisten = await useRunStore.getState().start();
       await useRunStore.getState().resume();
+      stopChecks = await answerDiagramChecks();
 
       await fetchSettings();
       const known = useSettingsStore.getState().settings.first_start_done;
@@ -59,7 +62,10 @@ function App() {
       // Whatever went wrong, the app is better than an empty sheet.
       .finally(() => useUiStore.getState().welcome ?? useUiStore.setState({ welcome: false }));
 
-    return () => unlisten?.();
+    return () => {
+      unlisten?.();
+      stopChecks?.();
+    };
   }, []);
 
   return (

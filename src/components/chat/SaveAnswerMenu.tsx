@@ -153,7 +153,20 @@ export async function saveDocumentAs(markdown: string, title: string, format: Do
 }
 
 /** Save a code draft as its own file, exactly as written. */
-export async function saveTextAs(content: string, title: string, ext: string): Promise<string | null> {
+export const saveTextAs = (content: string, title: string, ext: string) => saveFileAs(title, ext, (path) => invoke('save_text', { path, content }));
+
+/** Save a drawn picture. */
+export async function savePictureAs(png: Blob, title: string) {
+  const base64 = await new Promise<string>((yes, no) => {
+    const r = new FileReader();
+    r.onload = () => yes(String(r.result).split(',')[1]);
+    r.onerror = () => no(r.error);
+    r.readAsDataURL(png);
+  });
+  return saveFileAs(title, 'png', (path) => invoke('save_picture', { path, base64 }));
+}
+
+async function saveFileAs(title: string, ext: string, write: (path: string) => Promise<unknown>): Promise<string | null> {
   if (asking) return null;
   asking = true;
   let path: string | null;
@@ -167,7 +180,7 @@ export async function saveTextAs(content: string, title: string, ext: string): P
   }
   if (!path) return null;
   try {
-    await invoke('save_text', { path, content });
+    await write(path);
     saved('Saved', path);
     return path;
   } catch (e) {

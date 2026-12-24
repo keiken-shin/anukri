@@ -68,6 +68,8 @@ pub struct ToolContext {
     /// The answer whose tool calls are running, so a draft version can say
     /// which answer wrote it.
     pub message_id: Option<String>,
+    /// The app, to ask its window if a diagram can be drawn. None in tests.
+    pub app: Option<tauri::AppHandle>,
 }
 
 impl ToolContext {
@@ -243,7 +245,14 @@ pub async fn execute(name: &str, args: &Value, ctx: &ToolContext, db: &Database)
     match name {
         web::NAME => web::run(args).await,
         link::NAME => link::run(args, ctx, db).await,
-        n if drafts::NAMES.contains(&n) => drafts::run(n, args, ctx, db),
+        n if drafts::NAMES.contains(&n) => {
+            if let (Some(app), Some(diagram)) = (&ctx.app, drafts::diagram_in(n, args, ctx, db)) {
+                if let Err(why) = crate::core::diagram::check(app, &diagram).await {
+                    return drafts::not_drawn(&why, args);
+                }
+            }
+            drafts::run(n, args, ctx, db)
+        }
         n if documents::NAMES.contains(&n) => documents::run(n, args, ctx, db).await,
         n if memory::NAMES.contains(&n) => memory::run(n, args, ctx, db).await,
         n if tasks::NAMES.contains(&n) => tasks::run(args, ctx, db),

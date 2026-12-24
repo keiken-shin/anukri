@@ -17,6 +17,7 @@ export { PersonIcon } from './PersonIcon';
 
 // signs
 export { Plus } from './Plus';
+export { Minus } from './Minus';
 export { X } from './X';
 export { Check } from './Check';
 export { ChevronDown } from './ChevronDown';
@@ -82,6 +83,7 @@ export { FileType } from './FileType';
 export { FileDown } from './FileDown';
 export { FileDiff } from './FileDiff';
 export { FileCode } from './FileCode';
+export { DiagramIcon } from './DiagramIcon';
 export { ArchiveIcon } from './ArchiveIcon';
 export { RestoreIcon } from './RestoreIcon';
 export { Folder } from './Folder';

@@ -21,6 +21,7 @@ pub mod canvas;
 pub mod checks;
 pub mod cite;
 pub mod context;
+pub mod diagram;
 pub mod dictate;
 pub mod docs;
 pub mod docx;

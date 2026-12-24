@@ -41,6 +41,18 @@ Now the prompt says that the newer version comes first (`CITE_RULE` in `docs.rs`
 **Without a graphics card it is slow.** On a fast laptop processor, `qwen3.5:4b` reads 94 tokens a second and writes 9.
 A question with 3,000 tokens of passages then waits about half a minute for the first word.
 
+## Diagrams
+
+Measured 2026-12-24. Five questions in plain words: steps, a mind map, a timeline, who talks to whom, and a flowchart with signs such as `>`, `%`, `#` and brackets in it.
+
+| Model | A diagram that can be drawn | At the first try |
+|---|---|---|
+| `qwen3.5:4b` | 10 of 10 | 9 of 10 |
+| `qwen3.5:9b` | 5 of 5 | 5 of 5 |
+
+- Before Anukri mended the labels, the small model also reached a drawing, but it threw words away to get there.
+- The content still needs a look by a person. A small model can draw a wrong step as neatly as a right one.
+
 ## Reading scans and handwriting
 
 Eight real pages, most of them handwritten, and two printed scans. Measured 2026-12-24.

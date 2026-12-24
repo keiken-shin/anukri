@@ -38,6 +38,7 @@ The screen is React (`src/`). Everything else is Rust in the same program (`src-
 | Notes and the graph | `blocks.rs`, `learn.rs`, `graph.rs` |
 | Changes to a person's files | `permission.rs`, `approval.rs`, `worktree.rs`, `exec.rs`, `checks.rs`, `map.rs` |
 | Drafts, and the preview of model-written pages | `drafts.rs`, `canvas.rs` |
+| Diagrams | `diagram.rs`, and on the screen `services/diagram.ts` and `services/diagramText.ts` |
 | Sound, voice and dictation | `sound.rs`, `voice.rs`, `dictate.rs` |
 | Model providers: Ollama, LM Studio, llama.cpp and others | `provider/` |
 | Small jobs for a model, and getting a model | `jobs.rs`, `models.rs` |
@@ -57,6 +58,11 @@ The order of the sections is the order of `Kind` in `context.rs`.
 **Documents.** A document is cut into pieces of 1,800 characters.
 Before each answer, the pieces closest to the question go into the prompt, each with its file, its page and a number.
 The answer names the numbers. `cite.rs` then checks, without a model, that each number and each quotation is real.
+
+**Diagrams.** The model writes Mermaid text, and the screen draws it.
+Before a diagram is kept, Rust asks the screen to try it. A mistake goes back to the model, which corrects it.
+Mermaid drops some signs from labels without an error, such as the `>` in "Pressure > 5 bar". So `diagramText.ts` puts quotes around every label and swaps those signs for look-alikes, and the finished picture gets the real ones back.
+A picture is only ever shown as an image, so nothing in it can run.
 
 **Notes and the graph.** After an answer, the helper model may keep a few notes, and it checks the graph that rules drafted from the text.
 Rules decide what is saved, and a name that is not in the text is dropped.

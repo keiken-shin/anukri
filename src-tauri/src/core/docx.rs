@@ -501,6 +501,14 @@ pub async fn save_text(path: String, content: String) -> Result<(), String> {
     write_text(&path, &content)
 }
 
+/// Save a picture the window made, such as a drawn diagram.
+#[tauri::command]
+pub async fn save_picture(path: String, base64: String) -> Result<(), String> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(base64).map_err(|e| format!("Could not save the picture: {}", e))?;
+    std::fs::write(path, bytes).map_err(|e| format!("Could not save the picture: {}", e))
+}
+
 fn write_text(path: &str, content: &str) -> Result<(), String> {
     std::fs::write(path, content).map_err(|e| format!("Could not save the file: {}", e))
 }

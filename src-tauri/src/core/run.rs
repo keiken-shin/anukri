@@ -1151,6 +1151,7 @@ pub async fn start_run(app: AppHandle, input: StartRunInput) -> Result<String, S
     };
 
     let mut ctx = ToolContext::with_root(root).in_scope(scope);
+    ctx.app = Some(app.clone());
     ctx.endpoint = input.endpoint.clone();
     ctx.helper_model = helper_model(&app.state::<Database>(), &input.endpoint, &input.model_id).await;
     ctx.session_id = input.session_id.clone();

@@ -19,6 +19,8 @@ import { INCOGNITO } from '@/stores/composerStore';
 import { useSessionStore } from '@/stores/sessionStore';
 import { useUiStore } from '@/stores/uiStore';
 import { Spinner } from '@/components/ui/spinner';
+import { useDrawing } from '@/components/drafts/Diagram';
+import { asUrl, PAPER } from '@/services/diagram';
 import { cn } from '@/utils';
 import type { Message } from '@/types';
 import { Button } from '@/components/ui/button';
@@ -125,6 +127,18 @@ function CodeBlock({ code }: { code: string }) {
   );
 }
 
+/** A diagram written straight into an answer. Its text shows until it can be drawn. */
+function DiagramBlock({ code }: { code: string }) {
+  // The wait: while the answer still comes, the text changes many times a second.
+  const { drawing, error } = useDrawing(code, 300);
+  if (!drawing || error) return <CodeBlock code={code} />;
+  return (
+    <div className="my-3 overflow-auto rounded-lg border border-black/5 dark:brightness-90" style={{ background: PAPER }}>
+      <img src={asUrl(drawing.svg)} alt="Diagram" width={drawing.width} height={drawing.height} className="mx-auto h-auto max-w-full" />
+    </div>
+  );
+}
+
 /** `memo`: drawing it again makes new elements, which drops the reader's
  *  selection, and a long chat would redraw every answer for every word. */
 export const MarkdownRenderer = memo(function MarkdownRenderer({
@@ -150,7 +164,9 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
 
           // Every fence is a code block. Longer pieces the person keeps are
           // drafts, written by the model's draft tools, not guessed from here.
-          return isBlock ? (
+          return className?.includes('language-mermaid') ? (
+            <DiagramBlock code={contentStr} />
+          ) : isBlock ? (
             <CodeBlock code={contentStr} />
           ) : (
             <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground" {...props}>

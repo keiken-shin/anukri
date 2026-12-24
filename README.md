@@ -80,6 +80,7 @@ They are a dot and a dash, which is the letter A in Morse code.
 - An incognito chat is in no list, no notes and no graph, and it is deleted with its files when you end it or close the app.
 - With the web on, the model can search, open links, and read what is said in a YouTube video.
 - Drafts for longer pieces: they open beside the chat, you can edit them by hand, and every version is kept.
+- Diagrams: ask for steps, a mind map or a timeline. Anukri draws it, you can change its text by hand, and copy the picture into Word or PowerPoint.
 - Code highlighting and LaTeX in answers.
 - Light, dark and system themes, and three accent colors: Neel (indigo, the default), Peacock and Graphite.
 - `Ctrl+N` starts a new chat and `Ctrl+K` searches (`Cmd` on a Mac). All shortcuts are in Settings, under Shortcuts.

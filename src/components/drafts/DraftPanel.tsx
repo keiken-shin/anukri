@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { invoke } from '@tauri-apps/api/core';
-import { ChevronDown, Code2, Download, Maximize2, MessageSquareQuote, Minimize2, Pencil, Play, RotateCcw, X } from '@/components/icons';
+import { ChevronDown, Code2, Download, Eye, Maximize2, MessageSquareQuote, Minimize2, Pencil, Play, RotateCcw, X } from '@/components/icons';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -21,9 +21,10 @@ import { useDraftStore, type Draft, type DraftVersion } from '@/stores/draftStor
 import { boxKey, useComposerStore } from '@/stores/composerStore';
 import { useUiStore } from '@/stores/uiStore';
 import { cn } from '@/utils';
-import { DraftBody } from './DraftBody';
+import { DiagramBody, DraftBody } from './DraftBody';
+import { SaveDiagram, saveDiagram } from './SaveDiagram';
 import { SidePanel } from '@/components/layout/SidePanel';
-import { codeExtension, isPage, kindName, kindOf } from './kinds';
+import { codeExtension, isDiagram, isPage, kindName, kindOf } from './kinds';
 
 /** The chat on screen, if the page is one. */
 function chatIdOf(pathname: string): string | null {
@@ -165,6 +166,10 @@ export function DraftPanel() {
     }
   };
 
+  /** Put a diagram's mistake in the message box, for the model to correct. */
+  const askToFix = (error: string) =>
+    useComposerStore.getState().suggest(boxKey(chatId), `This diagram cannot be drawn. Please correct it. Mermaid says:\n\n${error}`, false);
+
   /** Put the picked words in the message box, so the next question is about them. */
   const askAbout = () => {
     const quote = picked.split('\n').map((l) => `> ${l}`).join('\n');
@@ -180,6 +185,8 @@ export function DraftPanel() {
     if (typing !== null) return void saveTyped();
     if (kindOf(draft.kind).save === 'document') {
       saveDocumentAs(withSourceList(shownVersion.content, parseSources(shownVersion.sources)), draft.title, 'docx');
+    } else if (isDiagram(draft)) {
+      void saveDiagram(shownVersion.content, draft.title);
     } else {
       saveTextAs(shownVersion.content, draft.title, codeExtension(draft.language));
     }
@@ -203,7 +210,9 @@ export function DraftPanel() {
   const shown = shownVersion;
   const isLatest = shown.n === versions[0].n;
   const previous = versions.find((v) => v.n === shown.n - 1)?.content ?? null;
-  const isHtml = isPage(draft);
+  const drawn = isDiagram(draft);
+  // It has two faces: how it looks, and the text it is made of.
+  const twoFaced = isPage(draft) || drawn;
 
   const goBack = async () => {
     try {
@@ -240,6 +249,8 @@ export function DraftPanel() {
         )}
         {typing !== null ? null : spec.save === 'document' ? (
           <SaveAsWordButton markdown={withSourceList(shown.content, parseSources(shown.sources))} title={draft.title} />
+        ) : drawn ? (
+          <SaveDiagram source={shown.content} title={draft.title} />
         ) : (
           <Button variant="outline" size="sm" onClick={save} title="Save (Ctrl S)">
             <Download />
@@ -279,7 +290,7 @@ export function DraftPanel() {
             </div>
           </>
         )}
-        {isHtml && typing === null && (
+        {twoFaced && typing === null && (
           <ToggleGroup
             type="single"
             variant="outline"
@@ -290,12 +301,12 @@ export function DraftPanel() {
             className="ml-auto"
           >
             <ToggleGroupItem value="preview" className="gap-1.5 px-2.5 text-xs">
-              <Play />
-              Preview
+              {drawn ? <Eye /> : <Play />}
+              {drawn ? 'Picture' : 'Preview'}
             </ToggleGroupItem>
             <ToggleGroupItem value="code" className="gap-1.5 px-2.5 text-xs">
               <Code2 />
-              Code
+              {drawn ? 'Text' : 'Code'}
             </ToggleGroupItem>
           </ToggleGroup>
         )}
@@ -314,6 +325,7 @@ export function DraftPanel() {
       )}
 
       {typing !== null ? (
+        <>
         <textarea
           autoFocus
           value={typing}
@@ -326,8 +338,16 @@ export function DraftPanel() {
           className={cn(
             'min-h-0 flex-1 resize-none p-5 leading-relaxed outline-none',
             spec.save === 'document' ? 'bg-paper font-document text-[15px] text-paper-foreground' : 'bg-transparent font-mono text-xs',
+            drawn && 'flex-[2] border-b',
           )}
         />
+        {/* The picture follows the text while it is typed. */}
+        {drawn && (
+          <div className="flex min-h-0 flex-[3] flex-col">
+            <DiagramBody source={typing} title={draft.title} wait={350} />
+          </div>
+        )}
+        </>
       ) : (
       <div
         className="relative flex min-h-0 flex-1 flex-col"
@@ -354,6 +374,8 @@ export function DraftPanel() {
         previous={previous}
         showChanges={showChanges}
         preview={preview}
+        title={draft.title}
+        onFix={chatId && isLatest ? askToFix : undefined}
       />
       </div>
       )}

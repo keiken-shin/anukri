@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { MarkdownRenderer } from '@/components/chat/MessageBubbles';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/utils';
 import { blockChanges, changes } from './changes';
+import { DiagramView, mistakeIn, useDrawing } from './Diagram';
 import { kindOf } from './kinds';
 
 /** Model-written HTML runs on its own origin with no network (core/canvas.rs). */
@@ -91,6 +93,33 @@ function DocumentChanges({ before, after }: { before: string; after: string }) {
   );
 }
 
+/** A diagram as it looks, or what is wrong with its text. */
+export function DiagramBody({ source, title, wait, onFix }: { source: string; title: string; wait?: number; onFix?: (error: string) => void }) {
+  const { drawing, error } = useDrawing(source, wait);
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      {error && (
+        <div role="status" className="flex items-center justify-between gap-3 border-b bg-destructive/5 px-3 py-2 text-xs">
+          <span title={error}>
+            {mistakeIn(error)}
+            {drawing && <span className="text-muted-foreground"> Below is the last one that could be drawn.</span>}
+          </span>
+          {onFix && (
+            <Button size="sm" variant="outline" className="h-7 shrink-0 text-xs" onClick={() => onFix(error)}>
+              Ask to fix it
+            </Button>
+          )}
+        </div>
+      )}
+      {drawing ? (
+        <DiagramView drawing={drawing} title={title} />
+      ) : (
+        error && <pre className="min-h-0 flex-1 overflow-auto p-4 font-mono text-xs leading-relaxed" tabIndex={0}>{source}</pre>
+      )}
+    </div>
+  );
+}
+
 const PROSE = 'prose prose-sm max-w-none font-document text-[15px] text-paper-foreground';
 
 /**
@@ -104,6 +133,8 @@ export function DraftBody({
   previous,
   showChanges,
   preview,
+  title,
+  onFix,
 }: {
   kind: string;
   language: string | null;
@@ -112,9 +143,14 @@ export function DraftBody({
   previous: string | null;
   showChanges: boolean;
   preview: boolean;
+  title: string;
+  /** Puts a diagram's mistake in the message box. */
+  onFix?: (error: string) => void;
 }) {
   const spec = kindOf(kind);
-  const isCode = spec.save === 'text';
+  const isCode = spec.save !== 'document';
+
+  if (spec.save === 'picture' && preview) return <DiagramBody key={title} source={content} title={title} onFix={onFix} />;
 
   if (isCode && preview && (language ?? '').toLowerCase() === 'html') {
     return (

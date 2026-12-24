@@ -23,6 +23,7 @@ git show <commit>:docs/specs/2026-11-23-local-harness-restructure.md
 | Try the app on a computer without an NVIDIA card. Without any graphics card, the smallest model is slow ([measured](model-tests.md)) | open |
 | Try `qwen3.5:9b` on a real card with 8 GB. With the search model it needs 7.4 GB, so it is tight | open |
 | Try videos other than MP4 | open |
+| T9.90 Choose a license for the repository, and list the licenses of the libraries inside the app. The repository has no license file, so nobody may use the code yet | open, needs the person's choice |
 | R1.16 Sign the installer. Without it, Windows SmartScreen warns the person | on hold, decided 2026-12-23 |
 
 ## Next
@@ -37,9 +38,12 @@ git show <commit>:docs/specs/2026-11-23-local-harness-restructure.md
   A phone photo is large, so it must be made smaller and turned upright first.
 - T9.82 Try the app with a real screen reader (Windows Narrator, then NVDA). **open, before the release.**
   Every control has a name, a chat says who speaks, and a finished answer is announced. Nobody has listened to it yet.
-- T9.83 Diagrams and slides as drafts. **open, not decided.**
-  Diagrams first, as Mermaid text: small models write it well, and the person can edit it. Then slides as Markdown, saved as PowerPoint.
-  Both fit the drafts of today, so versions and edits by hand come with them. No free drawing canvas.
+- T9.83 Slides as drafts. **open, not decided.** Diagrams are done.
+  Slides as Markdown, saved as PowerPoint. Versions and edits by hand come with drafts. No free drawing canvas.
+- T9.91 A diagram inside a document, as a picture in Word and PDF. **open.**
+  In the chat and in a draft it is drawn. A saved document still holds its Mermaid text. A diagram draft can be copied as a picture.
+- T9.92 Boxes of a full mind map can touch or cover each other a little. **open.**
+  That is Mermaid's own layout. Its tree layout is one more package.
 - T9.84 Tools from other programs through MCP. **open, not decided. After the release.**
   Only servers that the person adds, off at first, and each call asks. Every tool costs room in the prompt, so only a few at a time.
 - T9.85 A calculator tool, for sums over numbers from documents. **open, not decided.**

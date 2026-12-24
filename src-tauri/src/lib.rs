@@ -98,6 +98,7 @@ pub fn run() {
             app.manage(RunRegistry::default());
             // Holds the permission prompts a run is parked on.
             app.manage(core::approval::ApprovalDesk::default());
+            app.manage(core::diagram::DiagramDesk::default());
             // Symbols already read, so a rebuilt map only parses what changed.
             app.manage(core::map::MapCache::default());
             // Scratch copies nobody will answer any more. Only with the list
@@ -122,6 +123,7 @@ pub fn run() {
             core::models::model_get,
             core::models::model_stop,
             core::jobs::ask_once,
+            core::diagram::diagram_checked,
             core::provider::server_look,
             core::provider::find_servers,
             core::provider::key::server_key_set,
@@ -241,6 +243,7 @@ pub fn run() {
             core::open::show_in_folder,
             core::open::open_data_folder,
             core::docx::save_text,
+            core::docx::save_picture,
             core::run::get_context_report,
             core::run::get_run,
             core::run::get_session_runs,

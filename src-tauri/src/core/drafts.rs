@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 
 /// Every kind of draft. Adding one means adding it here and in `kinds.ts`.
-pub const KINDS: &[&str] = &["document", "code"];
+pub const KINDS: &[&str] = &["document", "code", super::diagram::KIND];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Draft {
@@ -28,7 +28,8 @@ pub struct Draft {
     pub language: Option<String>,
     pub latest: i64,
     pub latest_change: String,
-    /// The start of the newest version, for its picture in the list.
+    /// The start of the newest version, for its picture in the list. A
+    /// diagram comes whole: half of one cannot be drawn.
     pub excerpt: String,
     pub created_at: String,
     pub updated_at: String,
@@ -60,7 +61,7 @@ pub struct NewVersion<'a> {
 }
 
 const DRAFT_SELECT: &str = "SELECT d.id, d.origin_session_id, s.title, d.project_id, d.kind, d.title, d.language,
-        v.n, v.change, substr(v.content, 1, 2000), d.created_at, d.updated_at
+        v.n, v.change, CASE d.kind WHEN 'diagram' THEN v.content ELSE substr(v.content, 1, 2000) END, d.created_at, d.updated_at
      FROM drafts d
      JOIN draft_versions v ON v.draft_id = d.id
         AND v.n = (SELECT MAX(n) FROM draft_versions WHERE draft_id = d.id)
