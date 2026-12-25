@@ -27,19 +27,19 @@ Planned for 2026-12-31, and marked as early.
 | T10.4b Break the whole core on purpose once with `cargo-mutants`, and close what it finds | open |
 | T10.5 `CONTRIBUTING.md`, T10.6 `TESTCASES.md`, T10.7 `USAGE.md`, T10.11 forms for issues and pull requests | written; the label `tried` must be made on GitHub |
 | T10.8 `CHANGELOG.md`, made by git-cliff from the commits | open, with T10.13 |
-| T10.9 `CODE_OF_CONDUCT.md` | open, needs a public contact address |
+| T10.9 `CODE_OF_CONDUCT.md`, with the address support@anukri.com | written |
 | T10.10 `SECURITY.md`, and private reports turned on in GitHub | written; to be turned on |
-| T10.12 `chrono` has no maintainer any more (RUSTSEC-2026-0543). Keep it, or change it | open |
 | T10.27 One milestone for the next version, all other tasks loose. Then the open tasks move from this page to GitHub issues | open, after the push |
 
 **Easy setup, for people who are not technical**
 
 | Task | State |
 |---|---|
-| T10.28 Trial: a small llama.cpp build (Vulkan, 31 MB) with the offered models, with a graphics card and without. If it fails, Anukri gets Ollama by itself | open |
+| T10.28 Trial: a small llama.cpp build (Vulkan, 31 MB) with the offered models | done 2026-12-25, it passed ([measured](model-tests.md#the-small-engine)). So Anukri will bring this engine itself |
 | T10.29 One button in the first start gets the program and the models | open |
 | T10.30 Anukri starts the program with itself, stops it, updates it and removes it | open |
-| T10.31 The model fits the computer. Today only the memory of the graphics card counts. Also look at the normal memory and the free disk space, let the person pick another one that fits, and say it before the download when it will be slow | open |
+| T10.31 The model fits the computer. Today only the memory of the graphics card counts. Also look at the normal memory and the free disk space, let the person pick another one that fits, and say it before the download when it will be slow A graphics chip inside the processor can be slower than the processor alone, so measure both once and take the faster one | open |
+| T10.36 Two people at home who are not technical set up Anukri alone, while somebody only watches and writes down where they stop | open, when the button is there |
 
 **The release**
 
@@ -52,7 +52,9 @@ Planned for 2026-12-31, and marked as early.
 | T10.16 The README and the guide say that the installer is here, and what the warning of Windows means | open |
 | Get the real voice pack once through the first start page | open |
 | Try the app on a computer without an NVIDIA card. Without any graphics card, the smallest model is slow ([measured](model-tests.md)) | open |
-| R1.16 Sign the installer. Without it, Windows SmartScreen warns the person. First way: the Microsoft Store, which signs for free. It needs a developer account and an MSIX package | needed, decided 2026-12-25; not before 0.2.0 |
+| R1.16 Sign the installer. Without it, Windows SmartScreen warns the person. Way: SignPath, free for open source. It wants a project that is released already and known a little, so apply after 0.2.0. It can say no at first. The Microsoft Store is out, decided 2026-12-25: each update waits for days | needed, after 0.2.0 |
+| T10.34 Updates from inside the app: it says that a new version is there, gets it, and starts again with it. With Tauri's updater and the releases on GitHub. It gets the whole installer (13 MB), and the models stay. It must be in 0.2.0, because a version without it can never update itself. Looking for updates asks GitHub, so there is a switch for it, and the privacy texts say it | open, needs a key that only the maintainer has |
+| T10.35 An own web address. `anukri.app` was free on 2026-12-25 | open, the maintainer buys it |
 
 **Show it, and let it grow**
 

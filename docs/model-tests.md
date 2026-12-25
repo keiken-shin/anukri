@@ -41,6 +41,27 @@ Now the prompt says that the newer version comes first (`CITE_RULE` in `docs.rs`
 **Without a graphics card it is slow.** On a fast laptop processor, `qwen3.5:4b` reads 94 tokens a second and writes 9.
 A question with 3,000 tokens of passages then waits about half a minute for the first word.
 
+## The small engine
+
+Can Anukri bring its own engine, so that nobody must install a model server? Measured 2026-12-25, on a laptop with an RTX 5090, an Intel graphics chip and a Core Ultra 9 275HX.
+The engine is llama.cpp b13710 for Vulkan: 31 MB to download, 78 MB on the disk. The model files are the same as in Ollama.
+
+One question with 2,838 tokens of text before it, with the engine already warm:
+
+| Runs on | Model | Reads the text in | Writes, in tokens a second |
+|---|---|---|---|
+| NVIDIA card, small engine | `qwen3.5:4b` | 0.4 s | 153 |
+| NVIDIA card, Ollama | `qwen3.5:4b` | 0.4 s | 148 |
+| NVIDIA card, small engine | `qwen3.5:9b` | 0.6 s | 97 |
+| Processor only | `qwen3.5:4b` | 12 to 13 s | 12 |
+| Intel graphics chip | `qwen3.5:4b` | 28 to 29 s | 10 |
+
+- In the real app, `qwen3.5:4b` passed 12 of 12 questions about documents, and `qwen3.5:9b` passed 8 of 8.
+- The search numbers are the same as with Ollama (0.9996).
+- The very first question took 18 seconds to read, because the engine prepares itself for the card once. Do that at the end of the setup, not at the first question.
+- The processor was faster than the Intel chip. This is a fast processor, so an office laptop is slower, and there it may be the other way round.
+- Not tried: AMD, and an older laptop.
+
 ## Diagrams
 
 Measured 2026-12-24. Five questions in plain words: steps, a mind map, a timeline, who talks to whom, and a flowchart with signs such as `>`, `%`, `#` and brackets in it.

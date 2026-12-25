@@ -12,6 +12,8 @@ You do not have to write code to help: trying Anukri on your computer and tellin
 
 For a security problem, please read [SECURITY.md](SECURITY.md) and do not open a public issue.
 
+Please be kind to each other: the [code of conduct](CODE_OF_CONDUCT.md) holds everywhere in this project.
+
 ## How decisions are made
 
 Anukri has one maintainer, [@keiken-shin](https://github.com/keiken-shin).
