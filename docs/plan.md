@@ -18,7 +18,7 @@ Planned for 2026-12-31, and marked as early.
 
 **The versions until then** (decided 2026-12-25)
 
-1. **0.1.8** is the first test version with updates inside the app. It is built once.
+1. **0.1.8** is the first test version with updates inside the app. It is built once. Built 2026-12-25 from `a3b5f9c`, and checked from the unpacked installer: the first start, one chat about a document, and the version page.
 2. What the tests find is collected on `main`. A small mend does not get a version of its own.
 3. **0.1.9** is the last test. It is built once, when it holds everything that 0.2.0 will hold.
 4. **0.2.0** is the same as 0.1.9, with only the number changed. If 0.1.9 shows a real fault, it is mended and 0.1.9 is tested again before that.
