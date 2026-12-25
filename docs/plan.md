@@ -27,7 +27,7 @@ Planned for 2026-12-31, and marked as early.
 | T10.4b Break the whole core on purpose once with `cargo-mutants`, and close what it finds | open |
 | T10.5 `CONTRIBUTING.md`, T10.6 `TESTCASES.md`, T10.7 `USAGE.md`, T10.11 forms for issues and pull requests | written; the label `tried` must be made on GitHub |
 | T10.8 `CHANGELOG.md`, made by git-cliff from the commits | open, with T10.13 |
-| T10.9 `CODE_OF_CONDUCT.md`, with the address support@anukri.com | written |
+| T10.9 `CODE_OF_CONDUCT.md` | written with support@anukri.com; it changes to support@ at the new web address, before the first push |
 | T10.10 `SECURITY.md`, and private reports turned on in GitHub | written; to be turned on |
 | T10.27 One milestone for the next version, all other tasks loose. Then the open tasks move from this page to GitHub issues | open, after the push |
 
@@ -47,14 +47,14 @@ Planned for 2026-12-31, and marked as early.
 |---|---|
 | T9.94 Build the public installer in a neutral folder. A C library writes the folder of the person who builds into the program, 14 times, and Rust's `--remap-path-prefix` does not reach it. GitHub's computers are such a folder | open |
 | T10.13 One button makes a release: installer, checksum and changes | open |
-| T10.14 Trademark check for the name and the logo. First search done 2026-12-23. The Indian register is open. A lawyer's opinion is open and not decided | open |
+| T10.14 Trademark check for the name and the logo. First search done 2026-12-23. The Indian register was searched for the name on 2026-12-25: no equal name in class 9 by sound, or in class 42 | the name is good enough for 0.2.0; class 9 by letters, class 42 by sound, the cat, and a lawyer's opinion are open |
 | T10.15 Three people ran 0.1.6 on Windows 11, with cards such as an RTX 3070 and an RTX 4070 | done 2026-12-25; which models they used is open |
 | T10.16 The README and the guide say that the installer is here, and what the warning of Windows means | open |
 | Get the real voice pack once through the first start page | open |
 | Try the app on a computer without an NVIDIA card. Without any graphics card, the smallest model is slow ([measured](model-tests.md)) | open |
 | R1.16 Sign the installer. Without it, Windows SmartScreen warns the person. Way: SignPath, free for open source. It wants a project that is released already and known a little, so apply after 0.2.0. It can say no at first. The Microsoft Store is out, decided 2026-12-25: each update waits for days | needed, after 0.2.0 |
 | T10.34 Updates from inside the app: it says that a new version is there, gets it, and starts again with it. With Tauri's updater and the releases on GitHub. It gets the whole installer (13 MB), and the models stay. It must be in 0.2.0, because a version without it can never update itself. Looking for updates asks GitHub, so there is a switch for it, and the privacy texts say it | open, needs a key that only the maintainer has |
-| T10.35 An own web address. `anukri.app` was free on 2026-12-25 | open, the maintainer buys it |
+| T10.35 An own web address. `anukri.com` and `anukri.app` had no owner on 2026-12-25. First choice: `anukri.com`, which also fits the name of the app inside Windows, `com.anukri.app` | open, the maintainer buys it |
 
 **Show it, and let it grow**
 
