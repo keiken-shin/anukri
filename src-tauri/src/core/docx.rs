@@ -581,6 +581,9 @@ mod download_tests {
         assert!(!super::openable(Path::new("run.bat")));
         assert!(!super::openable(Path::new("Report.docx.exe")));
         assert!(!super::openable(Path::new("README")));
+        // The command asks too. The file does not exist, so a mistake here starts nothing.
+        let e = super::open_saved_file(r"C:\no such folder\setup.exe".into()).unwrap_err();
+        assert!(e.contains("Only a saved"), "{e}");
     }
 
     #[test]

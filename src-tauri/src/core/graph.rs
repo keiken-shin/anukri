@@ -655,6 +655,12 @@ mod tests {
     }
 
     #[test]
+    fn small_words_carry_no_meaning() {
+        assert_eq!(stems("The pump of the house"), HashSet::from(["pump".to_string(), "house".to_string()]));
+        assert!(stems("what is it for").is_empty());
+    }
+
+    #[test]
     fn the_rules_find_names_and_marked_terms() {
         let got = labels_of(
             "Sunledger stores its logs in DuckDB. We decided to drop the old CSV import.",

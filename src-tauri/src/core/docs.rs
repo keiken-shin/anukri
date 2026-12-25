@@ -652,6 +652,13 @@ impl Sources {
         self.list().new.retain(|h| h.n != n);
     }
 
+    /// Forget each attachment whose line did not go into the prompt.
+    pub fn forget_left_out(&self, attached: &[(usize, String)], sent: &[crate::core::run::ChatMessage]) {
+        for (n, _) in attached.iter().filter(|(_, line)| !sent.iter().any(|m| m.content.contains(line.as_str()))) {
+            self.forget(*n);
+        }
+    }
+
     pub fn all(&self) -> Vec<Hit> {
         let v = self.list();
         v.new.iter().chain(&v.earlier).cloned().collect()
@@ -1716,6 +1723,12 @@ mod tests {
         // The person sees the times as they were read, and the player needs them.
         assert_eq!(s.all()[0].text, "[0:00] Hello.\n[0:37] A pencil.");
         assert_eq!(number_attachments(&d, &s, &mut [msg("[[source:o2]]")])[1].0, 4, "the next question keeps the numbers");
+
+        // What did not go into the prompt cannot be cited.
+        s.forget_left_out(&given, &h);
+        assert_eq!(s.all().len(), 4);
+        s.forget_left_out(&given, &h[1..]);
+        assert!(s.all().is_empty());
     }
 
     #[test]

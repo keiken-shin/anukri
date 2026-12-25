@@ -181,6 +181,14 @@ mod tests {
         assert!((0..20).all(|i| got.iter().any(|p| p.contains(&format!("message {i} ")))));
     }
 
+    #[tokio::test]
+    async fn a_chat_that_fits_is_not_summarized() {
+        let d = Database::new(":memory:").unwrap();
+        // Nobody listens there, so asking the model would be another error.
+        let e = extend(&d, "s", "http://127.0.0.1:9", "m", 8192, 4.0, 4000, &[msg("user", "one"), msg("assistant", "two")], None).await;
+        assert_eq!(e.err().unwrap(), "There is nothing more to summarize.");
+    }
+
     #[test]
     fn a_summary_is_cut_at_a_line() {
         let long = format!("- keep\n- {}", "x".repeat(MAX_CHARS));

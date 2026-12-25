@@ -410,6 +410,14 @@ mod tests {
         assert!(!seen(&d, "other", "https://example.com/a"));
     }
 
+    #[tokio::test]
+    async fn the_tool_itself_refuses_a_link_that_is_not_in_the_chat() {
+        // An address on this computer, so a mistake here never reaches the internet.
+        let d = chat(&[("user", "Hello")]);
+        let ctx = ToolContext { session_id: "s".into(), ..Default::default() };
+        assert_eq!(run(&json!({ "url": "http://127.0.0.1:9/x" }), &ctx, &d).await["error"], REFUSED);
+    }
+
     #[test]
     fn private_addresses_are_not_public() {
         for no in [

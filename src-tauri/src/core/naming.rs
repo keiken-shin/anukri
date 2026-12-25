@@ -150,7 +150,7 @@ mod tests {
                 params![format!("{chat}{n}"), chat, role, text, format!("2026-01-01T00:00:0{n}Z")],
             ).unwrap();
         };
-        for (id, title) in [("tool", "Write a plan"), ("early", "Write a plan"), ("own", "Pump plan")] {
+        for (id, title) in [("tool", "Write a plan"), ("early", "Write a plan"), ("own", "Pump plan"), ("failed", "Write a plan")] {
             db.conn.lock().unwrap().execute(
                 "INSERT INTO sessions (id, title, created_at, updated_at) VALUES (?1, ?2, 'now', 'now')", params![id, title]).unwrap();
             say(id, 1, "user", "Write a plan");
@@ -158,6 +158,7 @@ mod tests {
         }
         say("tool", 3, "assistant", "<think>Done.</think>The plan is ready.");
         say("own", 3, "assistant", "The plan is ready.");
+        say("failed", 3, "assistant", "Error: the model server is away.");
         let got = waiting(&db, "tool");
         assert_eq!(got.iter().map(|g| g.0.as_str()).collect::<Vec<_>>(), ["tool"]);
         assert!(got[0].2.ends_with("Assistant: The plan is ready."), "{}", got[0].2);

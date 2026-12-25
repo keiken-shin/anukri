@@ -565,9 +565,7 @@ async fn drive(
     for n in given.0.iter().skip(assembled.documents_kept).chain(given.1.iter().skip(assembled.files_kept)) {
         ctx.sources.forget(*n);
     }
-    for (n, _) in attached.iter().filter(|(_, line)| !history.iter().any(|m| m.content.contains(line.as_str()))) {
-        ctx.sources.forget(*n);
-    }
+    ctx.sources.forget_left_out(&attached, &history);
     let _ = context::save_report(db, &run_id, &assembled.report);
     publish(
         &app,
