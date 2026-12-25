@@ -53,8 +53,8 @@ Planned for 2026-12-31, and marked as early.
 
 | Task | State |
 |---|---|
-| T9.94 Build the public installer in a neutral folder. A C library writes the folder of the person who builds into the program, 14 times, and Rust's `--remap-path-prefix` does not reach it. GitHub's computers are such a folder | the job is written; the first run on GitHub is open |
-| T10.13 One button makes a release: installer, checksum and changes, as a draft that the maintainer publishes ([how](releasing.md)). The Website job puts the newest release on the download button | written 2026-12-25, and each step was run here in a fresh copy with a throwaway key. Open: the first run on GitHub |
+| T9.94 Build the public installer in a neutral folder. A C library writes the folder of the person who builds into the program, 14 times, and Rust's `--remap-path-prefix` does not reach it. GitHub's computers are such a folder | done 2026-12-25: the practice run on GitHub made one, and the folder of the maintainer is not in it |
+| T10.13 One button makes a release: installer, checksum and changes, as a draft that the maintainer publishes ([how](releasing.md)). The Website job puts the newest release on the download button | written 2026-12-25, and each step was run here in a fresh copy with a throwaway key. The practice run on GitHub worked too, in 17 minutes. Open: the first real one |
 | T10.40 The Rust libraries come from crates.io, and no longer from a copy server (`rsproxy.cn`) | done 2026-12-25 |
 | T10.14 Trademark check for the name and the logo. First search done 2026-12-23. The name was searched in the Indian register on 2026-12-25, in classes 9 and 42, by letters and by sound: no equal name | the name is good enough for 0.2.0; the cat in the Indian register, and a lawyer's opinion, are open |
 | T10.15 Three people ran 0.1.6 on Windows 11, with cards such as an RTX 3070 and an RTX 4070 | done 2026-12-25; which models they used is open |
@@ -71,7 +71,7 @@ Planned for 2026-12-31, and marked as early.
 
 | Task | State |
 |---|---|
-| T9.99 Put the website and the film online. Both are built (`site/`, `npm run site`). It goes to GitHub Pages at `anukri.com` (T10.17) with `.github/workflows/site.yml`, which the maintainer starts by hand. Open: the first start of it, a picture for shared links (T10.18), a real phone, and "Get Anukri" goes to GitHub until `site/release.json` names an installer. The pages Contact and "What is up" are there; change "What is up" with each release | built, not online |
+| T9.99 Put the website and the film online. Both are built (`site/`, `npm run site`). It goes to GitHub Pages at `anukri.com` (T10.17) with `.github/workflows/site.yml`, which the maintainer starts by hand. Online since 2026-12-25 at https://keiken-shin.github.io/anukri/. Open: a picture for shared links (T10.18), a real phone, and "Get Anukri" goes to GitHub until `site/release.json` names an installer. The pages Contact and "What is up" are there; change "What is up" with each release | built, not online |
 | T10.19 The film on YouTube, and a short cut of it | open |
 | T10.20 The words for the launch. T10.21 Share it, one place at a time | open |
 | T10.32 See how people respond without counting inside the app: downloads and visits on GitHub, and a visitor counter without cookies on the website | open |
