@@ -25,6 +25,15 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Put the newest release on the download button
+        run: >
+          gh api "repos/$GITHUB_REPOSITORY/releases" --jq
+          'map(select((.draft or .prerelease) | not))[0] as $r
+          | ($r.assets // [] | map(select(.name | endswith("-setup.exe")))[0]) as $f
+          | {version: ($r.tag_name // "" | ltrimstr("v")), file: ($f.name // ""), bytes: ($f.size // 0)}'
+          > site/release.json
+        env:
+          GH_TOKEN: ${{ github.token }}
       - run: npm run site
       - uses: actions/upload-pages-artifact@v5
         with:
