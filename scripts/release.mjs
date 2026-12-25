@@ -1,12 +1,13 @@
 // The parts of a release that the job on GitHub needs (.github/workflows/release.yml).
 //
-//   node scripts/release.mjs check             before the build: is the number right, and new?
+//   node scripts/release.mjs check             before the build: is the number right and new, and does the key work?
 //   node scripts/release.mjs files <out dir>   after it: check the signature, and write what goes on the release page
 //
 // NOTES holds a few plain sentences about what is new.
 import { createHash, createPublicKey, verify } from 'node:crypto';
-import { appendFileSync, copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const root = new URL('..', import.meta.url);
@@ -29,6 +30,18 @@ export function signedBy(pubkey, signature, bytes) {
   return verify(null, createHash('blake2b512').update(bytes).digest(), createPublicKey({ key: spki, format: 'der', type: 'spki' }), sig.subarray(10));
 }
 
+/** Sign something small now, and not find out after the whole build. */
+function keyWorks() {
+  const file = join(mkdtempSync(join(tmpdir(), 'anukri-')), 'try.txt');
+  writeFileSync(file, 'try');
+  try {
+    execSync(`npx tauri signer sign "${file}"`, { cwd: root, stdio: 'ignore' });
+  } catch {
+    return false;
+  }
+  return signedBy(conf.plugins.updater.pubkey, readFileSync(`${file}.sig`, 'utf8'), readFileSync(file));
+}
+
 function check() {
   const others = {
     'package.json': JSON.parse(read('package.json')).version,
@@ -39,6 +52,7 @@ function check() {
   if (execSync(`git ls-remote --tags origin refs/tags/v${version}`).length) stop(`${version} is released already. Take a new number with scripts/version.mjs.`);
   if (!process.env.TAURI_SIGNING_PRIVATE_KEY) stop('The secret TAURI_SIGNING_PRIVATE_KEY is not there, so installed apps would refuse this version.');
   if (!process.env.NOTES?.trim()) stop('Say what is new.');
+  if (!keyWorks()) stop('The key, or its password, does not fit the public key in tauri.conf.json. Set both secrets again (docs/releasing.md).');
   console.log(`Ready to build ${version}.`);
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\n`);
 }

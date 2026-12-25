@@ -17,7 +17,7 @@ Please be kind to each other: the [code of conduct](CODE_OF_CONDUCT.md) holds ev
 ## How decisions are made
 
 Anukri has one maintainer, [@keiken-shin](https://github.com/keiken-shin).
-Everybody can suggest a change. Only the maintainer accepts changes and makes releases.
+Everybody can suggest a change. Only the maintainer accepts changes and [makes releases](docs/releasing.md).
 Sometimes the answer is no, also to good work, because it does not fit. That is why we ask you to talk about a bigger idea first.
 
 ## What fits Anukri

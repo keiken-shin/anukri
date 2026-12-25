@@ -30,11 +30,12 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
+      - run: npm ci
       - id: number
         run: node scripts/release.mjs check
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-      - run: npm ci
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       - run: npm run build
       - run: npm run check
       - run: cargo test --lib --locked
