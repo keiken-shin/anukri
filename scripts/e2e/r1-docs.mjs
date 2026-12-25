@@ -20,9 +20,11 @@ const { chromium } = await import('playwright');
 const { readFileSync } = await import('node:fs');
 
 const TAG = 'E2E-R1';
-const MODEL = 'qwen3.8:27b';
+const MODEL = process.env.E2E_MODEL || 'qwen3.8:27b';
 const EMBED = 'qwen3-embedding:0.6b';
-const ENDPOINT = 'http://127.0.0.1:11434';
+// The check on the search numbers asks Ollama itself, also when the chat model is somewhere else.
+const EMBED_AT = 'http://127.0.0.1:11434';
+const ENDPOINT = process.env.E2E_ENDPOINT || 'http://127.0.0.1:11434';
 const DIR = process.argv[2];
 if (!DIR) {
   console.error('usage: node scripts/e2e/r1-docs.mjs <fixtures folder>');
@@ -92,7 +94,7 @@ async function ask(sessionId, content, toolNames = [], attachments) {
 }
 
 async function embed(texts) {
-  const r = await fetch(`${ENDPOINT}/api/embed`, {
+  const r = await fetch(`${EMBED_AT}/api/embed`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ model: EMBED, input: texts }),

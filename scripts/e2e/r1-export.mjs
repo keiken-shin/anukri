@@ -73,7 +73,7 @@ try {
   check('an unknown format is refused', bad && /Cannot save as exe/.test(bad), bad);
 
   // ── the menu, on a real answer in a real chat ─────────────────────────────
-  const s = await call('create_session', { input: { title: 'E2E-R1 export', model_id: 'qwen3.8:27b' } });
+  const s = await call('create_session', { input: { title: 'E2E-R1 export', model_id: process.env.E2E_MODEL || 'qwen3.8:27b' } });
   sessionId = s.id;
   await call('create_message', { input: { session_id: s.id, role: 'user', content: 'Write the seal procedure.' } });
   await call('create_message', { input: { session_id: s.id, role: 'assistant', content: ANSWER } });
@@ -86,7 +86,7 @@ try {
   const menu = page.locator('[data-slot="dropdown-menu-content"][data-state="open"]');
   await menu.waitFor({ timeout: 5000 });
   const items = await menu.locator('[role="menuitem"]').allInnerTexts();
-  check('the menu offers Word, Markdown and PDF', items.join('|').replace(/\n/g, ' ') === 'Word document .docx|Markdown .md|PDF .pdf', items.join(' | '));
+  check('the menu offers Word, Markdown and PDF', items.map((t) => t.split('\n')[0]).join('|') === 'Word document|Markdown|PDF', items.join(' | '));
   await sleep(400); // let the open animation (a short slide) finish
   const b = await button.boundingBox();
   const m = await menu.boundingBox();

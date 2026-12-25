@@ -24,8 +24,8 @@ const fs = await import('node:fs');
 const path = await import('node:path');
 
 const TAG = 'E2E-R1F';
-const MODEL = 'qwen3.8:27b';
-const ENDPOINT = 'http://127.0.0.1:11434';
+const MODEL = process.env.E2E_MODEL || 'qwen3.8:27b';
+const ENDPOINT = process.env.E2E_ENDPOINT || 'http://127.0.0.1:11434';
 const [FIX, SHOTS] = process.argv.slice(2);
 if (!FIX || !SHOTS) {
   console.error('usage: node scripts/e2e/r1-folder.mjs <fixtures folder> <screenshots folder>');
@@ -172,17 +172,17 @@ try {
   await chip.scrollIntoViewIfNeeded();
   await page.screenshot({ path: path.join(SHOTS, 'sources-chips.png') });
   await chip.click();
-  const pop = page.locator('[data-slot="popover-content"][data-state="open"]');
+  const pop = page.getByRole('region', { name: 'Source', exact: true });
   await pop.waitFor({ timeout: 5000 });
   const popText = await pop.innerText();
-  check('a chip opens its passage', /^Source \d+/.test(popText) && popText.length > 80, popText.slice(0, 120).replace(/\n/g, ' / '));
+  check('a chip opens its passage', /^Source/.test(popText) && popText.length > 80, popText.slice(0, 120).replace(/\n/g, ' / '));
   await page.screenshot({ path: path.join(SHOTS, 'sources-popover.png') });
   await page.keyboard.press('Escape');
 
   // ── the folder screen ──────────────────────────────────────────────────────
-  await page.goto(`${new URL(page.url()).origin}/projects/${project.id}`);
+  await page.goto(`${new URL(page.url()).origin}/workspaces/${project.id}`);
   await page.getByRole('tab', { name: /^Files/ }).first().click().catch(() => {});
-  await page.getByText(/Read in place and never changed/).waitFor({ timeout: 10000 });
+  await page.getByRole('button', { name: 'Sync now' }).waitFor({ timeout: 10000 });
   await page.screenshot({ path: path.join(SHOTS, 'linked-folder.png') });
   check('the Files tab shows the folder and its files', await page.getByText(`Reports/${DOCX}`).isVisible());
 

@@ -17,8 +17,8 @@
 const { chromium } = await import('playwright');
 
 const TAG = 'E2E-PHASE2';
-const MODEL = 'qwen3.8:27b';
-const ENDPOINT = 'http://127.0.0.1:11434';
+const MODEL = process.env.E2E_MODEL || 'qwen3.8:27b';
+const ENDPOINT = process.env.E2E_ENDPOINT || 'http://127.0.0.1:11434';
 const SHOT = process.argv[2] || 'phase2-context-panel.png';
 
 const results = [];
@@ -262,10 +262,10 @@ try {
   // ── 4. the header shows it, after a full reload ────────────────────────────
 
   await page.goto(`${new URL(page.url()).origin}/chat/${sB.id}`);
-  const pill = page.locator('button[aria-label^="Context:"]');
+  const pill = page.getByTitle('See what Anukri has in mind');
   await pill.waitFor({ timeout: 20000 });
   const pillText = (await pill.innerText()).trim();
-  check('after a reload the header shows the stored report', /\d+%/.test(pillText), `pill: ${pillText}`);
+  check('after a reload the chat box shows the stored report', /\d+ pages? left/.test(pillText), `pill: ${pillText}`);
 
   await pill.click();
   const panel = page.locator('[data-slot="popover-content"][data-state="open"]');
@@ -273,15 +273,15 @@ try {
   const panelText = await panel.innerText();
   check(
     'clicking it lists every source and its cost',
-    /memory/.test(panelText) && /project files/.test(panelText) && /conversation/.test(panelText),
+    /What Anukri has in mind/.test(panelText) && /notes/i.test(panelText) && /documents|files/i.test(panelText) && /chat|conversation/i.test(panelText),
     panelText.replace(/\s+/g, ' ').slice(0, 240)
   );
 
   const pillBox = await pill.boundingBox();
   const panelBox = await panel.boundingBox();
   check(
-    'the panel opens under the pill, not in the middle of the window',
-    !!pillBox && !!panelBox && panelBox.y >= pillBox.y + pillBox.height - 1 &&
+    'the panel opens above the button, not in the middle of the window',
+    !!pillBox && !!panelBox && panelBox.y + panelBox.height <= pillBox.y + 1 &&
       Math.abs(panelBox.x + panelBox.width - (pillBox.x + pillBox.width)) < 2,
     `pill ${JSON.stringify(pillBox)} panel ${JSON.stringify(panelBox)}`
   );

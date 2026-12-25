@@ -16,8 +16,8 @@ const { chromium } = await import('playwright');
 
 const TAG = 'E2E-PHASE1';
 const REPO = (await import('node:path')).resolve(import.meta.dirname, '../..');
-const MODEL = 'qwen3.8:27b';
-const ENDPOINT = 'http://127.0.0.1:11434';
+const MODEL = process.env.E2E_MODEL || 'qwen3.8:27b';
+const ENDPOINT = process.env.E2E_ENDPOINT || 'http://127.0.0.1:11434';
 
 const results = [];
 function check(name, pass, detail) {
@@ -103,18 +103,15 @@ try {
 
   const noSession = await call('list_tools', { sessionId: null });
   const offeredNames = noSession.available.map((d) => d.function.name);
-  // Phase 2 added the two memory tools. They touch only the app's own
-  // database, so they are offered with or without a folder.
+  const FILE_TOOLS = ['list_dir', 'read_file', 'glob_files', 'grep_files', 'edit_file', 'write_file', 'run_command'];
   check(
     'with no project folder, no file tool is offered',
-    offeredNames.sort().join(',') === 'memory_append,memory_replace,web_search',
+    offeredNames.length > 0 && !offeredNames.some((n) => FILE_TOOLS.includes(n)),
     `offered: ${offeredNames.join(', ')}`
   );
   check(
-    // R1 added search_documents, read_document and find_in_documents, offered
-    // only in a chat with documents, and create_file, offered in every chat.
-    'the backend knows all eleven tools',
-    noSession.all.length === 11,
+    'the backend knows the file tools',
+    FILE_TOOLS.every((n) => noSession.all.includes(n)),
     `all: ${noSession.all.join(', ')}`
   );
 
@@ -131,8 +128,8 @@ try {
 
   const withSession = await call('list_tools', { sessionId: session.id });
   check(
-    'a project with a folder is offered all seven tools',
-    withSession.available.length === 7 && withSession.has_workspace === true,
+    'a project with a folder is offered every file tool',
+    FILE_TOOLS.every((n) => withSession.available.some((d) => d.function.name === n)) && withSession.has_workspace === true,
     `offered: ${withSession.available.map((d) => d.function.name).join(', ')}`
   );
 

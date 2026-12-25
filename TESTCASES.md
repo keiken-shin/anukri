@@ -15,7 +15,7 @@ cargo test --lib       # all tests of the core
 |---|---|
 | `src-tauri/src/**`, at the end of each file | The core: documents, search, sources, notes, drafts, what a model may do |
 | `scripts/checks/*.check.ts` | Small rules of the screen |
-| `scripts/e2e/` | The real app with a real model. It takes minutes, and it needs a model server with the model that is named in the script |
+| `scripts/e2e/` | The real app with a real model. It takes minutes, and it needs a model server. Name another model with `E2E_MODEL` and `E2E_ENDPOINT` |
 | `scripts/gate/` | How good a model is. The results are in [model tests](docs/model-tests.md) |
 
 The scripts in `scripts/e2e` and `scripts/gate` need the app from `npm run app:debug`.

@@ -45,8 +45,8 @@ try {
   check('the 60-page manual is read', doc.status === 'ready' && doc.pages === 60, `status=${doc.status} pages=${doc.pages} chunks=${doc.chunks}`);
 
   // The user asks in the project's own question box, which starts a chat.
-  await page.goto(`${origin}/projects/${projectId}`);
-  const box = page.getByPlaceholder(/Ask about this project/);
+  await page.goto(`${origin}/workspaces/${projectId}`);
+  const box = page.getByPlaceholder(/Ask about this workspace/);
   await box.waitFor({ timeout: 15000 });
   await box.fill('What is the main relief valve set to? Say where the manual says it.');
   await box.press('Enter');
@@ -70,17 +70,17 @@ try {
   const chip = page.locator('button[aria-label^="Source "]').first();
   await chip.scrollIntoViewIfNeeded();
   await chip.click();
-  const pop = page.locator('[data-slot="popover-content"][data-state="open"]');
+  const pop = page.getByRole('region', { name: 'Source', exact: true });
   await pop.waitFor({ timeout: 5000 });
   const popText = await pop.innerText();
-  check('a source chip shows the file, the page and the passage', popText.includes(PDF) && /page \d+/i.test(popText), popText.slice(0, 160).replace(/\n/g, ' / '));
+  check('a source chip opens the file at its page', popText.includes(PDF) && /(page|p\.) ?\d+/i.test(popText), popText.slice(0, 160).replace(/\n/g, ' / '));
   await page.screenshot({ path: path.join(OUT, 'r1-long-answer.png') });
   await page.keyboard.press('Escape');
 
   // Save the answer as Word, then read the file back.
   const docx = path.join(OUT, 'r1-long-answer.docx');
   await call('save_answer', { markdown: answer, title: 'Main relief valve setting', format: 'docx', path: docx });
-  const xml = execFileSync('tar', ['-xOf', docx, 'word/document.xml']).toString();
+  const xml = execFileSync(`${process.env.SystemRoot}\\System32\\tar.exe`, ['-xOf', docx, 'word/document.xml']).toString();
   const text = xml.replace(/<[^>]+>/g, ' ');
   check('the Word file holds the answer and its value', /330\s*bar/.test(text), `${fs.statSync(docx).size} bytes`);
 } catch (e) {
