@@ -44,7 +44,7 @@ export const useUpdateStore = create<UpdateStore>((set, get) => ({
       set(update ? { step: 'there', version: update.version, notes: update.body ?? '' } : { step: 'none' });
     } catch (e) {
       console.warn('[update]', e);
-      set({ step: 'idle', error: 'Anukri could not look for a new version. Is the internet on?' });
+      set({ step: 'idle', error: 'Anukri could not find out if there is a new version. Try again later.' });
     }
   },
 
