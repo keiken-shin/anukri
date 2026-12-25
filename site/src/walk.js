@@ -99,14 +99,15 @@ function size() {
   $('#track').style.height = (1 + 5 * LONG) * H + 'px';
   shapes = [];
 }
-/* What the tail draws at each stop: a path in the window, from the left edge to the cat. */
+/* What the tail draws at each stop: a path in the window, from the left edge to the cat.
+Whole pixels: while the page slides, the parts of a pixel change, and each change would draw the whole path again. */
 const box = (el, i) => {
   const r = el.getBoundingClientRect(), s = stops[i].getBoundingClientRect();
   return {
-    l: r.left - s.left,
-    r: r.right - s.left,
-    t: r.top - s.top,
-    b: r.bottom - s.top
+    l: Math.round(r.left - s.left),
+    r: Math.round(r.right - s.left),
+    t: Math.round(r.top - s.top),
+    b: Math.round(r.bottom - s.top)
   };
 };
 const down = (x, y, t) => {
@@ -291,10 +292,15 @@ function frame(now) {
   }
   if (cam < 1 && lead < tip[0]) run.unshift([Math.max(lead, -60), y0]);
   else if (run.length && run[0][0] > 0 && cam < 2) run.unshift([Math.max(lead, -60), y0]);
-  let line = run;
+  // At the end the line winds in at an even speed, all the way to the tail. `gone0` is what is in already.
+  let line = run, gone0 = 0;
   if (end > 0 && run.length) {
-    const cut = back * (run.length - 1), a = Math.floor(cut);
-    line = back >= 1 ? [] : run.slice(a);
+    const way = [...run, tip], long = way.map((p, k) => k ? Math.hypot(p[0] - way[k - 1][0], p[1] - way[k - 1][1]) : 0);
+    gone0 = back * long.reduce((a, b) => a + b);
+    let k = 1, left = gone0;
+    while (k < way.length - 1 && left > long[k]) left -= long[k++];
+    const z = clamp(left / (long[k] || 1)), a = way[k - 1], b = way[k];
+    line = back >= 1 ? [] : [[mix(a[0], b[0], z), mix(a[1], b[1], z), a[2]], ...run.slice(k)];
   }
   c.clearRect(0, 0, W, H);
   c.strokeStyle = c.fillStyle = ink;
@@ -315,11 +321,13 @@ function frame(now) {
   };
   if (cat.legSize > .05) for (const n of [1, 3, 0, 2]) leg(n, mix(1.8, 2.4, grown));
   const fine = u > 14 ? round(round(body)) : body, per = fine.length / body.length, all = [...line, ...fine], from = line.length;
-  let far = cam * W * .02;
+  let far = cam * W * .02 + gone0;
   // Two filled shapes, not thousands of strokes: the pieces, and round joints on top, so no paper shows between them
+  // The giant of the last page is an even line, and becomes one bit by bit
+  const even = end ? soft((back - .5) / .5) : +!from;
   const wide = (k, s, at) => {
     const inCat = k >= from, grow = inCat ? 1 - (1 - soft((k - from + s) / 24 / per)) * taper : (1 - taper) * soft(1 - (from - k) / 70);
-    return mix(thin * mix(all[k][2] ?? 1, all[k + 1]?.[2] ?? 1, s), 2.5 * u, grow) * (.43 + noise(at * (inCat && !from ? .0026 : .011)) * .12);
+    return mix(thin * mix(all[k][2] ?? 1, all[k + 1]?.[2] ?? 1, s), 2.5 * u, grow) * (.43 + mix(noise(at * .011), noise(at * .0026), even) * .12);
   };
   c.beginPath();
   const joints = new Path2D();

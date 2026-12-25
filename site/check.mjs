@@ -226,6 +226,37 @@ const TESTS = {
       step();
     }));
     ok('speed', f > 50, `${f} pictures a second`);
+    // The average hides a stutter, so each slow walk from stop to stop is looked at alone
+    for (let i = 0; i < 5; i++) {
+      const slow = await p.evaluate((i) => new Promise((done) => {
+        const took = [], start = performance.now();
+        let last = start;
+        const step = (now) => {
+          took.push(now - last);
+          last = now;
+          const s = (now - start) / 1500;
+          scrollTo({ top: (i + Math.min(1, s)) * 1.5 * innerHeight, behavior: 'instant' });
+          if (s < 1) requestAnimationFrame(step);
+          else done(took.slice(1).sort((a, b) => a - b)[Math.floor(took.length * 0.95) - 1]);
+        };
+        requestAnimationFrame(step);
+      }), i);
+      ok(`no stutter from stop ${i} to ${i + 1}`, slow < 25, `${slow.toFixed(0)} ms`);
+    }
+    await p.close();
+  },
+  async end() {
+    // The tail winds in bit by bit: just before the end it looks as it does at the end
+    const p = await open(1440, 860), edges = [];
+    for (const i of [4.75, 4.83, 5]) {
+      await go(p, i);
+      edges.push(await p.evaluate(() => {
+        const c = document.querySelector('#ink'), k = c.width / innerWidth, y = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--g')) - 20;
+        const row = c.getContext('2d').getImageData(0, y * k, c.width, 1).data;
+        return Math.round(row.findLastIndex((v, n) => n % 4 === 3 && v > 128) / 4 / k);
+      }));
+    }
+    ok('the tail does not jump at the end', Math.max(...edges) - Math.min(...edges) < 20, edges.join(', '));
     await p.close();
   },
   async words() {
