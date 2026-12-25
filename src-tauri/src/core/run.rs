@@ -296,6 +296,8 @@ struct RunOutcome {
 #[derive(Debug, PartialEq, Eq)]
 enum Gate {
     Proceed,
+    /// One step is left, and it is for the answer: no more tools.
+    Last,
     Cancelled,
     Capped,
 }
@@ -306,6 +308,8 @@ fn gate(steps: usize, step_cap: usize, cancelled: bool) -> Gate {
         Gate::Cancelled
     } else if steps >= step_cap {
         Gate::Capped
+    } else if steps + 1 == step_cap {
+        Gate::Last
     } else {
         Gate::Proceed
     }
@@ -341,6 +345,12 @@ fn cap_message(step_cap: usize) -> String {
         step_cap
     )
 }
+
+/// Goes with the last step of a run. Without it, a model that looks for
+/// something that is not there searches until the limit and never says so.
+const ANSWER_NOW: &str = "You have used all your steps for this question, so you cannot use a tool any more. \
+     Answer now, in the language of the question, with what you found. \
+     If you did not find it, say so plainly, and say where you looked.";
 
 /// Emit an event to the webview and store it if it is durable.
 ///
@@ -592,7 +602,11 @@ async fn drive(
                     error: Some(cap_message(step_cap)),
                 }
             }
-            Gate::Proceed => {}
+            Gate::Last | Gate::Proceed => {}
+        }
+        let last = steps + 1 == step_cap;
+        if last && steps > 0 {
+            history.push(ChatMessage { role: "user".into(), content: ANSWER_NOW.into(), images: None, tool_calls: None });
         }
 
         // ── the model call ───────────────────────────────────────────────────
@@ -632,7 +646,7 @@ async fn drive(
             &input.model_id,
             system.as_deref(),
             &history,
-            &tool_defs,
+            if last { &[] } else { &tool_defs },
             num_ctx,
             &run_id,
             &cancel,
@@ -725,7 +739,7 @@ async fn drive(
             // Ollama counts as prompt tokens, are taken out of the sample.
             let sent: usize = system.as_deref().map(|s| s.chars().count()).unwrap_or(0)
                 + history.iter().map(|m| m.content.chars().count()).sum::<usize>();
-            let text = calibration::text_tokens(pt as usize, tools_text.chars().count());
+            let text = calibration::text_tokens(pt as usize, if last { 0 } else { tools_text.chars().count() });
             calibration::record(db, &input.model_id, sent, text);
         }
 
@@ -760,6 +774,10 @@ async fn drive(
                     let answer = reply.display.rsplit("</think>").next().unwrap_or_default();
                     let _ = ledger::set_unfound_sources(db, &run_id, crate::core::cite::unfound(answer, &sources));
                 }
+                if last && status == "done" && steps > 1 {
+                    // It answered, but it might have wanted to look further.
+                    return RunOutcome { status: "capped", steps_used: steps, error: Some(cap_message(step_cap)) };
+                }
                 return RunOutcome {
                     status,
                     steps_used: steps,
@@ -779,7 +797,7 @@ async fn drive(
             tool_calls: Some(json!(reply.tool_calls)),
         });
 
-        for call in &reply.tool_calls {
+        for (n, call) in reply.tool_calls.iter().enumerate() {
             // The same guard applies inside the tool batch. A model can ask
             // for twenty tools in one reply, and each one is a step.
             match gate(steps, step_cap, cancel.load(Ordering::SeqCst)) {
@@ -796,6 +814,18 @@ async fn drive(
                         steps_used: steps,
                         error: Some(cap_message(step_cap)),
                     }
+                }
+                Gate::Last => {
+                    // Each call needs its result, or the model waits for it.
+                    for _ in &reply.tool_calls[n..] {
+                        history.push(ChatMessage {
+                            role: "tool".into(),
+                            content: json!({ "error": "Not done: there are no steps left." }).to_string(),
+                            images: None,
+                            tool_calls: None,
+                        });
+                    }
+                    break;
                 }
                 Gate::Proceed => {}
             }
@@ -1746,7 +1776,9 @@ mod tests {
         // This is the bug that was in ChatPage.tsx: the loop recursed with no
         // limit, so a model that kept asking for tools ran until noticed.
         assert_eq!(gate(0, 4, false), Gate::Proceed);
-        assert_eq!(gate(3, 4, false), Gate::Proceed);
+        assert_eq!(gate(2, 4, false), Gate::Proceed);
+        // The last one is for the answer, so that a long search never ends in silence.
+        assert_eq!(gate(3, 4, false), Gate::Last);
         assert_eq!(gate(4, 4, false), Gate::Capped);
         assert_eq!(gate(99, 4, false), Gate::Capped);
         assert!(cap_message(4).contains("4 steps"));

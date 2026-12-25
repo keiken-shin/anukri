@@ -47,7 +47,7 @@ Can Anukri bring its own engine, so that nobody must install a model server? Mea
 The engine is llama.cpp b13710 for Vulkan: 31 MB to download, 78 MB on the disk. The model files in this table are the same as in Ollama.
 
 The files that "Set it up" downloads come from Hugging Face (`unsloth/Qwen3.5-4B-GGUF`, Q4_K_M), so they are not the same ones.
-With them, `qwen3.5-4b` had 20 of 20 document questions right, and it read a drawn scan of a short note in handwriting. The medium and the large model from there are not tested yet.
+With them, `qwen3.5-4b` had 20 of 20 document questions right, and it read a drawn scan of a short note in handwriting. `qwen3.5-9b` had 20 of 20 too. First it had no answer in 2 of 5 runs when the fact was in no file: it searched until the limit of 32 steps. Since then, the last step is kept for the answer. The large model from there is not tested yet.
 
 One question with 2,838 tokens of text before it, with the engine already warm:
 
