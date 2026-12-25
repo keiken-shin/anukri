@@ -65,14 +65,14 @@ Planned for 2026-12-31, and marked as early.
 | T10.34 Updates from inside the app. It looks once a day on GitHub, with an off switch, shows the new version above Settings, gets the whole installer (13 MB), and starts again with it. A changed file is refused. Never mark a GitHub release as "pre-release": the app reads `releases/latest`, which leaves those out | built 2026-12-25, and tried with two installed copies under another name. Open: one real update from 0.1.8 to 0.1.9 |
 | T10.38 A run that reached its limit of 32 steps ended without an answer. Now the last step is for the answer, without tools | done 2026-12-25 |
 | T10.39 Anukri opens on the start page with the cat, and not on Workspaces, which is empty for a new person | done 2026-12-25 |
-| T10.35 An own web address: `anukri.com`, with the mail address support@anukri.com | bought 2026-12-25; open: point it to the website when that is online (T10.17) |
+| T10.35 An own web address: `anukri.com`, with the mail address support@anukri.com | done 2026-12-25: the website is at https://anukri.com, with https, and the old address leads there |
 
 **Show it, and let it grow**
 
 | Task | State |
 |---|---|
-| T9.99 Put the website and the film online. Both are built (`site/`, `npm run site`). It goes to GitHub Pages at `anukri.com` (T10.17) with `.github/workflows/site.yml`, which the maintainer starts by hand. Online since 2026-12-25 at https://keiken-shin.github.io/anukri/. Open: a real phone, and "Get Anukri" goes to GitHub until `site/release.json` names an installer. The pages Contact and "What is up" are there; change "What is up" with each release | online |
-| T10.41 Search engines and shared links: a picture for shared links (T10.18, `site/share.mjs`), a real address for each guide topic, a sitemap, and the real address in every page | done 2026-12-25. Open: put it online, and tell Google Search Console about the sitemap (the maintainer's account) |
+| T9.99 Put the website and the film online. Both are built (`site/`, `npm run site`). It goes to GitHub Pages at `anukri.com` (T10.17) with `.github/workflows/site.yml`, which the maintainer starts by hand. Online since 2026-12-25 at https://anukri.com. Open: a real phone, and "Get Anukri" goes to GitHub until `site/release.json` names an installer. The pages Contact and "What is up" are there; change "What is up" with each release | online |
+| T10.41 Search engines and shared links: a picture for shared links (T10.18, `site/share.mjs`), a real address for each guide topic, a sitemap, and the real address in every page | done and online 2026-12-25. Open: tell Google Search Console about the sitemap (the maintainer's account) |
 | T10.19 The film on YouTube, and a short cut of it | open |
 | T10.20 The words for the launch. T10.21 Share it, one place at a time | open |
 | T10.32 See how people respond without counting inside the app: downloads and visits on GitHub, and a visitor counter without cookies on the website | open |
