@@ -197,8 +197,10 @@ fn list(home: &Path, first: &str, processor: bool) -> String {
     if processor {
         s.push_str("device = none\n");
     }
+    // The model keeps the chat in half the room. On a card with 8 GB that made
+    // `qwen3.5-9b` almost twice as fast: 34 tokens a second, not 19.
     for b in CHAT.iter().filter(|b| b.here(home)) {
-        s.push_str(&format!("[{0}]\nmodel = models/{0}/{1}\nmmproj = models/{0}/{2}\n", b.name, b.files[0].file, b.files[1].file));
+        s.push_str(&format!("[{0}]\nmodel = models/{0}/{1}\nmmproj = models/{0}/{2}\ncache-type-k = q8_0\ncache-type-v = q8_0\n", b.name, b.files[0].file, b.files[1].file));
         if b.name == first {
             s.push_str("load-on-startup = true\n");
         }

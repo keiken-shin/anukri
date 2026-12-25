@@ -47,7 +47,7 @@ Can Anukri bring its own engine, so that nobody must install a model server? Mea
 The engine is llama.cpp b13710 for Vulkan: 31 MB to download, 78 MB on the disk. The model files in this table are the same as in Ollama.
 
 The files that "Set it up" downloads come from Hugging Face (`unsloth/Qwen3.5-4B-GGUF`, Q4_K_M), so they are not the same ones.
-With them, `qwen3.5-4b` had 20 of 20 document questions right, and it read a drawn scan of a short note in handwriting. `qwen3.5-9b` had 20 of 20 too. First it had no answer in 2 of 5 runs when the fact was in no file: it searched until the limit of 32 steps. Since then, the last step is kept for the answer. The large model from there is not tested yet.
+With them, `qwen3.5-4b` had 20 of 20 document questions right, and it read a drawn scan of a short note in handwriting. `qwen3.5-9b` had 20 of 20 too. First it had no answer in 2 of 5 runs when the fact was in no file: it searched until the limit of 32 steps. Since then, the last step is kept for the answer. `qwen3.8-27b` had 20 of 20.
 
 One question with 2,838 tokens of text before it, with the engine already warm:
 
@@ -64,6 +64,25 @@ One question with 2,838 tokens of text before it, with the engine already warm:
 - The very first question took 18 seconds to read, because the engine prepares itself for the card once. Do that at the end of the setup, not at the first question.
 - The processor was faster than the Intel chip. This is a fast processor, so an office laptop is slower, and there it may be the other way round.
 - Not tried: AMD, and an older laptop.
+
+### Smaller cards
+
+Measured 2026-12-25 on the same laptop.
+The engine was told to use only the room of a smaller card, less 400 MB for Windows and 1.1 GB for the search model.
+So these numbers are not from a real small card, and its own speed is lower.
+
+| Card | Model | Before, tokens a second | With the chat kept in half the room |
+|---|---|---|---|
+| 6 GB | `qwen3.5-4b` | 33 | 78 |
+| 8 GB | `qwen3.5-9b` | 19 | 34 |
+| 10 and 12 GB | `qwen3.5-9b` | 94 and 92 | not measured |
+| 20 GB | `qwen3.8-27b` | 35 | not measured |
+| 24 GB | `qwen3.8-27b` | 35 | 35 |
+| none | `qwen3.5-4b` | 12 | 12 |
+
+- "Half the room" is `cache-type-k` and `cache-type-v` at `q8_0`. The document questions were asked again with it: 20 of 20 for `qwen3.5-4b` and `qwen3.5-9b`, and 6 of 6 for `qwen3.8-27b`.
+- The engine keeps 1 GB of the card free. A smaller gap was faster on 8 GB (55), but the search model grows by 0.8 GB in real use, and a full card is much slower.
+- When another program filled the card, `qwen3.8-27b` fell from 33 to 3 tokens a second.
 
 ## Diagrams
 

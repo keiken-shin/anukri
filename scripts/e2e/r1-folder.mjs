@@ -180,8 +180,7 @@ try {
   await page.keyboard.press('Escape');
 
   // ── the folder screen ──────────────────────────────────────────────────────
-  await page.goto(`${new URL(page.url()).origin}/workspaces/${project.id}`);
-  await page.getByRole('tab', { name: /^Files/ }).first().click().catch(() => {});
+  await page.goto(`${new URL(page.url()).origin}/workspaces/${project.id}?tab=sources`);
   await page.getByRole('button', { name: 'Sync now' }).waitFor({ timeout: 10000 });
   await page.screenshot({ path: path.join(SHOTS, 'linked-folder.png') });
   check('the Files tab shows the folder and its files', await page.getByText(`Reports/${DOCX}`).isVisible());
