@@ -112,7 +112,7 @@ pub fn microphones() -> Result<Vec<Microphone>, String> {
 /// How loud a piece of sound is, 0 to 1: the average size of its waves.
 pub fn loudness(pcm: &[u8]) -> f32 {
     let n = pcm.len() / 2;
-    let sum: f64 = pcm.chunks_exact(2).map(|b| (i16::from_le_bytes([b[0], b[1]]) as f64 / 32768.0).powi(2)).sum();
+    let sum: f64 = pcm.as_chunks::<2>().0.iter().map(|b| (i16::from_le_bytes([b[0], b[1]]) as f64 / 32768.0).powi(2)).sum();
     if n == 0 { 0.0 } else { (sum / n as f64).sqrt() as f32 }
 }
 
