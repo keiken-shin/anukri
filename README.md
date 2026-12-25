@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/design/logo/anukri-cat.svg" alt="The Anukri logo: a cat on a book, drawn with one line" width="112" height="112" />
   <h1>Anukri</h1>
-  <p><strong>A local, private AI workspace for reading and writing technical documents.</strong></p>
+  <p><strong>An open source harness that lets a language model on your own computer read your documents with you, and help you write from them.</strong></p>
 </div>
 
 <picture>

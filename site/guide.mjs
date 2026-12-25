@@ -99,9 +99,9 @@ const head = ({ title, share = title, about, path = '', more }) => `<title>${saf
 ${data(more)}`;
 
 const HOME = head({
-  title: 'Anukri - private AI for your documents, on your own computer',
+  title: 'Anukri - use local AI with your documents, on your own computer',
   share: 'Your documents stay home.',
-  about: 'Ask your PDF and Word files, and see the page behind each answer. Then write with it. Free and open source, for Windows, on your own computer.',
+  about: 'A free Windows app that lets a local AI model read your PDF and Word files with you, show the page behind its answers, and help you write from them.',
   more: {
     '@graph': [
       { '@type': 'WebSite', name: 'Anukri', url: SITE },

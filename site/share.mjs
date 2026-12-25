@@ -10,7 +10,7 @@ await page.goto('http://localhost:4188/');
 await page.waitForSelector('html[data-ready]');
 // A chat shows the picture small, so the words beside the cat are the name and one short line.
 await page.addStyleTag({ content: '#nav, #first { visibility: hidden } #home .side { max-width: none; bottom: 215px } #home .side p { font: 500 40px/1.15 var(--say); margin: 0 } #home .side b { display: block; font: 600 104px/1 var(--say) }' });
-await page.evaluate(() => (document.querySelector('#home .side p').innerHTML = '<b>anukri</b>Reads them with you.<br>Free, for Windows.'));
+await page.evaluate(() => (document.querySelector('#home .side p').innerHTML = '<b>anukri</b>A free app that<br>reads them with you.'));
 await page.waitForTimeout(1500);
 await page.screenshot({ path: `${import.meta.dirname}/public/share.jpg`, type: 'jpeg', quality: 88 });
 await browser.close();
