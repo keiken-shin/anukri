@@ -27,7 +27,7 @@ Planned for 2026-12-31, and marked as early.
 | T10.4b Break the whole core on purpose once with `cargo-mutants`, and close what it finds | open |
 | T10.5 `CONTRIBUTING.md`, T10.6 `TESTCASES.md`, T10.7 `USAGE.md`, T10.11 forms for issues and pull requests | written; the label `tried` must be made on GitHub |
 | T10.8 `CHANGELOG.md`, made by git-cliff from the commits | open, with T10.13 |
-| T10.9 `CODE_OF_CONDUCT.md` | written with support@anukri.com; it changes to support@ at the new web address, before the first push |
+| T10.9 `CODE_OF_CONDUCT.md` | written, with support@anukri.com |
 | T10.10 `SECURITY.md`, and private reports turned on in GitHub | written; to be turned on |
 | T10.27 One milestone for the next version, all other tasks loose. Then the open tasks move from this page to GitHub issues | open, after the push |
 
@@ -55,7 +55,7 @@ Planned for 2026-12-31, and marked as early.
 | Try the app on a computer without an NVIDIA card. Without any graphics card, the smallest model is slow ([measured](model-tests.md)) | open |
 | R1.16 Sign the installer. Without it, Windows SmartScreen warns the person. Way: SignPath, free for open source. It wants a project that is released already and known a little, so apply after 0.2.0. It can say no at first. The Microsoft Store is out, decided 2026-12-25: each update waits for days | needed, after 0.2.0 |
 | T10.34 Updates from inside the app: it says that a new version is there, gets it, and starts again with it. With Tauri's updater and the releases on GitHub. It gets the whole installer (13 MB), and the models stay. It must be in 0.2.0, because a version without it can never update itself. Looking for updates asks GitHub, so there is a switch for it, and the privacy texts say it | open, needs a key that only the maintainer has |
-| T10.35 An own web address. `anukri.com` and `anukri.app` had no owner on 2026-12-25. First choice: `anukri.com`, which also fits the name of the app inside Windows, `com.anukri.app` | open, the maintainer buys it |
+| T10.35 An own web address: `anukri.com`, with the mail address support@anukri.com | bought 2026-12-25; open: point it to the website when that is online (T10.17) |
 
 **Show it, and let it grow**
 
@@ -65,7 +65,7 @@ Planned for 2026-12-31, and marked as early.
 | T10.19 The film on YouTube, and a short cut of it | open |
 | T10.20 The words for the launch. T10.21 Share it, one place at a time | open |
 | T10.32 See how people respond without counting inside the app: downloads and visits on GitHub, and a visitor counter without cookies on the website | open |
-| T10.33 A button "Tell us what you think", which opens a page and sends nothing by itself | open, needs a public contact address |
+| T10.33 A button "Tell us what you think", which opens a page and sends nothing by itself | open; the public contact address is there, support@anukri.com |
 | T10.22 Eight to ten small first tasks for helpers. T10.23 GitHub Discussions. T10.24 An answer to each issue within a week | open, after the release |
 | T10.25 GitHub Sponsors, for Apple's yearly fee and a Mac. T10.26 Anukri on a Mac | open, after the release |
 
