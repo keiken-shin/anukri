@@ -44,6 +44,14 @@
     "active": true,
     "targets": ["nsis"],
     "license": "Apache-2.0",
+    "windows": {
+      "nsis": {
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
+        "headerImage": "icons/installer-top.bmp",
+        "sidebarImage": "icons/installer-side.bmp"
+      }
+    },
     "resources": {
       "../LICENSE": "licenses/LICENSE.txt",
       "../THIRD-PARTY-LICENSES.txt": "licenses/THIRD-PARTY-LICENSES.txt"

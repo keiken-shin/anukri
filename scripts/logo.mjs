@@ -11,6 +11,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const icons = join(root, 'src-tauri/icons');
 const eyes = readFileSync(join(root, 'public/anukri-mark.svg'), 'utf8');
 const cat = readFileSync(join(root, 'docs/design/logo/anukri-cat.svg'), 'utf8');
+const name = readFileSync(join(root, 'docs/design/logo/anukri-name.svg'), 'utf8');
 
 const browser = await chromium.launch({ channel: process.platform === 'win32' ? 'msedge' : undefined });
 const page = await browser.newPage();
@@ -51,5 +52,43 @@ sizes.forEach((s, i) => {
   at += pictures[i].length;
 });
 writeFileSync(join(icons, 'icon.ico'), Buffer.concat([head, ...pictures]));
+
+// The installer takes only .bmp. Twice the size it asks for, so it stays sharp on a scaled screen,
+// and a little soft, because the installer shrinks it by leaving out dots.
+async function bmp(file, width, height, html) {
+  await page.setViewportSize({ width, height });
+  await page.setContent(`<style>body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center}svg{display:block;filter:blur(.9px)}</style>${html}`);
+  const png = (await page.screenshot()).toString('base64');
+  const rgba = Buffer.from(await page.evaluate(async ([png, w, h]) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${png}`;
+    await img.decode();
+    const c = Object.assign(document.createElement('canvas'), { width: w, height: h }).getContext('2d');
+    c.drawImage(img, 0, 0);
+    return [...c.getImageData(0, 0, w, h).data];
+  }, [png, width, height]));
+  const row = Math.ceil((width * 3) / 4) * 4;
+  const out = Buffer.alloc(54 + row * height);
+  out.write('BM');
+  out.writeUInt32LE(out.length, 2);
+  out.writeUInt32LE(54, 10);
+  out.writeUInt32LE(40, 14);
+  out.writeInt32LE(width, 18);
+  out.writeInt32LE(height, 22);
+  out.writeUInt16LE(1, 26);
+  out.writeUInt16LE(24, 28);
+  // Rows go from the bottom up, and colors are blue, green, red
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      const from = (y * width + x) * 4, to = 54 + (height - 1 - y) * row + x * 3;
+      out[to] = rgba[from + 2];
+      out[to + 1] = rgba[from + 1];
+      out[to + 2] = rgba[from];
+    }
+  writeFileSync(join(icons, file), out);
+}
+const sized = (svg, width) => svg.replace('<svg ', `<svg width="${width}" `);
+await bmp('installer-side.bmp', 328, 628, `<body style="background:#202065;color:#FAF8F3;flex-direction:column;gap:22px">${sized(cat, 250)}${sized(name, 150)}`);
+await bmp('installer-top.bmp', 300, 114, `<body style="background:#fff;justify-content:flex-start;padding-left:24px;box-sizing:border-box">${sized(cat, 92)}`);
 await browser.close();
 console.log('logo: icons made');
