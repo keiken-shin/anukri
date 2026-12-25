@@ -20,16 +20,16 @@ Planned for 2026-12-31, and marked as early.
 
 | Task | State |
 |---|---|
-| T10.1 Bring all finished work together on `main`, and push it. The license reaches GitHub with it | together on `feat/open-source`, not pushed |
+| T10.1 Bring all finished work together on `main`, and push it. The license reaches GitHub with it | done 2026-12-25 |
 | T10.2 GitHub runs the tests for each change (`.github/workflows/test.yml`) | written, runs after the push |
-| T10.3 Rules for `main`: changes come as pull requests, and the tests must pass | open, after the push |
+| T10.3 Rules for `main`: changes come as pull requests, and the tests must pass | done 2026-12-25. The maintainer can still pass them in an emergency |
 | T10.4 Test gaps found on 2026-12-25, and `scripts/e2e` without a fixed folder | gaps closed; the scripts were not run again |
 | T10.4b Break the whole core on purpose once with `cargo-mutants`, and close what it finds | open |
-| T10.5 `CONTRIBUTING.md`, T10.6 `TESTCASES.md`, T10.7 `USAGE.md`, T10.11 forms for issues and pull requests | written; the label `tried` must be made on GitHub |
+| T10.5 `CONTRIBUTING.md`, T10.6 `TESTCASES.md`, T10.7 `USAGE.md`, T10.11 forms for issues and pull requests | done 2026-12-25 |
 | T10.8 `CHANGELOG.md`, made by git-cliff from the commits | open, with T10.13 |
 | T10.9 `CODE_OF_CONDUCT.md` | written, with support@anukri.com |
-| T10.10 `SECURITY.md`, and private reports turned on in GitHub | written; to be turned on |
-| T10.27 One milestone for the next version, all other tasks loose. Then the open tasks move from this page to GitHub issues | open, after the push |
+| T10.10 `SECURITY.md`, and private reports turned on in GitHub | done 2026-12-25 |
+| T10.27 One milestone for the next version, all other tasks loose. Then the open tasks move from this page to GitHub issues | the milestone 0.2.0 is there; moving the open tasks is open |
 
 **Easy setup, for people who are not technical**
 
@@ -61,13 +61,13 @@ Planned for 2026-12-31, and marked as early.
 
 | Task | State |
 |---|---|
-| T9.99 Put the website and the film online. Both are built (`site/`, `npm run site`). Open: the address of the site (T10.17), a picture for shared links (T10.18), a real phone, and "Get Anukri" goes to GitHub until T9.94 is done | built, not online |
+| T9.99 Put the website and the film online. Both are built (`site/`, `npm run site`). It goes to GitHub Pages at `anukri.com` (T10.17) with `.github/workflows/site.yml`, which the maintainer starts by hand. Open: the first start of it, a picture for shared links (T10.18), a real phone, and "Get Anukri" goes to GitHub until T9.94 is done | built, not online |
 | T10.19 The film on YouTube, and a short cut of it | open |
 | T10.20 The words for the launch. T10.21 Share it, one place at a time | open |
 | T10.32 See how people respond without counting inside the app: downloads and visits on GitHub, and a visitor counter without cookies on the website | open |
 | T10.33 A button "Tell us what you think", which opens a page and sends nothing by itself | open; the public contact address is there, support@anukri.com |
 | T10.22 Eight to ten small first tasks for helpers. T10.23 GitHub Discussions. T10.24 An answer to each issue within a week | open, after the release |
-| T10.25 GitHub Sponsors, for Apple's yearly fee and a Mac. T10.26 Anukri on a Mac | open, after the release |
+| T10.25 GitHub Sponsors, for Apple's yearly fee, a Mac and tests on more devices. The maker is named as the maker, not as a sponsor. Words: "I make Anukri in my free time, and I pay for its costs myself. It is free, and it stays free. If you want to help, sponsors pay for a Mac, Apple's yearly fee, and tests on more devices." T10.26 Anukri on a Mac | open, after the release |
 
 **Known limits, and good tasks for helpers**
 
