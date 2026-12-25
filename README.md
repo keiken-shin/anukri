@@ -11,43 +11,40 @@
 
 ## What it is
 
-Anukri is a desktop app for working with confidential documents on language models you run yourself.
-You ask questions about long manuals, specifications and reports, and the answer says which file and page it came from.
-Then you write new documents from them and save the result as Word, Markdown or PDF.
+Anukri is a desktop app for people who work with long documents that they would rather not send to a stranger's computer.
+You ask a question about your contracts, manuals or reports, and the answer tells you which file and which page it came from.
+Then you write something new from them, and save it as Word, Markdown or PDF.
 
-One button gets a model that fits your computer, and nothing else must be installed.
-Or Anukri talks to the program that runs your models already: [Ollama](https://ollama.com), LM Studio, llama.cpp, or another server that speaks the OpenAI format, on your own computer or on one shared server for a whole team.
-Your chats and documents stay in a database on your computer.
+Anukri is not an AI itself, but a harness, which is the program around a language model.
+It finds the passages that fit your question, gives them to the model that runs on your computer, and shows you where each claim came from, so you can read the page yourself.
 
-The first time you open it, a cat paints your way in and asks four short things: your name, the look, the model, and how much Anukri may help.
+You can see more of it on [anukri.com](https://anukri.com), where the [guide](https://anukri.com/guide/) has a page for each topic.
+
+## Get it
+
+> The first installer for everyone, version 0.2.0, comes soon. Until then, you can [build Anukri from its source](#build-it-from-the-source).
+
+You need Windows 11, and between 6 and 20 GB of free space, because the model lives on your computer too.
+Windows 10 may work as well, but we have not tried it.
+
+1. Download the installer from [anukri.com](https://anukri.com) or from [the releases](https://github.com/keiken-shin/anukri/releases), and open it.
+2. If Windows shows a blue window that says "Windows protected your PC", click **More info** and then **Run anyway**.
+   Windows often says this about a new app without a paid certificate, and Anukri has none yet, so please take the installer only from these two places.
+3. The first time you open it, a cat paints your way in and asks four short things: your name, the look, the model, and how much Anukri may help.
+   On the page about the model, click **Set it up**, and Anukri gets a model that fits your computer together with the program that runs it.
 
 <img src="docs/screenshots/first-start.jpg" alt="The end of the first start: a painted evening with a sun, hills and a small house, and the cat of the logo that waits for you" />
 
-## The name
+**The model.** Anukri looks at your graphics card, your memory and your disk, and offers the best model that they can hold.
+The download is between 4 and 18 GB, and you can choose a smaller one, stop it, and go on later.
+Without a strong graphics card it works too, if the computer has at least 12 GB of memory, but the answers are slow, and Anukri says so before the download.
 
-Anukri is Sanskrit, अनुकृ (*anukṛ*). It has two parts:
+**Your own models.** If you run models already, Anukri can use [Ollama](https://ollama.com), LM Studio, llama.cpp, or another server that speaks the OpenAI format, on your own computer or on one shared server for a whole team.
+[The setup guide](docs/setup-guide.md) says how.
 
-- *anu* (अनु): after, alongside.
-- *kṛ* (कृ): to do, to make.
-
-We read it as: first the intent, then the doing.
-You decide what you want, and Anukri works alongside you.
-
-The [Monier-Williams Sanskrit-English dictionary](https://www.sanskrit-lexicon.uni-koeln.de/scans/MWScan/2020/web/webtc/getword.php?key=anukf&filter=deva&transLit=slp1) (page 31) gives the whole word as "to do afterwards, to follow in doing; to imitate, copy; to equal; to requite; to adopt".
-So in everyday Sanskrit it often means "to imitate".
-Our reading goes back to its two parts, and to the first sense in the dictionary.
-
-## The logo
-
-The logo is one line.
-First the line is your book, and then it becomes a cat.
-Cats stay home, and so do your documents: Anukri works on your own computer while others moved to the cloud.
-One eye sleeps, and the other is open for you.
-
-When the logo is very small, only the eyes are left.
-They are a dot and a dash, which is the letter A in Morse code.
-
-`npm run logo` makes all app icons from the two drawings, [the cat](docs/design/logo/anukri-cat.svg) and [the eyes](public/anukri-mark.svg).
+**New versions.** Once a day Anukri asks GitHub if there is a newer version, and tells you above **Settings** when there is one.
+You decide when to get it and when to restart, and your chats, documents and models stay as they are.
+An update must carry the signature of the maker, or Anukri refuses it.
 
 ## What you can do
 
@@ -99,21 +96,15 @@ They are a dot and a dash, which is the letter A in Morse code.
 
 ## Status
 
-Anukri is early.
-It is being prepared for a first team that moves from Open WebUI to a local model.
+Anukri is early, and these are the limits that we know today:
 
-Known limits today:
-
+- We tried it on several Windows 11 computers with an NVIDIA graphics card. Other computers are not tried enough yet, so [tell us](https://github.com/keiken-shin/anukri/issues/new/choose) how it goes on yours.
+- The installer has no Windows certificate yet, so Windows can show a warning.
 - Anukri's own engine and the voice pack work on Windows computers with an Intel or AMD processor only.
 - Without a graphics card, answers are slow: even the smallest model needs about half a minute before the first word.
 - If the document search fails (for example while Ollama is still starting), the app tries again, and then the answer says the documents could not be searched this time. Ask again.
 
-- [The website](site/): the walk, the guide and the film. `npm run site` builds it, and `npm run site:check` tests it in a real browser.
-- [The plan](docs/plan.md): every open task, and what we left out on purpose.
-- [How Anukri works](docs/how-it-works.md): for people who change the code.
-- [Model tests](docs/model-tests.md): which models we tried, and how well they did.
-
-## Getting started
+## Build it from the source
 
 You need:
 
@@ -137,7 +128,7 @@ npm run tauri
 ```
 
 `npm run tauri` starts the app in development mode.
-To build the Windows installers, run `npx tauri build`. To set up a team with one GPU server, see [the setup guide](docs/setup-guide.md).
+To build the Windows installer, run `npx tauri build`. To set up a team with one GPU server, see [the setup guide](docs/setup-guide.md).
 
 If the models run on another machine, open Settings, then Models.
 Anukri finds the servers on your own computer by itself. For another machine, type its address.
@@ -156,6 +147,39 @@ Set `ANUKRI_DATA_DIR` to run the app on another folder, for example a copy of yo
 - shadcn/ui on Radix for the controls, our own icons, React Flow for the graph, Mermaid for diagrams.
 - Atkinson Hyperlegible Next, Source Serif 4, Baloo 2 and IBM Plex Mono, bundled.
 - SQLite for chats, documents and their vectors.
+
+## Read more
+
+- [The website](site/): the walk, the guide and the film. `npm run site` builds it, and `npm run site:check` tests it in a real browser.
+- [The plan](docs/plan.md): every open task, and what we left out on purpose.
+- [How Anukri works](docs/how-it-works.md): for people who change the code.
+- [Model tests](docs/model-tests.md): which models we tried, and how well they did.
+
+## The name
+
+Anukri is Sanskrit, अनुकृ (*anukṛ*). It has two parts:
+
+- *anu* (अनु): after, alongside.
+- *kṛ* (कृ): to do, to make.
+
+We read it as: first the intent, then the doing.
+You decide what you want, and Anukri works alongside you.
+
+The [Monier-Williams Sanskrit-English dictionary](https://www.sanskrit-lexicon.uni-koeln.de/scans/MWScan/2020/web/webtc/getword.php?key=anukf&filter=deva&transLit=slp1) (page 31) gives the whole word as "to do afterwards, to follow in doing; to imitate, copy; to equal; to requite; to adopt".
+So in everyday Sanskrit it often means "to imitate".
+Our reading goes back to its two parts, and to the first sense in the dictionary.
+
+## The logo
+
+The logo is one line.
+First the line is your book, and then it becomes a cat.
+Cats stay home, and so do your documents: Anukri works on your own computer while others moved to the cloud.
+One eye sleeps, and the other is open for you.
+
+When the logo is very small, only the eyes are left.
+They are a dot and a dash, which is the letter A in Morse code.
+
+`npm run logo` makes all app icons from the two drawings, [the cat](docs/design/logo/anukri-cat.svg) and [the eyes](public/anukri-mark.svg).
 
 ## Help to build it
 

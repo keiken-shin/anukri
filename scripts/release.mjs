@@ -77,10 +77,10 @@ function files(out) {
 
 ## Get it
 
-Download \`${file}\` below, and open it. You need Windows 10 or 11.
+Download \`${file}\` below, and open it. You need Windows 11. Windows 10 may work too, but we have not tried it.
 **Do you have Anukri already?** Then it tells you about this version by itself.
 
-Windows can show a blue warning, because the installer is not signed with a Windows certificate yet. Click "More info", and then "Run anyway".
+Windows can show a blue warning, because the installer has no Windows certificate yet. Click "More info", and then "Run anyway".
 
 Do you want to check the file first? Its SHA-256 is \`${sha256}\`.
 

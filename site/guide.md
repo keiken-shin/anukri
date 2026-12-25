@@ -13,22 +13,41 @@ It makes three promises:
 - **Honest.** You can see how much the model can hold, what it was given, and what was left out.
 
 === begin | Begin | door | Install and first start
-You need Windows, and between 4 and 18 GB of free space for a model.
+You need Windows 11, and between 6 and 20 GB of free space, because the model lives on your computer too. Windows 10 may work as well, but we have not tried it.
 
-1. Get Anukri from [GitHub](https://github.com/keiken-shin/anukri).
-2. Open it. A cat paints your way in and asks four short things: your name, the look, the model, and how much Anukri may help.
-3. On the page about the model, click **Set it up**. Anukri gets a model that fits your computer, and all that it needs. You can go on meanwhile.
+@@soon:> The first installer for everyone, version 0.2.0, comes soon. Until then, you can build Anukri from its source: see [Build it yourself](#guide-build).@@
 
-**Which model?** Anukri looks at your graphics card, your memory and your disk, and puts the best one first. You can choose a smaller one.
-Without a strong graphics card it works too, but slowly: with a document, the first word can take half a minute or more. For this it needs about 16 GB of memory.
+1. Download the installer from [this website](#get) or from [GitHub](https://github.com/keiken-shin/anukri/releases), and open it.
+2. A cat paints your way in and asks four short things: your name, the look, the model, and how much Anukri may help.
+3. On the page about the model, click **Set it up**. Anukri gets a model that fits your computer and the program that runs it, and you can go on meanwhile.
 
-**Do you have a program for models already?** Anukri finds Ollama, LM Studio and llama.cpp on your computer, and can use one of them instead.
+**If Windows shows a warning**
 
-You can see the first start again at any time in **Settings**, under **About Anukri**.
+You may see a blue window that says "Windows protected your PC".
+Click **More info**, and then **Run anyway**.
+Windows often says this about a new app without a paid certificate, and Anukri has none yet.
+So please take the installer only from this website or from our page on GitHub.
 
-**New versions.** When there is a newer Anukri, you see it above **Settings**. Click it to get it, and click again to restart. Your chats, documents and models stay.
+**Which model you get**
 
-> The ready-made installer for everyone is not out yet. Until then, you build the app from its source: see [Build it yourself](#guide-build).
+Anukri looks at your graphics card, your memory and your disk, and puts the best model that they can hold first.
+The download is between 4 and 18 GB. You can choose a smaller one, and if you stop, Anukri goes on later from where it was.
+
+Without a strong graphics card it works too, if the computer has at least 12 GB of memory.
+It is slow then: with a document, the first word can take half a minute or more. Anukri says so before the download.
+
+You can take the engine and its models off again in **Settings**, under **Models**. Your chats and documents stay.
+
+**If you run models already**
+
+Anukri finds Ollama, LM Studio and llama.cpp on your computer, and can use one of them instead.
+For a server on another computer, see [One server for a team](#guide-team).
+
+**New versions**
+
+Once a day Anukri asks GitHub if there is a newer version, and tells you above **Settings** when there is one.
+Click it to get it, and click again to restart. Your chats, documents and models stay as they are.
+You can turn this off in **Settings**, under **About Anukri**. There you can also see the first start again.
 
 === first | Begin | cup | Your first question
 1. Press `Ctrl+N` for a new chat.
@@ -247,8 +266,8 @@ What you delete is gone for good. If you may want it back, make a copy of the fo
 === limits | Trust | cup | Known limits
 Anukri is early. These are the limits that we know today:
 
-- The installer is not signed yet, so Windows can show a warning.
-- It is made for Windows. There is no Mac or Linux version to download.
+- The installer has no Windows certificate yet, so Windows can show a warning. [This is what you do then](#guide-begin/if-windows-shows-a-warning).
+- It is made for Windows 11, and we tried it with NVIDIA graphics cards. Other computers are not tried enough yet, and there is no Mac or Linux version to download.
 - Anukri's own engine and the voice pack need an Intel or AMD processor.
 - Without a graphics card, answers are slow.
 - When several people ask one server at the same time, they wait for each other.
@@ -287,7 +306,7 @@ Anukri is early. These are the limits that we know today:
 @@tests:What makes a local model reliable@@
 
 === build | Under the floor | stove | Build it yourself
-@@readme:Getting started@@
+@@readme:Build it from the source@@
 
 === license | Under the floor | letters | License and parts
 @@readme:License@@

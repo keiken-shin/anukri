@@ -45,7 +45,7 @@ Inside one office network that is usually acceptable; across sites, put it behin
 
 1. Run the installer: `Anukri_<version>_x64-setup.exe`.
    It installs for the current user and needs no administrator rights.
-   (For managed installs there is also `Anukri_<version>_x64_en-US.msi`.)
+   If Windows shows a blue warning, click **More info** and then **Run anyway**: the installer has no Windows certificate yet.
 2. Start Anukri and go through the first start.
    On the page about models, click **I have my own model server**.
 3. Type `<server-name>` and click **Connect**.
@@ -78,7 +78,7 @@ On another computer, llama.cpp also needs `--host 0.0.0.0`, or it listens only t
   Or keep Ollama on the PC with `qwen3-embedding:0.6b`. Anukri uses it for the search only.
   Documents that were read already stay searchable, because it is the same model.
 - **Pictures and scans.** For llama.cpp, add the picture part of the model with `--mmproj`.
-- **Getting models.** Only Ollama can get a model from inside Anukri. In the others you add models yourself.
+- **Getting models.** Of these programs, only Ollama can get a model from inside Anukri. In the others you add models yourself.
 - **Keys.** If the server asks for a key, set it in the same place. Windows keeps it in its Credential Manager, and Anukri sends it to that address only.
   Over plain `http`, others on the network could read it. Use `https` for a server outside your own network.
 

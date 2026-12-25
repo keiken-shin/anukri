@@ -27,6 +27,8 @@ If they are lost, installed apps can get no update any more.
    node scripts/version.mjs 0.2.0
    ```
 
+   For the first release for everyone, 0.2.0, also take the line "comes soon" out of `README.md`. The website does this by itself.
+
 2. Commit it as `chore(release): 0.2.0`, and bring it to `main` on GitHub.
 3. On GitHub, open Actions, then Release, then "Run workflow". Say in a few plain sentences what is new.
 4. Wait for about 20 minutes. The job runs all tests, builds and signs the installer, and makes a draft. Nobody else sees a draft.

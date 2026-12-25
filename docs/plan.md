@@ -58,7 +58,7 @@ Planned for 2026-12-31, and marked as early.
 | T10.40 The Rust libraries come from crates.io, and no longer from a copy server (`rsproxy.cn`) | done 2026-12-25 |
 | T10.14 Trademark check for the name and the logo. First search done 2026-12-23. The name was searched in the Indian register on 2026-12-25, in classes 9 and 42, by letters and by sound: no equal name | the name is good enough for 0.2.0; the cat in the Indian register, and a lawyer's opinion, are open |
 | T10.15 Three people ran 0.1.6 on Windows 11, with cards such as an RTX 3070 and an RTX 4070 | done 2026-12-25; which models they used is open |
-| T10.16 The README and the guide say that the installer is here, and what the warning of Windows means | open |
+| T10.16 The README and the guide say how to get the installer, what the warning of Windows means, which model you get, and how updates work | written 2026-12-25. Open: take the line "comes soon" out of `README.md` with 0.2.0 (`docs/releasing.md`), and add what the home test shows |
 | Get the real voice pack once through the first start page | open |
 | Try the app on a computer without an NVIDIA card. Without any graphics card, the smallest model is slow ([measured](model-tests.md)) | open |
 | R1.16 Sign the installer. Without it, Windows SmartScreen warns the person. Way: SignPath, free for open source. It wants a project that is released already and known a little, so apply after 0.2.0. It can say no at first. The Microsoft Store is out, decided 2026-12-25: each update waits for days | needed, after 0.2.0 |

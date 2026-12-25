@@ -9,6 +9,7 @@ import { SECTIONS, SETTINGS } from '../src/components/settings/settings.ts';
 
 const repo = new URL('../', import.meta.url);
 const read = (f) => readFileSync(new URL(f, repo), 'utf8').replace(/\r/g, '');
+const release = JSON.parse(read('site/release.json')); // Empty until the first release for everyone: then the @@soon: lines go away
 const DOCS = { setup: 'docs/setup-guide.md', how: 'docs/how-it-works.md', tests: 'docs/model-tests.md', readme: 'README.md' };
 
 /** The text under one heading of a document. Its own headings become bold lines, which are the parts of a topic. */
@@ -64,7 +65,7 @@ const words = (k) => (typeof k === 'string' ? k : Array.isArray(k) ? k.map(words
 function article(text) {
   const head = text.slice(0, text.indexOf('\n'));
   const [id, group, art, title] = head.split('|').map((s) => s.trim());
-  const body = text.slice(head.length + 1).replace(/@@(\w+)(?::([^@]+))?@@/g, (_, what, heading) => (what === 'settings' ? settings() : what === 'shortcuts' ? shortcuts() : part(what, heading)));
+  const body = text.slice(head.length + 1).replace(/@@(\w+)(?::([^@]+))?@@/g, (_, what, heading) => (what === 'soon' ? (release.version ? '' : heading) : what === 'settings' ? settings() : what === 'shortcuts' ? shortcuts() : part(what, heading)));
   const components = {
     a: ({ href, children }) => h('a', { href: address(href) }, children),
     table: ({ children }) => h('div', { className: 'scroll' }, h('table', null, children)),

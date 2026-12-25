@@ -1,7 +1,7 @@
 # Use Anukri
 
 A short start.
-The full guide, with pictures and one page for each topic, is part of the website. Until it is online, you can read its text in [site/guide.md](site/guide.md).
+The [full guide](https://anukri.com/guide/) is on the website, with a page for each topic, and [Install and first start](https://anukri.com/guide/begin/) says how to get Anukri and what to do when Windows shows a warning.
 
 ## Your first question
 
@@ -23,7 +23,8 @@ Read the page behind an answer before you rely on it. A model can be wrong.
 | save an answer | Press `Ctrl+S` for a Word file. |
 | talk instead of type | Click the microphone. The first time, Anukri gets the voice pack. |
 | find an old chat | Press `Ctrl+K`. |
-| see what leaves the computer | Read [what leaves the PC](docs/setup-guide.md#what-leaves-the-pc). |
+| get a newer Anukri | It tells you above **Settings** when there is one. Click it. |
+| see what leaves the computer | Read [what goes out, and when](https://anukri.com/guide/privacy/). |
 
 ## When something does not work
 
