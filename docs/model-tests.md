@@ -44,7 +44,10 @@ A question with 3,000 tokens of passages then waits about half a minute for the 
 ## The small engine
 
 Can Anukri bring its own engine, so that nobody must install a model server? Measured 2026-12-25, on a laptop with an RTX 5090, an Intel graphics chip and a Core Ultra 9 275HX.
-The engine is llama.cpp b13710 for Vulkan: 31 MB to download, 78 MB on the disk. The model files are the same as in Ollama.
+The engine is llama.cpp b13710 for Vulkan: 31 MB to download, 78 MB on the disk. The model files in this table are the same as in Ollama.
+
+The files that "Set it up" downloads come from Hugging Face (`unsloth/Qwen3.5-4B-GGUF`, Q4_K_M), so they are not the same ones.
+With them, `qwen3.5-4b` had 20 of 20 document questions right, and it read a drawn scan of a short note in handwriting. The medium and the large model from there are not tested yet.
 
 One question with 2,838 tokens of text before it, with the engine already warm:
 

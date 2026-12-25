@@ -36,7 +36,7 @@ Planned for 2026-12-31, and marked as early.
 | Task | State |
 |---|---|
 | T10.28 Trial: a small llama.cpp build (Vulkan, 31 MB) with the offered models | done 2026-12-25, it passed ([measured](model-tests.md#the-small-engine)). So Anukri will bring this engine itself |
-| T10.29 One button in the first start gets the program and the models | built 2026-12-25, and tried in the real app with files from this computer; one try with the real download is open |
+| T10.29 One button in the first start gets the program and the models | built 2026-12-25, and tried in the real app with the real download of the small model (4.1 GB). Open: the same with the medium and the large one |
 | T10.30 Anukri starts its engine with itself, stops it and removes it | built 2026-12-25. Getting a newer engine comes with the first new version of it: each version has a folder of its own already |
 | T10.31 The model fits the computer: the graphics card, the normal memory and the free disk space count, the person can pick another one, and slow is said before the download. Without a strong card, both ways are measured and the faster one stays | built 2026-12-25; tried on an RTX 5090, and on the same computer without it. Open: an AMD card, and a real office laptop |
 | T10.37 Remove one model of our engine, and not all of them. Now it is the engine with everything or nothing | open, for later |
