@@ -203,7 +203,7 @@ fn list(home: &Path, first: &str, processor: bool) -> String {
             s.push_str("load-on-startup = true\n");
         }
     }
-    s.push_str(&format!("[{0}]\nmodel = models/{0}/{1}\nembeddings = true\nctx-size = 8192\nbatch-size = 8192\nubatch-size = 8192\nload-on-startup = true\n", SEARCH.name, SEARCH.files[0].file));
+    s.push_str(&format!("[{0}]\nmodel = models/{0}/{1}\nembeddings = true\nctx-size = 4096\nbatch-size = 4096\nubatch-size = 4096\nload-on-startup = true\n", SEARCH.name, SEARCH.files[0].file));
     s
 }
 
