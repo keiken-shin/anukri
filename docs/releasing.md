@@ -35,6 +35,7 @@ If they are lost, installed apps can get no update any more.
 5. Open the draft under Releases. Download the installer, and try it.
 6. Press "Publish release". From now on, people can get it, and installed apps find it within a day.
 7. Open Actions, then Website, then "Run workflow". The download button then gives the new version.
+8. Clean the old build files, or they fill the disk: run `cargo clean` in `src-tauri`.
 
 **Never tick "Set as a pre-release".** Installed apps would not find that version.
 
