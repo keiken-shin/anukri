@@ -30,7 +30,7 @@ export function SetUp({ more, className }: { more?: boolean; className?: string 
 
   let about = 'This computer has too little memory to run a model. Anukri can use one on another computer.';
   if (ours) {
-    about = ours.trying ? 'Almost done. Anukri tries it out, which can take a minute or two.' : `${inSize(ours.got)} of ${inSize(ours.size)}. You can go on, it comes in meanwhile.`;
+    about = ours.trying ? 'Almost done. Anukri tries it out, which can take a minute or two.' : ours.size <= 1 ? 'It begins.' : `${inSize(ours.got)} of ${inSize(ours.size)}. You can go on, it comes in meanwhile.`;
   } else if (choice) {
     about =
       choice.to_get === 0
