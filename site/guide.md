@@ -8,7 +8,7 @@ Your chats and documents stay in a database on your computer.
 
 It makes three promises:
 
-- **Private.** Nothing goes out except to a model server that you set somewhere else. The web is off until you turn it on in a chat.
+- **Private.** Nothing of yours goes out, except to a model server that you set somewhere else. The web is off until you turn it on in a chat.
 - **Grounded.** A claim in an answer can be traced to a file, a page and a passage.
 - **Honest.** You can see how much the model can hold, what it was given, and what was left out.
 

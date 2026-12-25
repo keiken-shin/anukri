@@ -9,7 +9,7 @@ A local model is weaker than a cloud model, but its tokens are free.
 Anukri spends them on looking things up and on checking, so that a small model becomes reliable.
 It makes three promises:
 
-1. **Private.** Nothing leaves the computer except calls to a model server that the person set somewhere else. The web is off until someone turns it on in a chat.
+1. **Private.** Nothing of the person leaves the computer, except calls to a model server that they set somewhere else. The web is off until someone turns it on in a chat.
 2. **Grounded.** A claim in an answer can be traced to a file, a page and a passage.
 3. **Honest.** The person can see how much the model can hold, what it was given, and what was left out.
 
