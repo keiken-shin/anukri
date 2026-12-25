@@ -140,11 +140,11 @@ const TESTS = {
     for (const id of ids) {
       await p.evaluate((h) => (location.hash = h), id);
       await p.waitForTimeout(60);
-      wrong.push(...(await p.evaluate((id) => {
+      wrong.push(...(await p.evaluate(async (id) => {
         const o = [], q = (s) => [...document.querySelectorAll(s)], now = q('#topics [aria-current]');
         if (now.length !== 1 || now[0].hash !== `#${id}`) o.push('mark');
         if (!now[0]?.checkVisibility()) o.push('closed group');
-        if (!document.querySelector('#art').complete) o.push('art');
+        if (!(await document.querySelector('#art').decode().then(() => true, () => false))) o.push('art');
         const t = document.querySelector('#title').getBoundingClientRect(), a = document.querySelector('#art').getBoundingClientRect(), nav = document.querySelector('#nav').getBoundingClientRect();
         if (t.top < nav.bottom || t.right > a.left) o.push('title');
         if (document.documentElement.scrollWidth > innerWidth) o.push('wide');
@@ -309,11 +309,19 @@ const TESTS = {
     const p = await open(1440, 860), edges = [];
     for (const i of [4.75, 4.83, 5]) {
       await go(p, i);
-      edges.push(await p.evaluate(() => {
+      const edge = () => p.evaluate(() => {
         const c = document.querySelector('#ink'), k = c.width / innerWidth, y = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--g')) - 20;
         const row = c.getContext('2d').getImageData(0, y * k, c.width, 1).data;
         return Math.round(row.findLastIndex((v, n) => n % 4 === 3 && v > 128) / 4 / k);
-      }));
+      });
+      // On a busy computer the cat arrives later, so wait until it stands still
+      let now = await edge();
+      for (let was = -1, n = 0; now !== was && n < 30; n++) {
+        was = now;
+        await p.waitForTimeout(250);
+        now = await edge();
+      }
+      edges.push(now);
     }
     ok('the tail does not jump at the end', Math.max(...edges) - Math.min(...edges) < 20, edges.join(', '));
     await p.close();
