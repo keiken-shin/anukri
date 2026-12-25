@@ -63,7 +63,7 @@ function open(a) {
   $('#art').hidden = false;
   $('#group').textContent = group;
   $('#where').firstElementChild.textContent = title;
-  parts = $$('h3', a);
+  parts = $$('h2', a);
   if (parts.length > 1) own.after(el('div', { className: 'parts' }, ...parts.map((h) => el('a', { href: `#${h.id}`, textContent: h.textContent }))));
   own.closest('details').open = true;
   const turn = (to, word, className) => (to ? [el('a', { href: `#${to.id}`, className }, el('small', { textContent: word }), el('b', { textContent: to.dataset.title }))] : []);
@@ -78,7 +78,7 @@ $('#where').onclick = (e) => {
 /* Search. It gives lines of the guide, and never an answer of its own. */
 const LINES = topics.flatMap((a) => {
   let place = a.id;
-  return $$('h3,p,li,tr,blockquote', a)
+  return $$('h2,p,li,tr,blockquote', a)
     .filter((e) => !(e.tagName === 'P' && e.closest('li,blockquote')))
     .map((e) => ({ a, e, s: e.textContent.replace(/\s+/g, ' ').trim(), place: e.id ? (place = e.id) : place }))
     .filter((l) => l.s.length > 3);
@@ -236,7 +236,7 @@ function route() {
   $$('.view').forEach((v) => (v.hidden = v.dataset.view !== at));
   $('#title').textContent = name;
   const place = goal ?? (h.includes('/') ? document.getElementById(h) : null);
-  if (place) place.scrollIntoView({ block: goal && goal.tagName !== 'H3' ? 'center' : 'start', behavior: 'instant' });
+  if (place) place.scrollIntoView({ block: goal && goal.tagName !== 'H2' ? 'center' : 'start', behavior: 'instant' });
   else scrollTo({ top: 0, behavior: 'instant' });
   if (goal && !still) goal.animate([{ background: '#ffd25e' }, { background: '#ffd25e00' }], 2600);
   goal = null;

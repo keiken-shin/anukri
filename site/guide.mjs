@@ -1,5 +1,5 @@
 // Fills the page: the guide from guide.md and the docs of the repo, and the icons from the code. So they cannot disagree.
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import Markdown from 'react-markdown';
@@ -71,11 +71,104 @@ function article(text) {
     // A line that is only bold is the heading of a part, with an address of its own.
     p: ({ node, children }) => {
       const only = node.children.length === 1 && node.children[0].tagName === 'strong';
-      return only ? h('h3', { id: `guide-${id}/${slug(words(children))}` }, words(children)) : h('p', null, children);
+      return only ? h('h2', { id: `guide-${id}/${slug(words(children))}` }, words(children)) : h('p', null, children);
     },
   };
   const html = renderToStaticMarkup(h(Markdown, { remarkPlugins: [remarkGfm], components }, body));
-  return `<article id="guide-${id}" data-group="${group}" data-art="${art}" data-title="${title}">${html}</article>`;
+  return { id, group, art, title, html };
+}
+const show = (t) => `<article id="guide-${t.id}" data-group="${t.group}" data-art="${t.art}" data-title="${t.title}">${t.html}</article>`;
+
+/* What search engines and link previews read. SITE_URL is where the website really is: the job on GitHub asks GitHub for it. */
+const SITE = (process.env.SITE_URL || 'https://anukri.com').replace(/\/*$/, '/');
+const safe = (s) => s.replace(/&(?!\w+;|#)/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+const data = (o) => `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', ...o }).replace(/</g, '\\u003c')}</script>`;
+const head = ({ title, share = title, about, path = '', more }) => `<title>${safe(title)}</title>
+<meta name="description" content="${safe(about)}">
+<link rel="canonical" href="${SITE}${path}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Anukri">
+<meta property="og:title" content="${safe(share)}">
+<meta property="og:description" content="${safe(about)}">
+<meta property="og:url" content="${SITE}${path}">
+<meta property="og:image" content="${SITE}share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Anukri cat, drawn with one brush line. Your documents stay home.">
+<meta name="twitter:card" content="summary_large_image">
+${data(more)}`;
+
+const HOME = head({
+  title: 'Anukri - private AI for your documents, on your own computer',
+  share: 'Your documents stay home.',
+  about: 'Ask your PDF and Word files, and see the page behind each answer. Then write with it. Free and open source, for Windows, on your own computer.',
+  more: {
+    '@graph': [
+      { '@type': 'WebSite', name: 'Anukri', url: SITE },
+      {
+        '@type': 'SoftwareApplication', name: 'Anukri', url: SITE, image: `${SITE}share.jpg`, applicationCategory: 'BusinessApplication', operatingSystem: 'Windows',
+        description: 'A desktop app that reads your documents with you, shows the page behind each answer, and helps you write. The language model runs on your own computer.',
+        offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' }, license: 'https://www.apache.org/licenses/LICENSE-2.0', sameAs: 'https://github.com/keiken-shin/anukri',
+      },
+    ],
+  },
+});
+
+/* The guide a second time, as plain pages with an address of their own. A search engine does not see what stands behind a "#". */
+const BAND = { Begin: '#ffd25e', Read: '#a9c9f1', Work: '#f7b69b', 'Run it': '#b7dcc3', Trust: '#ffd25e', 'Under the floor': '#a9c9f1' };
+function first(html) {
+  const text = html.replace(/<\/(?:p|li|h2|t[dh])>/g, ' ').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+  return text.length < 156 ? text : `${text.slice(0, 152).replace(/\s+\S*$/, '')}...`;
+}
+/** Links inside the app of pages become links between the plain ones. `up` leads to the first page. */
+const plain = (html, up) => html
+  .replace(/href="#guide-([a-z]+)((?:\/[^"]*)?)"/g, (_, id, part) => `href="${up}guide/${id}/${part && `#guide-${id}${part}`}"`)
+  .replace(/href="#guide"/g, `href="${up}guide/"`)
+  .replace(/href="#/g, `href="${up}#`);
+
+function pages(topics, built, out) {
+  const nav = built.match(/<nav id="nav"[\s\S]*?<\/nav>/)[0].replace('href="#guide"', 'href="#guide" aria-current="page"');
+  const files = built.match(/<link rel="(?:stylesheet|icon)"[^>]*>/g).join('\n');
+  const groups = Map.groupBy(topics, (t) => t.group);
+  const to = (t, now) => `<a href="#guide-${t.id}"${t === now ? ' aria-current="page"' : ''}>${t.title}</a>`;
+  const write = (path, up, top, body, reading) => {
+    mkdirSync(`${out}/${path}`, { recursive: true });
+    writeFileSync(`${out}/${path}index.html`, `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+${head(top)}
+<meta name="theme-color" content="${reading ? BAND[reading] : '#a9c9f1'}">
+${files.replace(/"\.\//g, `"${up}`)}
+</head>
+<body class="read plain${reading ? ` reading" style="--band:${BAND[reading]}` : ''}" data-at="guide">
+${plain(nav, up)}
+<main id="book">
+${plain(body, up).replace(/src="art/g, `src="${up}art`)}
+</main>
+</body>
+</html>
+`);
+  };
+  const crumbs = (...list) => ({ '@type': 'BreadcrumbList', itemListElement: list.map(([name, path], i) => ({ '@type': 'ListItem', position: i + 1, name, item: SITE + path })) });
+
+  const rows = [...groups].map(([name, all]) => `<section><img src="art/${all[0].art}.webp" alt=""><div><h2>${name}</h2><div>${all.map((t) => to(t)).join('')}</div></div></section>`).join('\n');
+  write('guide/', '../', { title: 'The guide to Anukri', about: 'How to install Anukri, ask your documents, check the sources, write drafts, choose a model, and know what leaves your computer.', path: 'guide/', more: crumbs(['Anukri', ''], ['Guide', 'guide/']) },
+    `<header class="top"><h1 class="big">Guide</h1></header>\n<div class="view"><nav id="list" aria-label="All topics">${rows}</nav></div>`);
+
+  topics.forEach((t, i) => {
+    const path = `guide/${t.id}/`, side = [...groups].map(([name, all]) => `<details name="group"${name === t.group ? ' open' : ''}><summary>${name}</summary>${all.map((x) => to(x, t)).join('')}</details>`).join('');
+    const turn = (x, word, c) => (x ? `<a class="${c}" href="#guide-${x.id}"><small>${word}</small><b>${x.title}</b></a>` : '');
+    write(path, '../../', { title: `${t.title} - Anukri guide`, about: first(t.html), path, more: crumbs(['Anukri', ''], ['Guide', 'guide/'], [t.title, path]) },
+      `<header class="top"><p id="group">${t.group}</p><h1 class="big" id="title">${t.title}</h1><img id="art" src="art/${t.art}.webp" alt=""></header>
+<div class="view" data-view="guide"><aside id="side"><nav id="topics" aria-label="Topics">${side}</nav></aside>
+<div id="text"><div id="chapters"><article class="open">${t.html}</article></div><nav id="turn" aria-label="The topic before and the next one">${turn(topics[i - 1], 'Before', 'before')}${turn(topics[i + 1], 'Next', 'next')}</nav></div></div>`, t.group);
+  });
+
+  const all = ['', 'guide/', ...topics.map((t) => `guide/${t.id}/`)];
+  writeFileSync(`${out}/sitemap.xml`, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${all.map((p) => `<url><loc>${SITE}${p}</loc></url>`).join('\n')}\n</urlset>\n`);
+  writeFileSync(`${out}/robots.txt`, `User-agent: *\nAllow: /\n\nSitemap: ${SITE}sitemap.xml\n`);
 }
 
 async function icons() {
@@ -87,14 +180,16 @@ async function icons() {
     .join('');
 }
 
+const topics = () => readFileSync(new URL('guide.md', import.meta.url), 'utf8').replace(/\r/g, '').split(/^=== /m).slice(1).map(article);
+
 export default () => ({
   name: 'anukri-guide',
   transformIndexHtml: {
     order: 'pre',
     async handler(page) {
-      const topics = readFileSync(new URL('guide.md', import.meta.url), 'utf8').replace(/\r/g, '').split(/^=== /m).slice(1);
-      const fill = { guide: topics.map(article).join('\n'), icons: await icons() };
-      return page.replace(/<!--(guide|icons)-->/g, (_, k) => fill[k]);
+      const fill = { head: HOME, guide: topics().map(show).join('\n'), icons: await icons() };
+      return page.replace(/<!--(head|guide|icons)-->/g, (_, k) => fill[k]);
     },
   },
+  writeBundle: ({ dir }) => pages(topics(), readFileSync(`${dir}/index.html`, 'utf8'), dir),
 });

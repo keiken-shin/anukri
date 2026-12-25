@@ -100,6 +100,40 @@ const TESTS = {
     ok('back to the walk', (await at(p)) === 3 && (await p.isHidden('#book')));
     await p.close();
   },
+  // What a search engine reads: every page of the sitemap, without a script
+  async plain() {
+    const map = readFileSync(new URL('dist/sitemap.xml', import.meta.url), 'utf8'), all = [...map.matchAll(/<loc>([^<]+)/g)].map((m) => m[1]);
+    const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1280, height: 800 } }), p = await context.newPage(), wrong = [], titles = new Set(), links = new Set();
+    for (const loc of all) {
+      const path = loc.slice(all[0].length);
+      await p.setViewportSize({ width: 1280, height: 800 });
+      const r = await p.goto(url + path);
+      const see = await p.evaluate(() => {
+        const get = (s, k) => document.querySelector(s)?.getAttribute(k) ?? '';
+        return { title: document.title, about: get('meta[name=description]', 'content'), canonical: get('link[rel=canonical]', 'href'), image: get('meta[property="og:image"]', 'content'), json: document.querySelector('script[type="application/ld+json"]')?.textContent, h1: document.querySelectorAll('main h1').length, links: [...document.querySelectorAll('a[href]')].map((a) => a.href), wide: document.documentElement.scrollWidth > innerWidth };
+      });
+      const no = (what) => wrong.push(`${path || 'home'}: ${what}`);
+      if (!r.ok()) no(r.status());
+      if (titles.has(see.title) || !see.title) no('title');
+      titles.add(see.title);
+      if (see.about.length < 40 || see.about.length > 160) no(`${see.about.length} letters about it`);
+      if (see.canonical !== loc) no('canonical');
+      if (see.image !== `${all[0]}share.jpg`) no('picture');
+      if (!JSON.parse(see.json)['@context']) no('data');
+      if (see.h1 !== 1) no(`${see.h1} h1`);
+      if (path) {
+        see.links.filter((l) => l.startsWith(url)).forEach((l) => links.add(l));
+        await p.setViewportSize({ width: 360, height: 740 });
+        if (see.wide || (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth))) no('wide');
+      }
+    }
+    for (const l of links) {
+      const [page, hash] = l.split('#'), r = await p.request.get(page), body = await r.text();
+      if (!r.ok() || (hash?.startsWith('guide-') && page !== url && !body.includes(`id="${hash}"`))) wrong.push(`dead link ${l}`);
+    }
+    ok(`${all.length} pages for search engines, ${links.size} links`, all.length > 26 && !wrong.length, wrong.join(', '));
+    await context.close();
+  },
   async topics() {
     const p = await open(1440, 860, {}, '#guide');
     const ids = await p.$$eval('#chapters article', (l) => l.map((a) => a.id)), wrong = [];

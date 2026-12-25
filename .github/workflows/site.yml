@@ -34,7 +34,10 @@ jobs:
           > site/release.json
         env:
           GH_TOKEN: ${{ github.token }}
-      - run: npm run site
+      - name: Build it for the address it really has
+        run: SITE_URL="$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .html_url)" npm run site
+        env:
+          GH_TOKEN: ${{ github.token }}
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site/dist

@@ -72,6 +72,7 @@ Planned for 2026-12-31, and marked as early.
 | Task | State |
 |---|---|
 | T9.99 Put the website and the film online. Both are built (`site/`, `npm run site`). It goes to GitHub Pages at `anukri.com` (T10.17) with `.github/workflows/site.yml`, which the maintainer starts by hand. Online since 2026-12-25 at https://keiken-shin.github.io/anukri/. Open: a picture for shared links (T10.18), a real phone, and "Get Anukri" goes to GitHub until `site/release.json` names an installer. The pages Contact and "What is up" are there; change "What is up" with each release | built, not online |
+| T10.41 Search engines and shared links: a picture for shared links (T10.18, `site/share.mjs`), a real address for each guide topic, a sitemap, and the real address in every page | done 2026-12-25. Open: put it online, and tell Google Search Console about the sitemap (the maintainer's account) |
 | T10.19 The film on YouTube, and a short cut of it | open |
 | T10.20 The words for the launch. T10.21 Share it, one place at a time | open |
 | T10.32 See how people respond without counting inside the app: downloads and visits on GitHub, and a visitor counter without cookies on the website | open |
