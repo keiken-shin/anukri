@@ -182,21 +182,27 @@ fn unpack(zip: &Path, to: &Path, exe: &str, wanted: fn(&str) -> bool) -> Result<
     if !to.join(exe).is_file() {
         return Err("The download has no program in it.".into());
     }
-    // Both programs need these parts of Microsoft's C++, and a new Windows may
-    // not have them. Beside a program they are found first.
+    bring_cpp(to).map_err(no_room)
+}
+
+/// Both programs need these parts of Microsoft's C++, and a new Windows may
+/// not have them. Beside a program they are found first.
+pub fn bring_cpp(to: &Path) -> std::io::Result<()> {
     for (name, bytes) in CPP {
-        if !bytes.is_empty() {
-            std::fs::write(to.join(name), bytes).map_err(no_room)?;
+        if !bytes.is_empty() && !to.join(name).is_file() {
+            std::fs::write(to.join(name), bytes)?;
         }
     }
     Ok(())
 }
 
 /// Put here by `build.rs`.
-const CPP: [(&str, &[u8]); 3] = [
+const CPP: [(&str, &[u8]); 4] = [
     ("msvcp140.dll", include_bytes!(concat!(env!("OUT_DIR"), "/msvcp140.dll"))),
     ("vcruntime140.dll", include_bytes!(concat!(env!("OUT_DIR"), "/vcruntime140.dll"))),
     ("vcruntime140_1.dll", include_bytes!(concat!(env!("OUT_DIR"), "/vcruntime140_1.dll"))),
+    // Work on many cores at once. Without it, the voice program does not start.
+    ("vcomp140.dll", include_bytes!(concat!(env!("OUT_DIR"), "/vcomp140.dll"))),
 ];
 
 #[cfg(test)]
@@ -222,8 +228,13 @@ mod tests {
         unpack(&zip, &dir.join("program"), "run.exe", |n| n.ends_with(".dll")).unwrap();
         let mut got: Vec<_> = std::fs::read_dir(dir.join("program")).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
         got.sort();
-        assert_eq!(got, ["evil.dll", "ggml.dll", "msvcp140.dll", "run.exe", "vcruntime140.dll", "vcruntime140_1.dll"]);
+        assert_eq!(got, ["evil.dll", "ggml.dll", "msvcp140.dll", "run.exe", "vcomp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"]);
         assert!(!dir.parent().unwrap().join("evil.dll").exists());
+        // A pack from before 0.1.9 came without this one.
+        let one = dir.join("program").join("vcomp140.dll");
+        std::fs::remove_file(&one).unwrap();
+        bring_cpp(&dir.join("program")).unwrap();
+        assert!(std::fs::metadata(&one).unwrap().len() > 0);
         assert!(unpack(&zip, &dir.join("none"), "missing.exe", |_| false).is_err());
         std::fs::remove_dir_all(dir).unwrap();
     }

@@ -247,6 +247,8 @@ pub fn sweep(data: &Path) {
 async fn run(dir: &Path, work: &Path, language: &str, card: bool, go_on: &(dyn Fn(f64) -> bool + Send + Sync)) -> Result<Vec<Line>, String> {
     use tokio::io::{AsyncBufReadExt, BufReader};
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(4, 16);
+    // Up to 0.1.8 the pack came without one of these.
+    fetch::bring_cpp(&dir.join("program")).map_err(fetch::no_room)?;
     let mut cmd = tokio::process::Command::new(dir.join("program").join(EXE));
     // Names without a folder, because this program cannot read every letter a
     // Windows folder can have.

@@ -24,11 +24,17 @@ fn cpp_parts() {
         assert!(std::env::var("PROFILE").as_deref() != Ok("release"), "{why}");
         println!("cargo:warning={why}");
     }
-    for dll in ["msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"] {
-        let bytes = from.as_ref().map(|d| std::fs::read(d.join(dll)).unwrap()).unwrap_or_default();
+    for dll in ["msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll", "vcomp140.dll"] {
+        let bytes = from.as_ref().map(|d| std::fs::read(place(d, dll)).unwrap_or_else(|e| panic!("{dll}: {e}"))).unwrap_or_default();
         std::fs::write(out.join(dll), bytes).unwrap();
     }
     println!("cargo:rerun-if-changed=build.rs");
+}
+
+/// OpenMP has a folder of its own beside the others: Microsoft.VC145.CRT, Microsoft.VC145.OpenMP.
+fn place(crt: &Path, dll: &str) -> PathBuf {
+    let dir = if dll == "vcomp140.dll" { PathBuf::from(crt.to_string_lossy().replace(".CRT", ".OpenMP")) } else { crt.into() };
+    dir.join(dll)
 }
 
 fn redist() -> Option<PathBuf> {
