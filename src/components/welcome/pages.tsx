@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { AlertCircle, Check, ChevronRight, ExternalLink } from '@/components/icons';
+import { AlertCircle, ChevronRight, ExternalLink } from '@/components/icons';
 import { greet, greetingOf } from '@/components/chat/startPage';
 import { GetModel } from '@/components/models/GetModel';
+import { SetUp } from '@/components/models/SetUp';
 import { AccentPicker, ThemePicker } from '@/components/settings/AppearancePanel';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -72,7 +73,7 @@ export function ModelPage() {
   const { models, modelsError, modelsLoading, server, setActiveModel } = useProviderStore();
   const others = useServers(undefined, 4000);
   const { settings, updateSetting } = useSettingsStore();
-  const { advice, advise } = useModelStore();
+  const { advice, advise, engine } = useModelStore();
   const [elsewhere, setElsewhere] = useState(false);
   const graphics = advice?.graphics ?? 0;
   const ready = models.length > 0;
@@ -106,7 +107,7 @@ export function ModelPage() {
   ));
 
   if (elsewhere) return <OtherServer onDone={() => setElsewhere(false)}>{theirs}</OtherServer>;
-  const row = <ElsewhereRow again={ready && !isHere(settings.ollama_host)} onClick={() => setElsewhere(true)} />;
+  const row = <ElsewhereRow again={ready} onClick={() => setElsewhere(true)} />;
 
   if (ready)
     return (
@@ -152,41 +153,38 @@ export function ModelPage() {
       </>
     );
 
-  if (modelsError && others.length > 0)
+  // A model server is here, and has no model yet.
+  if (!modelsError)
     return (
       <>
-        <Title>What should run your models?</Title>
-        <Lead>Anukri found {others.length === 1 ? 'this' : 'these'} on your computer.</Lead>
+        <Title>Now a model to think with.</Title>
+        <Lead>{server.name === 'Model server' ? 'Your model server' : server.name} is here, and has no model yet.</Lead>
         <div className="flex flex-col gap-2">
+          <GetModel have={false} className="rounded-[11px] px-3.5" />
           {theirs}
           {row}
         </div>
       </>
     );
 
-  const here = !modelsError;
   return (
     <>
-      <Title>{here ? 'Now a model to think with.' : 'One thing is missing.'}</Title>
-      <Lead>Anukri needs a program that runs models. Ollama is a free one, for your own computer.</Lead>
+      <Title>Now something to think with.</Title>
+      <Lead>{others.length > 0 ? 'You have a program for models already. Or Anukri brings its own.' : 'Anukri needs a model. It is a large file that reads and writes, here on your computer.'}</Lead>
       <div className="flex flex-col gap-2">
-        {here ? (
-          <div className="row">
-            <div>1. {server.name === 'Model server' ? 'Your model server' : server.name} is here</div>
-            <Check className="size-4 text-success" />
-          </div>
-        ) : (
+        {/* More of them do not fit on the page. They are behind the last row. */}
+        {theirs.length === 1 && theirs}
+        {engine?.supported === false ? (
           <button type="button" className="row" onClick={() => void invoke('open_link', { url: 'https://ollama.com/download' })}>
             <div>
-              1. Get Ollama
-              <small>Opens ollama.com in your browser. Install it, then come back. Anukri notices.</small>
+              Get Ollama
+              <small>A free program that runs models. Install it, then come back. Anukri notices.</small>
             </div>
             <ExternalLink className="size-4 text-muted-foreground" />
           </button>
+        ) : (
+          <SetUp className="rounded-[11px] px-3.5" />
         )}
-        <GetModel have={false} step="2. " disabled={!here} className="rounded-[11px] px-3.5" />
-        {/* Ollama is here without a model, and another program has one. */}
-        {theirs}
         {row}
       </div>
     </>

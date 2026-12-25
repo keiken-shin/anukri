@@ -13,6 +13,7 @@ pub mod key;
 pub mod ollama;
 pub mod openai;
 
+use crate::core::engine;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -23,7 +24,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 /// In the order they are tried: the last one knows everybody that is left.
-static ALL: [&dyn Provider; 4] = [&ollama::Ollama, &openai::LmStudio, &openai::LlamaCpp, &openai::OpenAi];
+static ALL: [&dyn Provider; 5] = [&ollama::Ollama, &openai::Own, &openai::LmStudio, &openai::LlamaCpp, &openai::OpenAi];
 
 /// Where these programs listen when nobody changed it.
 const USUAL: [&str; 5] = [
@@ -241,6 +242,10 @@ impl Server {
     /// The server at this address. One that cannot be reached counts as
     /// Ollama: then the real call fails, with the real reason.
     pub async fn at(endpoint: &str) -> Server {
+        if root(endpoint) == engine::AT {
+            // When it cannot start, the real call says why.
+            let _ = engine::ensure().await;
+        }
         let known = KNOWN.lock().ok().and_then(|k| k.as_ref()?.get(root(endpoint)).copied());
         match known {
             Some(i) => Server::with(endpoint, ALL[i]),
@@ -250,6 +255,9 @@ impl Server {
 
     /// Ask the server again what it is: another program can run there now.
     pub async fn look(endpoint: &str, wait: Duration) -> Result<Server, No> {
+        if root(endpoint) == engine::AT {
+            engine::ensure().await.map_err(No::Away)?;
+        }
         for (i, provider) in ALL.into_iter().enumerate() {
             let server = Server::with(endpoint, provider);
             let knows = tokio::time::timeout(wait, provider.knows(&server)).await.unwrap_or_else(|_| Err(No::Away(format!("No answer from {}.", server.at))));

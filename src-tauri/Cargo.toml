@@ -33,7 +33,7 @@ glob = "0.3"
 pdf-extract = "0.12.1"
 calamine = "0.40.0"
 zip = "9.9.0"
-# Checks that the voice pack arrived whole and unchanged (core/voice.rs).
+# Checks that what Anukri gets arrived whole and unchanged (core/fetch.rs).
 sha2 = "0.11"
 quick-xml = "0.42.0"
 pulldown-cmark = { version = "0.13.6", default-features = false }
@@ -47,7 +47,7 @@ tree-sitter-javascript = "0.25.0"
 # the webview handle Tauri gives us has these exact types.
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
-windows = { version = "0.62", features = ["Data_Pdf", "Storage_Streams", "Win32_Graphics_Dxgi", "Win32_Media_MediaFoundation", "Win32_Security_Credentials", "Win32_System_Com_StructuredStorage", "Win32_System_LibraryLoader", "Win32_System_Variant", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.62", features = ["Data_Pdf", "Storage_Streams", "Win32_Graphics_Dxgi", "Win32_Media_MediaFoundation", "Win32_Security", "Win32_Security_Credentials", "Win32_Storage_FileSystem", "Win32_System_Com_StructuredStorage", "Win32_System_JobObjects", "Win32_System_LibraryLoader", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_System_Variant", "Win32_UI_WindowsAndMessaging"] }
 
 # pdf-extract 0.12.1 with lopdf 0.48 instead of 0.42, which used the abandoned
 # ttf-parser (T6.13). One dependency line and one `.unwrap()` differ, and

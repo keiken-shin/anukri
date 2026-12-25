@@ -1,18 +1,23 @@
+import { useEffect } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'sonner';
 import { Folder } from '@/components/icons';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { useModelStore } from '@/stores/modelStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { ClearKinds, StartLikeNew } from './ClearThings';
 import { Setting, Settings } from './Setting';
 
 export function PrivacyPanel() {
   const host = useSettingsStore((s) => s.settings.ollama_host);
+  const { engine, look } = useModelStore();
+  useEffect(() => void look(), [look]);
+  const own = engine?.at === host;
   const leaves: [string, string][] = [
-    ['Your questions', `They go to your model server, ${host}, with the passages that fit them.`],
+    ['Your questions', own ? "They stay on this computer. Anukri's own engine answers them." : `They go to your model server, ${host}, with the passages that fit them.`],
     ['Web searches', 'Only in a chat where you turn on the web. The search words go to DuckDuckGo, and a link is read from its own site.'],
-    ['New models', 'With Ollama, they come from ollama.com when you ask for one. Nothing of yours is sent.'],
+    ['New models', "For Anukri's own engine, they come from huggingface.co, and the engine from github.com. With Ollama, they come from ollama.com. Only when you ask for one, and nothing of yours is sent."],
     ['The voice pack', 'Anukri downloads it from huggingface.co and github.com, once, when you ask for it. Nothing of yours is sent.'],
   ];
   return (

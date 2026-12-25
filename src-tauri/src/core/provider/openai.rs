@@ -3,6 +3,7 @@
 //! `Provider`: what a new provider gets when it says nothing else.
 
 use super::{Ask, ChatMessage, Crumbs, Later, Model, No, Piece, Provider, Server};
+use crate::core::engine;
 use serde_json::{json, Map, Value};
 use std::collections::VecDeque;
 use std::future::Future;
@@ -16,6 +17,24 @@ impl Provider for OpenAi {
     }
     fn knows<'a>(&'a self, server: &'a Server) -> Later<'a, Result<bool, No>> {
         Box::pin(async { Ok(server.get("v1/models").await?["data"].is_array()) })
+    }
+}
+
+/// The engine that Anukri brings itself (`core/engine.rs`).
+pub struct Own;
+
+impl Provider for Own {
+    fn name(&self) -> &'static str {
+        "Anukri's engine"
+    }
+    fn knows<'a>(&'a self, server: &'a Server) -> Later<'a, Result<bool, No>> {
+        Box::pin(async { Ok(server.at == engine::AT && server.get("health").await?["status"] == "ok") })
+    }
+    fn models<'a>(&'a self, server: &'a Server) -> Later<'a, Result<Vec<Model>, No>> {
+        Box::pin(async {
+            let list = models(server).await?;
+            Ok(list.into_iter().map(|m| Model { bytes: engine::size_of(&m.id), ..m }).collect())
+        })
     }
 }
 
@@ -103,8 +122,8 @@ fn model(m: &Value) -> Option<Model> {
     let talks = takes.map(|t| can(t.iter().any(|t| t == "image"), true));
     Some(Model {
         bytes: m["meta"]["size"].as_u64().unwrap_or(0),
-        // vLLM, then llama.cpp.
-        given: m["max_model_len"].as_u64().or(m["meta"]["n_ctx"].as_u64()),
+        // vLLM, then llama.cpp with one model, and with several.
+        given: m["max_model_len"].as_u64().or(m["meta"]["n_ctx"].as_u64()).or(m["context_length"].as_u64()),
         most: m["meta"]["n_ctx_train"].as_u64(),
         can: if id.to_lowercase().contains("embed") { Some(searches()) } else { talks },
         id,

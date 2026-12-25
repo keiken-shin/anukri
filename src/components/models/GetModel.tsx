@@ -14,8 +14,10 @@ import { cn, inSize } from '@/utils';
  * searches documents. `have`: there is a chat model already, so only the small
  * one is offered, or nothing.
  */
-export function GetModel({ have, step, disabled, className }: { have: boolean; step?: string; disabled?: boolean; className?: string }) {
-  const { advice, coming, error, advise, get, stop } = useModelStore();
+export function GetModel({ have, className }: { have: boolean; className?: string }) {
+  const { advice, coming: any, error, advise, get, stop } = useModelStore();
+  // Anukri's own engine shows its progress itself (`SetUp`).
+  const coming = any?.ours ? null : any;
   const server = useProviderStore((s) => s.server);
   const host = useSettingsStore((s) => s.settings.ollama_host);
   const here = isHere(host);
@@ -41,11 +43,10 @@ export function GetModel({ have, step, disabled, className }: { have: boolean; s
   const size = inSize(offers.reduce((sum, o) => sum + o.bytes, 0));
   const all = coming && coming.got >= coming.size * 0.995;
   return (
-    <div className={cn('rounded-lg border bg-card p-3 text-left', disabled && 'opacity-60', className)}>
+    <div className={cn('rounded-lg border bg-card p-3 text-left', className)}>
       <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
           <p className="text-sm">
-            {step}
             {coming ? `Getting ${coming.name}` : have ? 'Let Anukri search your documents' : here ? 'Get a model that fits this computer' : 'Get a small model to begin with'}
           </p>
           <p className="text-xs leading-relaxed text-muted-foreground tabular-nums" role={coming ? 'status' : undefined}>
@@ -65,7 +66,7 @@ export function GetModel({ have, step, disabled, className }: { have: boolean; s
             Stop
           </Button>
         ) : (
-          <Button type="button" size="sm" disabled={disabled} onClick={() => void get(offers)}>
+          <Button type="button" size="sm" disabled={!!any} onClick={() => void get(offers)}>
             <Download />
             Get it
           </Button>

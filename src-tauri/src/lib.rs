@@ -132,6 +132,8 @@ pub fn run() {
             let copies = app_dir.join("worktrees");
             tauri::async_runtime::spawn(async move { core::worktree::sweep(&copies, &runs).await });
             core::voice::sweep(&app_dir);
+            let set = |name| core::ledger::setting(&app.state::<Database>(), name).unwrap_or_default();
+            core::engine::begin(&app_dir, (set("ollama_host") == core::engine::AT).then(|| set("default_model")));
             // Files added to a linked folder while the app was closed.
             core::docs::sync_all_folders(app.handle());
             open_window(app)?;
@@ -142,6 +144,10 @@ pub fn run() {
             core::models::model_advice,
             core::models::model_get,
             core::models::model_stop,
+            core::engine::engine_look,
+            core::engine::engine_set_up,
+            core::engine::engine_stop,
+            core::engine::engine_remove,
             core::jobs::ask_once,
             core::diagram::diagram_checked,
             core::provider::server_look,

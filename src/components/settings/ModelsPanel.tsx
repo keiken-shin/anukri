@@ -11,9 +11,11 @@ import { Spinner } from '@/components/ui/spinner';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useModels } from '@/hooks/useModels';
 import { findServers, useServers } from '@/hooks/useServers';
+import { useModelStore } from '@/stores/modelStore';
 import { useProviderStore } from '@/stores/providerStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { cn } from '@/utils';
+import { OwnEngine } from './OwnEngine';
 import { ServerKey } from './ServerKey';
 import { Setting, Settings } from './Setting';
 
@@ -60,6 +62,7 @@ export function ModelsPanel() {
   const ctx = settings.ollama_num_ctx || DEFAULT_CONTEXT;
   const ctxIndex = nearestStop(ctx);
   const ours = server.takesRoom;
+  const own = useModelStore((s) => s.engine?.at) === settings.ollama_host;
   const given = models.find((m) => m.id === defaultId)?.contextLength;
 
   // Keep a saved extraction model in the list even when the server lacks it.
@@ -73,6 +76,8 @@ export function ModelsPanel() {
 
   return (
     <Settings>
+      <OwnEngine />
+
       <Setting
         id="server"
         control="setting-ollama-host"
@@ -108,7 +113,9 @@ export function ModelsPanel() {
               <p>
                 {server.wantsKey
                   ? 'It has none from Anukri, or it does not take the one it got. Set it below.'
-                  : 'Make sure the program that runs them is on at this address, then select Check.'}
+                  : own
+                    ? "Anukri's own engine does not answer. Select Check to start it again."
+                    : 'Make sure the program that runs them is on at this address, then select Check.'}
               </p>
               {modelsError && !server.wantsKey && <p className="font-mono text-xs break-all">{modelsError}</p>}
             </AlertDescription>
@@ -126,7 +133,8 @@ export function ModelsPanel() {
         )}
       </Setting>
 
-      <ServerKey host={settings.ollama_host} onChange={reload} />
+      {/* Anukri has the key of its own engine, and nobody else needs it. */}
+      {!own && <ServerKey host={settings.ollama_host} onChange={reload} />}
 
       <Setting id="installed" below>
         {status === 'connected' && models.length === 0 ? (
@@ -211,7 +219,7 @@ export function ModelsPanel() {
       >
         {!ours && (
           <p className="mb-4 max-w-lg text-sm leading-relaxed text-muted-foreground">
-            Your server decides how much room a model has. Anukri uses that room, up to the number you choose here.
+            {own ? "Anukri's engine gives each model 32K." : 'Your server decides how much room a model has.'} Anukri uses that room, up to the number you choose here.
             {given && given < 16384 ? ' It has little room now. Give the model 16K or more there, or long chats and documents do not fit.' : ''}
           </p>
         )}

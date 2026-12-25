@@ -8,17 +8,21 @@ Your chats and documents stay in a database on your computer.
 
 It makes three promises:
 
-- **Private.** Nothing goes out except to the model server that you set. The web is off until you turn it on in a chat.
+- **Private.** Nothing goes out except to a model server that you set somewhere else. The web is off until you turn it on in a chat.
 - **Grounded.** A claim in an answer can be traced to a file, a page and a passage.
 - **Honest.** You can see how much the model can hold, what it was given, and what was left out.
 
 === begin | Begin | door | Install and first start
-You need Windows and a program that runs models.
-[Ollama](https://ollama.com) is the easiest one: when it has no model yet, Anukri offers one that fits your graphics card, and the small one that searches documents.
+You need Windows, and between 4 and 18 GB of free space for a model.
 
-1. Install Ollama and start it.
-2. Get Anukri from [GitHub](https://github.com/keiken-shin/anukri).
-3. Open it. A cat paints your way in and asks four short things: your name, the look, the model, and how much Anukri may help.
+1. Get Anukri from [GitHub](https://github.com/keiken-shin/anukri).
+2. Open it. A cat paints your way in and asks four short things: your name, the look, the model, and how much Anukri may help.
+3. On the page about the model, click **Set it up**. Anukri gets a model that fits your computer, and all that it needs. You can go on meanwhile.
+
+**Which model?** Anukri looks at your graphics card, your memory and your disk, and puts the best one first. You can choose a smaller one.
+Without a strong graphics card it works too, but slowly: with a document, the first word can take half a minute or more. For this it needs about 16 GB of memory.
+
+**Do you have a program for models already?** Anukri finds Ollama, LM Studio and llama.cpp on your computer, and can use one of them instead.
 
 You can see the first start again at any time in **Settings**, under **About Anukri**.
 
@@ -216,7 +220,7 @@ Without a graphics card it works, but it is slow: even the smallest model needs 
 
 **Each PC**
 
-1. Install Anukri and go through the first start. On the page about models, click **My models run on another computer**.
+1. Install Anukri and go through the first start. On the page about models, click **I have my own model server**.
 2. Type the name of the server and click **Connect**. Without a port, Anukri tries the usual ones. If the server asks for a key, the page asks for it too.
 3. Click the chat model, then **Next**.
 
@@ -243,7 +247,7 @@ Anukri is early. These are the limits that we know today:
 
 - The installer is not signed yet, so Windows can show a warning.
 - It is made for Windows. There is no Mac or Linux version to download.
-- The voice pack needs an Intel or AMD processor.
+- Anukri's own engine and the voice pack need an Intel or AMD processor.
 - Without a graphics card, answers are slow.
 - When several people ask one server at the same time, they wait for each other.
 - It is not yet tested with a screen reader.

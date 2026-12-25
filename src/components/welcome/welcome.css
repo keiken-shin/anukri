@@ -242,6 +242,10 @@
   .welcome .page {
     bottom: calc(100% - var(--ground) + 14px);
   }
+  /* The page with the most in it has no room for a second line. */
+  .welcome .body:has(#setup-model) .lead {
+    display: none;
+  }
   .welcome .lead {
     margin-bottom: 12px;
   }

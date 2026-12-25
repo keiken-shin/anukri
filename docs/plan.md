@@ -36,10 +36,11 @@ Planned for 2026-12-31, and marked as early.
 | Task | State |
 |---|---|
 | T10.28 Trial: a small llama.cpp build (Vulkan, 31 MB) with the offered models | done 2026-12-25, it passed ([measured](model-tests.md#the-small-engine)). So Anukri will bring this engine itself |
-| T10.29 One button in the first start gets the program and the models | open |
-| T10.30 Anukri starts the program with itself, stops it, updates it and removes it | open |
-| T10.31 The model fits the computer. Today only the memory of the graphics card counts. Also look at the normal memory and the free disk space, let the person pick another one that fits, and say it before the download when it will be slow A graphics chip inside the processor can be slower than the processor alone, so measure both once and take the faster one | open |
-| T10.36 Two people at home who are not technical set up Anukri alone, while somebody only watches and writes down where they stop | open, when the button is there |
+| T10.29 One button in the first start gets the program and the models | built 2026-12-25, and tried in the real app with files from this computer; one try with the real download is open |
+| T10.30 Anukri starts its engine with itself, stops it and removes it | built 2026-12-25. Getting a newer engine comes with the first new version of it: each version has a folder of its own already |
+| T10.31 The model fits the computer: the graphics card, the normal memory and the free disk space count, the person can pick another one, and slow is said before the download. Without a strong card, both ways are measured and the faster one stays | built 2026-12-25; tried on an RTX 5090, and on the same computer without it. Open: an AMD card, and a real office laptop |
+| T10.37 Remove one model of our engine, and not all of them. Now it is the engine with everything or nothing | open, for later |
+| T10.36 Two people at home who are not technical set up Anukri alone, while somebody only watches and writes down where they stop | open, the button is there |
 
 **The release**
 

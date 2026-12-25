@@ -15,7 +15,7 @@ cargo test --lib       # all tests of the core
 |---|---|
 | `src-tauri/src/**`, at the end of each file | The core: documents, search, sources, notes, drafts, what a model may do |
 | `scripts/checks/*.check.ts` | Small rules of the screen |
-| `scripts/e2e/` | The real app with a real model. It takes minutes, and it needs Ollama with the model that is named in the script |
+| `scripts/e2e/` | The real app with a real model. It takes minutes, and it needs a model server with the model that is named in the script |
 | `scripts/gate/` | How good a model is. The results are in [model tests](docs/model-tests.md) |
 
 The scripts in `scripts/e2e` and `scripts/gate` need the app from `npm run app:debug`.
@@ -44,7 +44,8 @@ Write down your Windows version, your graphics card, your memory, the version of
 
 - [ ] The installer runs, and Anukri opens.
 - [ ] The first start asks for your name, the look, the model and how much Anukri may help.
-- [ ] A model arrives, and the progress moves. Stop it once, and go on.
+- [ ] Click **Set it up**. The progress moves. Stop it once, and go on. It ends with a model that answers.
+- [ ] In Settings, under Models, remove Anukri's own engine, and set it up again.
 - [ ] Close Anukri and open it again. Your name and your chat are still there.
 
 **Documents**

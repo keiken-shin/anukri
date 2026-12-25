@@ -16,8 +16,8 @@ export function ElsewhereRow({ again, onClick }: { again: boolean; onClick: () =
   return (
     <button type="button" className="row" onClick={onClick}>
       <div>
-        {again ? 'Use another server' : 'My models run on another computer'}
-        <small>{again ? 'On your network, or on this computer.' : 'Ollama, llama.cpp, LM Studio or another one, on your network.'}</small>
+        {again ? 'Use another server' : 'I have my own model server'}
+        <small>{again ? 'On your network, or on this computer.' : 'Ollama, LM Studio, llama.cpp or another one.'}</small>
       </div>
       <ChevronRight className="size-4 text-muted-foreground" />
     </button>

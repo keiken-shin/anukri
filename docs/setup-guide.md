@@ -47,7 +47,7 @@ Inside one office network that is usually acceptable; across sites, put it behin
    It installs for the current user and needs no administrator rights.
    (For managed installs there is also `Anukri_<version>_x64_en-US.msi`.)
 2. Start Anukri and go through the first start.
-   On the page about models, click **My models run on another computer**.
+   On the page about models, click **I have my own model server**.
 3. Type `<server-name>` and click **Connect**.
    Without a port, Anukri tries the usual ones.
    If the server asks for a key, the page asks for it too.
@@ -84,9 +84,9 @@ On another computer, llama.cpp also needs `--host 0.0.0.0`, or it listens only t
 
 ## What leaves the PC
 
-- Questions, and the document passages that match them, go to the model server set in Settings.
+- Questions, and the document passages that match them, go to the model server set in Settings. With Anukri's own engine, that is this PC.
   If that server cannot search documents, the passages and the words you search for go to Ollama on this PC, when it runs there.
-- A new model, only when someone clicks "Get it": the Ollama server in Settings downloads it from `ollama.com`.
+- A new model, only when someone clicks "Set it up" or "Get it". For Anukri's own engine, the app downloads the model from `huggingface.co` and the engine from `github.com`. With Ollama, the Ollama server in Settings downloads it from `ollama.com`.
 - The voice pack, only when someone clicks "Get the voice pack": the app downloads files from `huggingface.co` and `github.com`.
   Nothing is sent, and after that recordings, and what you say into the microphone, are read on this PC only.
 - If someone turns on **web search** in a chat, the search words go to DuckDuckGo, and a link that is read is fetched from its own site (a YouTube link from YouTube). It is off by default.

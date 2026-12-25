@@ -33,7 +33,7 @@ What we left out on purpose, and why, is at the end of [the plan](docs/plan.md).
 
 ## Build it
 
-You need Windows, [Node.js](https://nodejs.org) 24 or newer, [Rust](https://rustup.rs) with the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/), Git, and a model server such as [Ollama](https://ollama.com).
+You need Windows, [Node.js](https://nodejs.org) 24 or newer, [Rust](https://rustup.rs) with the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/), and Git. The app gets a model by itself, or it uses a model server such as [Ollama](https://ollama.com).
 
 ```bash
 git clone https://github.com/keiken-shin/anukri.git

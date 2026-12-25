@@ -5,7 +5,7 @@ The full guide, with pictures and one page for each topic, is part of the websit
 
 ## Your first question
 
-1. Open Anukri. The cat asks four short things, and one of them is the model: the part that thinks.
+1. Open Anukri. The cat asks four short things, and one of them is the model: the part that thinks. Click **Set it up**, and Anukri gets everything for it.
 2. Press `Ctrl+N` for a new chat.
 3. Drop a PDF, a Word file or a spreadsheet on the message box.
 4. Ask in your own words, for example "May I keep a cat?"
@@ -28,7 +28,7 @@ Read the page behind an answer before you rely on it. A model can be wrong.
 ## When something does not work
 
 - **Answers are slow.** Without a graphics card, the first word can take half a minute.
-- **"The documents could not be searched this time."** The model server is still starting. Wait a moment, and ask again.
+- **"The documents could not be searched this time."** The model is still starting. Wait a moment, and ask again.
 - **Your models run on another computer.** See [the setup guide](docs/setup-guide.md).
 
 Something else? [Tell us](https://github.com/keiken-shin/anukri/issues/new/choose).

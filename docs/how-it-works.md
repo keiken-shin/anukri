@@ -9,11 +9,11 @@ A local model is weaker than a cloud model, but its tokens are free.
 Anukri spends them on looking things up and on checking, so that a small model becomes reliable.
 It makes three promises:
 
-1. **Private.** Nothing leaves the computer except calls to the model server that the person set. The web is off until someone turns it on in a chat.
+1. **Private.** Nothing leaves the computer except calls to a model server that the person set somewhere else. The web is off until someone turns it on in a chat.
 2. **Grounded.** A claim in an answer can be traced to a file, a page and a passage.
 3. **Honest.** The person can see how much the model can hold, what it was given, and what was left out.
 
-Anukri does not run models itself (Ollama or another model server does), and it does not drive cloud agents.
+A program of its own runs the models: Anukri's own engine, Ollama, or another model server. Anukri does not drive cloud agents.
 
 ## Four principles
 
@@ -42,6 +42,7 @@ The screen is React (`src/`). Everything else is Rust in the same program (`src-
 | How an attached file looks: its pages, or one picture of a video | `looks.rs`, and on the screen `components/files/`, `services/files.ts` and `services/fileText.ts` |
 | Sound, voice and dictation | `sound.rs`, `voice.rs`, `dictate.rs` |
 | Model providers: Ollama, LM Studio, llama.cpp and others | `provider/` |
+| Anukri's own engine: get it, start it, stop it, remove it | `engine.rs`, and `fetch.rs` for the downloads |
 | What a person sees when the app cannot start, and the start log | `start.rs` |
 | Delete all chats, files, drafts or notes, or everything | `clear.rs` |
 | Small jobs for a model, and getting a model | `jobs.rs`, `models.rs` |
@@ -53,6 +54,14 @@ The screen is React (`src/`). Everything else is Rust in the same program (`src-
 `Provider` is a trait with what can differ. Its defaults are the OpenAI format, so a new provider says only what it does in another way.
 To add one, implement the trait in its own file and put it in the list `ALL`.
 Nothing outside the folder asks which provider it is, only what it can do. The screen gets the same facts from `server_look`, and has no provider code of its own.
+
+**Anukri's own engine.** It is llama.cpp, unchanged, as a program beside Anukri at `http://127.0.0.1:47873`. One of it serves the chat models and the search model.
+To the rest of the code it is one more provider. `Server` calls `engine::ensure` for this address, so the engine starts when it is needed and comes back after a fault.
+It listens to this computer only, and it wants a key that Anukri makes, so no web page in a browser can ask it.
+It is in a Windows job, so it ends with Anukri, also when Anukri crashes. After ten quiet minutes it gives the memory back until the next question.
+At the end of the setup it answers two questions for real. On a computer without a strong graphics card, both ways are measured, with the graphics chip and without it, and the faster one stays.
+The program and the models have fixed addresses and checksums in `engine.rs`. To move to a new version, change `BUILD` and `PROGRAM`, and run the document questions again.
+llama.cpp and Whisper need three files of Microsoft's C++ that a new Windows may not have. `build.rs` takes them from Visual Studio, and they are put beside each program.
 
 **The prompt.** The window is 32,768 tokens, and a quarter of it is kept for the answer.
 A section goes in whole, or it stays out and is named. Only the conversation is shortened, one whole message at a time, and the start of it is then given as a summary.

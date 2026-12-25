@@ -5,27 +5,16 @@
 //! Whisper model, and the small program that runs it (whisper.cpp). A computer
 //! with an NVIDIA card gets the version that uses the card, which is about
 //! fifteen times as fast.
-//!
-//! Every file has a fixed address and a fixed SHA-256. A file that does not
-//! match is thrown away, so nothing runs that is not exactly what was tested.
 
 use crate::core::docs::Page;
+use crate::core::fetch::{self, Part};
 use serde::Serialize;
-use sha2::{Digest, Sha256};
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
-
-/// One file of the pack.
-struct Part {
-    file: &'static str,
-    from: &'static str,
-    bytes: u64,
-    sha256: &'static str,
-}
 
 const MODEL: Part = Part {
     file: "ggml-large-v3-turbo-q5_0.bin",
@@ -71,16 +60,8 @@ fn program() -> &'static Part {
     }
 }
 
-fn has_model(dir: &Path) -> bool {
-    std::fs::metadata(dir.join(MODEL.file)).is_ok_and(|m| m.len() == MODEL.bytes)
-}
-
 fn has_program(dir: &Path) -> bool {
     dir.join("program").join(EXE).is_file()
-}
-
-fn size_of(path: PathBuf) -> u64 {
-    std::fs::metadata(path).map(|m| m.len()).unwrap_or(0)
 }
 
 #[derive(Serialize, Clone)]
@@ -100,9 +81,9 @@ pub struct VoicePack {
 
 fn pack(app: &AppHandle) -> Result<VoicePack, String> {
     let dir = home(app)?;
-    let (model, prog) = (has_model(&dir), has_program(&dir));
+    let (model, prog) = (MODEL.here(&dir), has_program(&dir));
     let getting = GETTING.load(Relaxed);
-    let part = |p: &Part, here: bool| if here { p.bytes } else { size_of(dir.join(p.file).with_extension("part")).min(p.bytes) };
+    let part = |p: &Part, here: bool| if here { p.bytes } else { p.begun(&dir) };
     Ok(VoicePack {
         ready: model && prog && !getting,
         supported: cfg!(all(windows, target_arch = "x86_64")),
@@ -156,161 +137,19 @@ pub async fn voice_pack_remove(app: AppHandle) -> Result<VoicePack, String> {
 
 async fn get(app: &AppHandle) -> Result<(), String> {
     let dir = home(app)?;
-    std::fs::create_dir_all(&dir).map_err(no_room)?;
-    let prog = program();
-    let mut before = 0;
-    if has_model(&dir) {
-        before += MODEL.bytes;
-    } else {
-        let part = fetch(app, &MODEL, &dir, before).await?;
-        std::fs::rename(part, dir.join(MODEL.file)).map_err(no_room)?;
-        before += MODEL.bytes;
-    }
-    if !has_program(&dir) {
-        let zip = fetch(app, prog, &dir, before).await?;
-        let to = dir.clone();
-        tauri::async_runtime::spawn_blocking(move || {
-            // Unpacked beside its place first, so half a program never counts as one.
-            let new = to.join("program.new");
-            let _ = std::fs::remove_dir_all(&new);
-            unpack(&zip, &new)?;
-            let _ = std::fs::remove_dir_all(to.join("program"));
-            std::fs::rename(&new, to.join("program")).map_err(no_room)?;
-            let _ = std::fs::remove_file(zip);
-            Ok::<_, String>(())
-        })
-        .await
-        .map_err(|e| e.to_string())??;
-    }
-    Ok(())
-}
-
-fn no_room(e: std::io::Error) -> String {
-    format!("The voice pack could not be saved. It needs about 3 GB of free space. ({})", e)
-}
-
-/// Where a part comes from. While the app is being built, a check can point it
-/// at a server on this computer instead.
-fn address(p: &Part) -> String {
-    #[cfg(debug_assertions)]
-    if let Ok(base) = std::env::var("ANUKRI_VOICE_FROM") {
-        return format!("{}{}", base, p.file);
-    }
-    format!("{}{}", p.from, p.file)
-}
-
-/// Download one part to `<name>.part`, and check it. `before` is what came in
-/// ahead of it, for the progress.
-async fn fetch(app: &AppHandle, p: &Part, dir: &Path, before: u64) -> Result<PathBuf, String> {
-    let to = dir.join(p.file).with_extension("part");
-    let mut have = size_of(to.clone());
-    if have > p.bytes {
-        let _ = std::fs::remove_file(&to);
-        have = 0;
-    }
     let tell = |have: u64| {
-        GOT.store(before + have, Relaxed);
+        GOT.store(have, Relaxed);
         if let Ok(now) = pack(app) {
             let _ = app.emit(EVENT, &now);
         }
     };
-    tell(have);
-    if have < p.bytes {
-        let lost = |e: reqwest::Error| {
-            eprintln!("[voice] {}: {}", p.file, e);
-            "The download stopped. Check the internet connection, then try again. It goes on where it stopped.".to_string()
-        };
-        let client = reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(20))
-            .read_timeout(Duration::from_secs(60))
-            .build()
-            .map_err(lost)?;
-        let mut ask = client.get(address(p));
-        if have > 0 {
-            ask = ask.header("Range", format!("bytes={}-", have));
-        }
-        let mut res = ask.send().await.map_err(lost)?.error_for_status().map_err(lost)?;
-        // A server that starts over sends 200, not 206.
-        if res.status() != reqwest::StatusCode::PARTIAL_CONTENT {
-            have = 0;
-        }
-        let mut f = std::fs::OpenOptions::new().create(true).write(true).append(have > 0).truncate(have == 0).open(&to).map_err(no_room)?;
-        let mut told = std::time::Instant::now();
-        loop {
-            // Stop works while nothing comes in, too.
-            let next = tokio::select! {
-                c = res.chunk() => Some(c.map_err(lost)?),
-                _ = tokio::time::sleep(Duration::from_millis(500)) => None,
-            };
-            if STOP.load(Relaxed) {
-                return Err(crate::core::sound::STOPPED.into());
-            }
-            let bytes = match next {
-                Some(Some(b)) => b,
-                Some(None) => break,
-                None => continue,
-            };
-            f.write_all(&bytes).map_err(no_room)?;
-            have += bytes.len() as u64;
-            if have > p.bytes {
-                break;
-            }
-            if told.elapsed() > Duration::from_millis(250) {
-                told = std::time::Instant::now();
-                tell(have);
-            }
-        }
-        f.flush().map_err(no_room)?;
-        tell(have);
+    if !MODEL.here(&dir) {
+        fetch::get(&MODEL, &dir, &STOP, tell).await?;
     }
-    let (file, want) = (to.clone(), p.sha256);
-    let good = tauri::async_runtime::spawn_blocking(move || sha256(&file).map(|s| s == want))
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(no_room)?;
-    if !good {
-        // A part that is only short can still go on; a wrong one cannot.
-        if have >= p.bytes {
-            let _ = std::fs::remove_file(&to);
-            return Err("The download arrived damaged and was thrown away. Try again.".into());
-        }
-        return Err("The download stopped early. Try again. It goes on where it stopped.".into());
-    }
-    Ok(to)
-}
-
-fn sha256(path: &Path) -> std::io::Result<String> {
-    let mut f = std::fs::File::open(path)?;
-    let mut h = Sha256::new();
-    let mut buf = vec![0u8; 1 << 20];
-    loop {
-        let n = f.read(&mut buf)?;
-        if n == 0 {
-            break;
-        }
-        h.update(&buf[..n]);
-    }
-    Ok(h.finalize().iter().map(|b| format!("{:02x}", b)).collect())
-}
-
-/// Take the one program we run, and the libraries it needs, out of the zip.
-/// Only plain names, so nothing can land outside the folder.
-fn unpack(zip: &Path, to: &Path) -> Result<(), String> {
-    let bad = |e: zip::result::ZipError| format!("The voice pack could not be opened: {}", e);
-    std::fs::create_dir_all(to).map_err(no_room)?;
-    let mut z = zip::ZipArchive::new(std::fs::File::open(zip).map_err(no_room)?).map_err(bad)?;
-    for i in 0..z.len() {
-        let mut f = z.by_index(i).map_err(bad)?;
-        let name = f.name().map_err(bad)?.rsplit(['/', '\\']).next().unwrap_or_default().to_string();
-        let library = name.ends_with(".dll") && !["llama.dll", "parakeet.dll", "SDL2.dll"].contains(&name.as_str());
-        if name != EXE && !library {
-            continue;
-        }
-        let mut out = std::fs::File::create(to.join(&name)).map_err(no_room)?;
-        std::io::copy(&mut f, &mut out).map_err(no_room)?;
-    }
-    if !to.join(EXE).is_file() {
-        return Err("The voice pack has no program in it.".into());
+    if !has_program(&dir) {
+        // Not for this program, and one of them is large.
+        let wanted = |n: &str| n.ends_with(".dll") && !["llama.dll", "parakeet.dll", "SDL2.dll"].contains(&n);
+        fetch::get_program(program(), &dir, "program", EXE, wanted, &STOP, |have| tell(MODEL.bytes + have)).await?;
     }
     Ok(())
 }
@@ -586,25 +425,5 @@ mod tests {
         assert!(lines("not json").is_err());
         assert_eq!(percent("whisper_print_progress_callback: progress =  45%"), Some(0.45));
         assert_eq!(percent("load_backend: loaded"), None);
-    }
-
-    #[test]
-    fn only_the_program_and_its_libraries_are_unpacked() {
-        let dir = std::env::temp_dir().join(format!("anukri-voice-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let zip = dir.join("p.zip");
-        let mut z = zip::ZipWriter::new(std::fs::File::create(&zip).unwrap());
-        for n in ["Release/whisper-cli.exe", "Release/ggml.dll", "Release/llama.dll", "Release/other.exe", "../../evil.dll"] {
-            z.start_file(n, zip::write::SimpleFileOptions::default()).unwrap();
-            z.write_all(b"x").unwrap();
-        }
-        z.finish().unwrap();
-        unpack(&zip, &dir.join("program")).unwrap();
-        let mut got: Vec<_> = std::fs::read_dir(dir.join("program")).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
-        got.sort();
-        assert_eq!(got, ["evil.dll", "ggml.dll", "whisper-cli.exe"]);
-        assert!(!dir.parent().unwrap().join("evil.dll").exists());
-        assert_eq!(sha256(&dir.join("program").join("ggml.dll")).unwrap(), "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881");
-        std::fs::remove_dir_all(dir).unwrap();
     }
 }

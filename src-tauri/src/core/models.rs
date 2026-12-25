@@ -66,7 +66,7 @@ fn is_here(endpoint: &str) -> bool {
 
 /// The memory of the largest graphics card.
 #[cfg(windows)]
-fn graphics_memory() -> u64 {
+pub fn graphics_memory() -> u64 {
     use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1};
     let Ok(factory) = (unsafe { CreateDXGIFactory1::<IDXGIFactory1>() }) else { return 0 };
     (0..)
@@ -79,7 +79,7 @@ fn graphics_memory() -> u64 {
 // ponytail: other systems get the smallest model. Ask Metal or nvidia-smi when
 // Anukri ships for them.
 #[cfg(not(windows))]
-fn graphics_memory() -> u64 {
+pub fn graphics_memory() -> u64 {
     0
 }
 
