@@ -114,7 +114,7 @@ const TESTS = {
         const t = document.querySelector('#title').getBoundingClientRect(), a = document.querySelector('#art').getBoundingClientRect(), nav = document.querySelector('#nav').getBoundingClientRect();
         if (t.top < nav.bottom || t.right > a.left) o.push('title');
         if (document.documentElement.scrollWidth > innerWidth) o.push('wide');
-        for (const l of q('#chapters .open a[href^="#"]')) if (!document.getElementById(l.hash.slice(1)) && !['#brand', '#film'].includes(l.hash)) o.push(`dead link ${l.hash}`);
+        for (const l of q('#chapters .open a[href^="#"]')) if (!document.getElementById(l.hash.slice(1)) && !['#brand', '#film', '#news', '#contact'].includes(l.hash)) o.push(`dead link ${l.hash}`);
         return o.map((x) => `${id}: ${x}`);
       }, id)));
     }
@@ -160,10 +160,11 @@ const TESTS = {
     await p.waitForTimeout(200);
     ok('the bar stays when the list is open', await p.evaluate(() => { const r = document.querySelector('#where').getBoundingClientRect(); return r.top >= 50 && r.height <= 53 && !!document.elementFromPoint(100, r.top + 20).closest('#where'); }));
     const wide = [];
-    for (const h of ['guide', 'guide-tests', 'guide-settings', 'guide-build', 'brand', 'film']) {
+    for (const h of ['guide', 'guide-tests', 'guide-settings', 'guide-build', 'brand', 'film', 'news', 'contact']) {
       await p.evaluate((x) => (location.hash = x), h);
       await p.waitForTimeout(250);
       if (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)) wide.push(h);
+      if (await p.evaluate(() => { const l = [...document.querySelectorAll('#nav a')].filter((x) => x.checkVisibility()).map((x) => x.getBoundingClientRect()), t = document.createRange(); t.selectNodeContents(document.querySelector('#title')); return l.at(-1).right > innerWidth - 20 || l.some((r, i) => i && r.left - l[i - 1].right < 8) || (document.querySelector('#lie').checkVisibility() && [...t.getClientRects()].some((r) => r.right > document.querySelector('#lie path').getBoundingClientRect().left)); })) wide.push(`${h}: the menu or the title`);
       if (h === 'guide' || h === 'film') await shot(p, `phone-${h}`);
     }
     ok('nothing is cut at 360', !wide.length, wide.join());
@@ -190,6 +191,30 @@ const TESTS = {
     await p.click('#nav a[href="#guide"]');
     ok('the film stops when you go', await soon(p, () => document.querySelector('#movie').paused));
     await p.close();
+  },
+  async get() {
+    const p = await open(1440, 860);
+    await p.click('#nav a[href="#get"]');
+    await p.waitForTimeout(2600);
+    const { version, file } = JSON.parse(readFileSync(new URL('release.json', import.meta.url)));
+    const to = await p.getAttribute('#take', 'href');
+    ok('the big button gives the file, or the code while there is none', version ? to.endsWith(`/v${version}/${file}`) : to.endsWith('/anukri'), to);
+    await p.click('#get a[href="#news"]');
+    ok('What is up opens', await soon(p, () => document.querySelector('#title').textContent === 'What is up.' && document.querySelector('#now').checkVisibility()));
+    await p.click('#nav a[href="#contact"]');
+    ok('Contact opens', await soon(p, () => document.querySelector('a[href="mailto:support@anukri.com"]').checkVisibility()));
+    await p.close();
+    for (const [w, h] of [[1440, 860], [1280, 600], [844, 390], [390, 780], [360, 640]]) {
+      const q = await open(w, h);
+      await go(q, 5, 1500);
+      const box = await q.evaluate(() => {
+        const r = (s) => document.querySelector(s).getBoundingClientRect(), side = r('#get .side'), nav = r('#nav'), t = r('#get .big');
+        return side.right <= innerWidth && side.bottom <= nav.top + 1 && side.top >= 0 && !(side.left < t.right && side.top < t.bottom - 6);
+      });
+      await shot(q, `get-${w}`);
+      ok(`the last page fits at ${w}x${h}`, box);
+      await q.close();
+    }
   },
   async keys() {
     const p = await open(1280, 720);

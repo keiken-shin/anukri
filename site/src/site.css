@@ -133,6 +133,28 @@ button {
 .do:hover {
   text-underline-offset: .42em;
 }
+/* The one thing to press on the last page */
+.take {
+  color: var(--take, #202065);
+  background: #ffd25e;
+  border-radius: 99px;
+  margin: 0;
+  padding: 12px 24px 13px;
+  text-decoration: none;
+  transition: scale .2s;
+}
+.take:hover {
+  scale: 1.04;
+}
+.side .links {
+  flex-wrap: wrap;
+  gap: 14px 24px;
+  margin: 22px 0 0;
+  display: flex;
+}
+.do[hidden] {
+  display: none;
+}
 #home .big, #get .big {
   font-size: calc(1.98*var(--u));
   top: auto;

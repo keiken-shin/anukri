@@ -1,7 +1,8 @@
-/* The quiet pages: Guide, Brand and Film. The address opens them: #guide, #guide-privacy, #guide-how/the-idea, #brand, #film. */
+/* The quiet pages: Guide, Brand, Film, News and Contact. The address opens them: #guide, #guide-privacy, #guide-how/the-idea, #brand, #film, #news, #contact. */
 import { Cat, clamp } from '../../src/components/welcome/cat.ts';
 import catFile from '../../docs/design/logo/anukri-cat.svg?raw';
 import eyesFile from '../../public/anukri-mark.svg?raw';
+import release from '../release.json';
 
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const el = (tag, props = {}, ...kids) => {
@@ -195,11 +196,23 @@ $('#start').onclick = () => {
   m.play();
 };
 
+/* The download. release.json names the installer of the last release; while it is empty, there is none to give. */
+if (release.version) {
+  const { version, file, bytes } = release, href = `https://github.com/keiken-shin/anukri/releases/download/v${version}/${file}`;
+  for (const a of [$('#first'), $('#take')]) {
+    Object.assign(a, { href, textContent: 'Download for Windows' });
+    delete a.dataset.go;
+  }
+  $('#what').textContent = `Free and open source. Version ${version}, ${Math.max(1, Math.round(bytes / 1e6))} MB, for Windows. Windows can show a warning, because the installer is not signed yet.`;
+  $('#now').textContent = `Version ${version} is out. Anukri is still early, so tell us what does not work.`;
+  $('#code').hidden = false;
+}
+
 /* The way in and out */
-const TITLES = { guide: 'Guide', brand: 'One line.', film: 'The film' }, SITE = document.title;
+const TITLES = { guide: 'Guide', brand: 'One line.', film: 'The film', news: 'What is up.', contact: 'Say hello.' }, SITE = document.title;
 let was = 0;
 function route() {
-  const h = decodeURIComponent(location.hash.slice(1)), at = h.startsWith('guide') ? 'guide' : ['brand', 'film'].includes(h) ? h : '', before = body.dataset.at;
+  const h = decodeURIComponent(location.hash.slice(1)), at = h.startsWith('guide') ? 'guide' : ['brand', 'film', 'news', 'contact'].includes(h) ? h : '', before = body.dataset.at;
   if (!before && at) was = scrollY;
   body.dataset.at = at;
   body.classList.toggle('read', !!at);

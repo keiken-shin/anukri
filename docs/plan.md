@@ -21,7 +21,7 @@ Planned for 2026-12-31, and marked as early.
 | Task | State |
 |---|---|
 | T10.1 Bring all finished work together on `main`, and push it. The license reaches GitHub with it | done 2026-12-25 |
-| T10.2 GitHub runs the tests for each change (`.github/workflows/test.yml`) | written, runs after the push |
+| T10.2 GitHub runs the tests for each change (`.github/workflows/test.yml`) | done 2026-12-25: the first run passed, in 7 minutes |
 | T10.3 Rules for `main`: changes come as pull requests, and the tests must pass | done 2026-12-25. The maintainer can still pass them in an emergency |
 | T10.4 Test gaps found on 2026-12-25, and `scripts/e2e` without a fixed folder | gaps closed; the scripts were not run again |
 | T10.4b Break the whole core on purpose once with `cargo-mutants`, and close what it finds | open |
@@ -47,7 +47,7 @@ Planned for 2026-12-31, and marked as early.
 | Task | State |
 |---|---|
 | T9.94 Build the public installer in a neutral folder. A C library writes the folder of the person who builds into the program, 14 times, and Rust's `--remap-path-prefix` does not reach it. GitHub's computers are such a folder | open |
-| T10.13 One button makes a release: installer, checksum and changes | open |
+| T10.13 One button makes a release: installer, checksum and changes. It also fills `site/release.json` (version, file, size), which turns on "Download for Windows" on the website | open |
 | T10.14 Trademark check for the name and the logo. First search done 2026-12-23. The name was searched in the Indian register on 2026-12-25, in classes 9 and 42, by letters and by sound: no equal name | the name is good enough for 0.2.0; the cat in the Indian register, and a lawyer's opinion, are open |
 | T10.15 Three people ran 0.1.6 on Windows 11, with cards such as an RTX 3070 and an RTX 4070 | done 2026-12-25; which models they used is open |
 | T10.16 The README and the guide say that the installer is here, and what the warning of Windows means | open |
@@ -61,11 +61,11 @@ Planned for 2026-12-31, and marked as early.
 
 | Task | State |
 |---|---|
-| T9.99 Put the website and the film online. Both are built (`site/`, `npm run site`). It goes to GitHub Pages at `anukri.com` (T10.17) with `.github/workflows/site.yml`, which the maintainer starts by hand. Open: the first start of it, a picture for shared links (T10.18), a real phone, and "Get Anukri" goes to GitHub until T9.94 is done | built, not online |
+| T9.99 Put the website and the film online. Both are built (`site/`, `npm run site`). It goes to GitHub Pages at `anukri.com` (T10.17) with `.github/workflows/site.yml`, which the maintainer starts by hand. Open: the first start of it, a picture for shared links (T10.18), a real phone, and "Get Anukri" goes to GitHub until `site/release.json` names an installer. The pages Contact and "What is up" are there; change "What is up" with each release | built, not online |
 | T10.19 The film on YouTube, and a short cut of it | open |
 | T10.20 The words for the launch. T10.21 Share it, one place at a time | open |
 | T10.32 See how people respond without counting inside the app: downloads and visits on GitHub, and a visitor counter without cookies on the website | open |
-| T10.33 A button "Tell us what you think", which opens a page and sends nothing by itself | open; the public contact address is there, support@anukri.com |
+| T10.33 A button "Tell us what you think", which opens a page and sends nothing by itself | open; it can open the Contact page of the website |
 | T10.22 Eight to ten small first tasks for helpers. T10.23 GitHub Discussions. T10.24 An answer to each issue within a week | open, after the release |
 | T10.25 GitHub Sponsors, for Apple's yearly fee, a Mac and tests on more devices. The maker is named as the maker, not as a sponsor. Words: "I make Anukri in my free time, and I pay for its costs myself. It is free, and it stays free. If you want to help, sponsors pay for a Mac, Apple's yearly fee, and tests on more devices." T10.26 Anukri on a Mac | open, after the release |
 
