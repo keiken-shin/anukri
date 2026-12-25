@@ -12,36 +12,81 @@ git log --oneline -- docs/specs   # find the last commit that had it
 git show <commit>:docs/specs/2026-11-23-local-harness-restructure.md
 ```
 
-## Before the first public release
+## The first public version, 0.2.0
+
+Planned for 2026-12-31, and marked as early.
+
+**Make the house ready**
 
 | Task | State |
 |---|---|
-| Trademark check for the name and the logo | first search done 2026-12-23; the Indian register and a lawyer's opinion are open |
-| Show the logo to about ten people and ask only "What do you see?" | open |
+| T10.1 Bring all finished work together on `main`, and push it. The license reaches GitHub with it | together on `feat/open-source`, not pushed |
+| T10.2 GitHub runs the tests for each change (`.github/workflows/test.yml`) | written, runs after the push |
+| T10.3 Rules for `main`: changes come as pull requests, and the tests must pass | open, after the push |
+| T10.4 Test gaps found on 2026-12-25, and `scripts/e2e` without a fixed folder | gaps closed; the scripts were not run again |
+| T10.4b Break the whole core on purpose once with `cargo-mutants`, and close what it finds | open |
+| T10.5 `CONTRIBUTING.md`, T10.6 `TESTCASES.md`, T10.7 `USAGE.md`, T10.11 forms for issues and pull requests | written; the label `tried` must be made on GitHub |
+| T10.8 `CHANGELOG.md`, made by git-cliff from the commits | open, with T10.13 |
+| T10.9 `CODE_OF_CONDUCT.md` | open, needs a public contact address |
+| T10.10 `SECURITY.md`, and private reports turned on in GitHub | written; to be turned on |
+| T10.12 `chrono` has no maintainer any more (RUSTSEC-2026-0543). Keep it, or change it | open |
+| T10.27 One milestone for the next version, all other tasks loose. Then the open tasks move from this page to GitHub issues | open, after the push |
+
+**Easy setup, for people who are not technical**
+
+| Task | State |
+|---|---|
+| T10.28 Trial: a small llama.cpp build (Vulkan, 31 MB) with the offered models, with a graphics card and without. If it fails, Anukri gets Ollama by itself | open |
+| T10.29 One button in the first start gets the program and the models | open |
+| T10.30 Anukri starts the program with itself, stops it, updates it and removes it | open |
+| T10.31 The model fits the computer. Today only the memory of the graphics card counts. Also look at the normal memory and the free disk space, let the person pick another one that fits, and say it before the download when it will be slow | open |
+
+**The release**
+
+| Task | State |
+|---|---|
+| T9.94 Build the public installer in a neutral folder. A C library writes the folder of the person who builds into the program, 14 times, and Rust's `--remap-path-prefix` does not reach it. GitHub's computers are such a folder | open |
+| T10.13 One button makes a release: installer, checksum and changes | open |
+| T10.14 Trademark check for the name and the logo. First search done 2026-12-23. The Indian register is open. A lawyer's opinion is open and not decided | open |
+| T10.15 Three people ran 0.1.6 on Windows 11, with cards such as an RTX 3070 and an RTX 4070 | done 2026-12-25; which models they used is open |
+| T10.16 The README and the guide say that the installer is here, and what the warning of Windows means | open |
 | Get the real voice pack once through the first start page | open |
-| Try dictation with real voices, and with a language other than English | open |
 | Try the app on a computer without an NVIDIA card. Without any graphics card, the smallest model is slow ([measured](model-tests.md)) | open |
+| R1.16 Sign the installer. Without it, Windows SmartScreen warns the person. First way: the Microsoft Store, which signs for free. It needs a developer account and an MSIX package | needed, decided 2026-12-25; not before 0.2.0 |
+
+**Show it, and let it grow**
+
+| Task | State |
+|---|---|
+| T9.99 Put the website and the film online. Both are built (`site/`, `npm run site`). Open: the address of the site (T10.17), a picture for shared links (T10.18), a real phone, and "Get Anukri" goes to GitHub until T9.94 is done | built, not online |
+| T10.19 The film on YouTube, and a short cut of it | open |
+| T10.20 The words for the launch. T10.21 Share it, one place at a time | open |
+| T10.32 See how people respond without counting inside the app: downloads and visits on GitHub, and a visitor counter without cookies on the website | open |
+| T10.33 A button "Tell us what you think", which opens a page and sends nothing by itself | open, needs a public contact address |
+| T10.22 Eight to ten small first tasks for helpers. T10.23 GitHub Discussions. T10.24 An answer to each issue within a week | open, after the release |
+| T10.25 GitHub Sponsors, for Apple's yearly fee and a Mac. T10.26 Anukri on a Mac | open, after the release |
+
+**Known limits, and good tasks for helpers**
+
+| Task | State |
+|---|---|
+| Show the logo to about ten people and ask only "What do you see?" | open |
+| Try dictation with real voices, and with a language other than English | open |
 | Try `qwen3.5:9b` on a real card with 8 GB. With the search model it needs 7.4 GB, so it is tight | open |
 | Try videos other than MP4 | open |
-| T9.94 Build the public installer in a neutral folder. A C library writes the folder of the person who builds into the program, 14 times, and Rust's `--remap-path-prefix` does not reach it | open |
 | T9.95 Start on Windows "N" editions, which have no media parts. Since 0.1.1 they are loaded only when they are used. Not tried on a real "N" edition | built, not tried |
-| T9.99 Put the website and the film online. Both are built (`site/`, `npm run site`). Open: the address of the site with a picture for shared links, a real phone, and "Get Anukri" goes to GitHub until T9.94 is done | built, not online |
-| R1.16 Sign the installer. Without it, Windows SmartScreen warns the person | on hold, decided 2026-12-23 |
 
 ## Next
 
 - T9.89 Cloud models, such as OpenAI and Claude, as providers. **open, not decided.**
   They need a key, and they get the questions and the passages from documents. That goes against the promise that everything stays home, so it would be off at first and clearly marked.
   The base is ready for them (`provider/`): OpenAI needs only its address and a key, and Claude needs its own file.
-- T9.86 Try Anukri with the real LM Studio, and with vLLM and Jan. **open, before the release.**
+- T9.86 Try Anukri with the real LM Studio, and with vLLM and Jan. **open.**
   llama.cpp is tested for real. LM Studio is tested only with a stand-in that answers as its documents say.
-- T9.101 Source marks for a short document that is sent whole. **open, seen 2026-12-25.**
-  The text of a short PDF holds lines such as `[page 4]`, and a small model takes the page for the source number. Then the app says that marks could not be found.
-  For a short recording, the times such as `[0:37]` stay plain text, and a click on them does nothing. A long document is searched, and its marks are right.
 - T9.81 Pictures of notes as a source in a workspace. **open.**
   A photo works in a chat, and a PDF of photos works everywhere. A JPG or PNG cannot be added to a workspace yet.
   A phone photo is large, so it must be made smaller and turned upright first.
-- T9.82 Try the app with a real screen reader (Windows Narrator, then NVDA). **open, before the release.**
+- T9.82 Try the app with a real screen reader (Windows Narrator, then NVDA). **open.**
   Every control has a name, a chat says who speaks, and a finished answer is announced. Nobody has listened to it yet.
 - T9.83 Slides as drafts. **open, not decided.** Diagrams are done.
   Slides as Markdown, saved as PowerPoint. Versions and edits by hand come with drafts. No free drawing canvas.
