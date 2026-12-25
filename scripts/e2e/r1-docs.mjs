@@ -16,9 +16,7 @@
 //   node scripts/e2e/r1-docs.mjs <folder>
 // Everything is tagged E2E-R1 and removed at the end.
 
-const { chromium } = await import(
-  'file:///D:/Projects/Experimental/meow/verdant/node_modules/playwright/index.mjs'
-);
+const { chromium } = await import('playwright');
 const { readFileSync } = await import('node:fs');
 
 const TAG = 'E2E-R1';

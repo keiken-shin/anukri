@@ -8,7 +8,7 @@
 // dialog cannot be answered by a script, so the save goes through the same
 // command the dialog ends in (`save_answer`).
 
-const { chromium } = await import('file:///D:/Projects/Experimental/meow/verdant/node_modules/playwright/index.mjs');
+const { chromium } = await import('playwright');
 const fs = await import('node:fs');
 const path = await import('node:path');
 const { execFileSync } = await import('node:child_process');

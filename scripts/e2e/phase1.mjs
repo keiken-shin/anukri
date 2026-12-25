@@ -12,12 +12,10 @@
 // Everything it creates is tagged E2E-PHASE1, and it prints the ids so the
 // cleanup step can remove them.
 
-const { chromium } = await import(
-  'file:///D:/Projects/Experimental/meow/verdant/node_modules/playwright/index.mjs'
-);
+const { chromium } = await import('playwright');
 
 const TAG = 'E2E-PHASE1';
-const REPO = 'D:/Projects/Experimental/meow/verdant';
+const REPO = (await import('node:path')).resolve(import.meta.dirname, '../..');
 const MODEL = 'qwen3.8:27b';
 const ENDPOINT = 'http://127.0.0.1:11434';
 

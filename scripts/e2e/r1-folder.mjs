@@ -19,9 +19,7 @@
 //   node scripts/e2e/r1-folder.mjs <fixtures folder> <screenshots folder>
 // Everything is tagged E2E-R1F and removed at the end.
 
-const { chromium } = await import(
-  'file:///D:/Projects/Experimental/meow/verdant/node_modules/playwright/index.mjs'
-);
+const { chromium } = await import('playwright');
 const fs = await import('node:fs');
 const path = await import('node:path');
 

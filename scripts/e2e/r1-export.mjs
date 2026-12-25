@@ -6,9 +6,7 @@
 // screenshots the Save menu, and downloads a PDF the model made from its card. Opening
 // the .docx in Word is done by the PowerShell step that follows in the spec.
 
-const { chromium } = await import(
-  'file:///D:/Projects/Experimental/meow/verdant/node_modules/playwright/index.mjs'
-);
+const { chromium } = await import('playwright');
 const { readFileSync, existsSync, readdirSync, renameSync } = await import('node:fs');
 
 const OUT = process.argv[2];

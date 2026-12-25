@@ -4,9 +4,7 @@
 // anything left behind by an earlier failed run. Prints the counts before and
 // after so the user's own data can be seen to be untouched.
 
-const { chromium } = await import(
-  'file:///D:/Projects/Experimental/meow/verdant/node_modules/playwright/index.mjs'
-);
+const { chromium } = await import('playwright');
 
 // Pass one tag to clean only that, e.g. `node cleanup.mjs E2E-PHASE2`.
 const TAG = process.argv[2] || 'E2E-';

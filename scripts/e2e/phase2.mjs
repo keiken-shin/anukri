@@ -14,9 +14,7 @@
 // object and its memory blocks are removed at the end; the sessions are
 // removed by `node scripts/e2e/cleanup.mjs E2E-PHASE2`.
 
-const { chromium } = await import(
-  'file:///D:/Projects/Experimental/meow/verdant/node_modules/playwright/index.mjs'
-);
+const { chromium } = await import('playwright');
 
 const TAG = 'E2E-PHASE2';
 const MODEL = 'qwen3.8:27b';
