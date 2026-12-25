@@ -63,7 +63,7 @@ Planned for 2026-12-31, and marked as early.
 | R1.16 Sign the installer. Without it, Windows SmartScreen warns the person. Way: SignPath, free for open source. It wants a project that is released already and known a little, so apply after 0.2.0. It can say no at first. The Microsoft Store is out, decided 2026-12-25: each update waits for days | needed, after 0.2.0 |
 | T10.34 Updates from inside the app. It looks once a day on GitHub, with an off switch, shows the new version above Settings, gets the whole installer (13 MB), and starts again with it. A changed file is refused. Never mark a GitHub release as "pre-release": the app reads `releases/latest`, which leaves those out | built 2026-12-25, and tried with two installed copies under another name. Open: the public key of the maintainer in `tauri.conf.json`, and one real update from 0.1.8 to 0.1.9 |
 | T10.38 A run that reached its limit of 32 steps ended without an answer. Now the last step is for the answer, without tools | done 2026-12-25 |
-| T10.39 Which page opens first. Now it is Workspaces, also for someone who has none, and that page is empty | open, the maintainer decides |
+| T10.39 Anukri opens on the start page with the cat, and not on Workspaces, which is empty for a new person | done 2026-12-25 |
 | T10.35 An own web address: `anukri.com`, with the mail address support@anukri.com | bought 2026-12-25; open: point it to the website when that is online (T10.17) |
 
 **Show it, and let it grow**

@@ -31,7 +31,7 @@ function Pages() {
   return (
     <Routes location={useSoftLocation()}>
       <Route element={<AppShell />}>
-        <Route index element={<WorkspacesPage />} />
+        <Route index element={<Navigate to="/chat" replace />} />
         <Route path="/workspaces" element={<WorkspacesPage />} />
         <Route path="/workspaces/:workspaceId" element={<WorkspacePage />} />
         <Route path="/chat" element={<ChatPage />} />

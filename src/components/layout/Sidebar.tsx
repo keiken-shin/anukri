@@ -219,7 +219,7 @@ export function AppSidebar() {
               <SidebarMenuItem key={item.to}>
                 <SidebarMenuButton
                   onClick={() => navigate(item.to)}
-                  isActive={item.exact ? path === item.to || path === "/" : path.startsWith(item.to)}
+                  isActive={item.exact ? path === item.to : path.startsWith(item.to)}
                   tooltip={item.label}
                 >
                   <item.icon />
