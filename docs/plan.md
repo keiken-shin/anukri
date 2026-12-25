@@ -47,7 +47,7 @@ Planned for 2026-12-31, and marked as early.
 |---|---|
 | T9.94 Build the public installer in a neutral folder. A C library writes the folder of the person who builds into the program, 14 times, and Rust's `--remap-path-prefix` does not reach it. GitHub's computers are such a folder | open |
 | T10.13 One button makes a release: installer, checksum and changes | open |
-| T10.14 Trademark check for the name and the logo. First search done 2026-12-23. The Indian register was searched for the name on 2026-12-25: no equal name in class 9 by sound, or in class 42 | the name is good enough for 0.2.0; class 9 by letters, class 42 by sound, the cat, and a lawyer's opinion are open |
+| T10.14 Trademark check for the name and the logo. First search done 2026-12-23. The name was searched in the Indian register on 2026-12-25, in classes 9 and 42, by letters and by sound: no equal name | the name is good enough for 0.2.0; the cat in the Indian register, and a lawyer's opinion, are open |
 | T10.15 Three people ran 0.1.6 on Windows 11, with cards such as an RTX 3070 and an RTX 4070 | done 2026-12-25; which models they used is open |
 | T10.16 The README and the guide say that the installer is here, and what the warning of Windows means | open |
 | Get the real voice pack once through the first start page | open |
