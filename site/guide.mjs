@@ -80,7 +80,7 @@ function article(text) {
 const show = (t) => `<article id="guide-${t.id}" data-group="${t.group}" data-art="${t.art}" data-title="${t.title}">${t.html}</article>`;
 
 /* What search engines and link previews read. SITE_URL is where the website really is: the job on GitHub asks GitHub for it. */
-const SITE = (process.env.SITE_URL || 'https://anukri.com').replace(/\/*$/, '/');
+const SITE = (process.env.SITE_URL || 'https://anukri.com').replace(/^http:/, 'https:').replace(/\/*$/, '/');
 const safe = (s) => s.replace(/&(?!\w+;|#)/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 const data = (o) => `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', ...o }).replace(/</g, '\\u003c')}</script>`;
 const head = ({ title, share = title, about, path = '', more }) => `<title>${safe(title)}</title>
