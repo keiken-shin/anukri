@@ -42,7 +42,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": ["nsis"],
     "license": "Apache-2.0",
     "resources": {
       "../LICENSE": "licenses/LICENSE.txt",
@@ -55,5 +55,11 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "",
+      "endpoints": ["https://github.com/keiken-shin/anukri/releases/latest/download/latest.json"]
+    }
   }
 }

@@ -13,12 +13,15 @@ import {
   IncognitoIcon,
   WorkspaceIcon,
   ChevronRight,
+  Download,
+  RefreshCw,
 } from "@/components/icons";
 import { cn } from "@/utils";
 import type { Session } from "@/types";
 import { useSessionStore } from "@/stores/sessionStore";
 import { useProjectStore } from "@/stores/projectStore";
 import { useUiStore } from "@/stores/uiStore";
+import { useUpdateStore } from "@/stores/updateStore";
 import { INCOGNITO, useComposerStore } from "@/stores/composerStore";
 import { ChatMenu } from "@/components/chat/ChatMenu";
 import { ChosenBar } from "@/components/chat/ChosenBar";
@@ -380,6 +383,7 @@ export function AppSidebar() {
                 </SidebarMenuButton>
               </SidebarMenuItem>
             )}
+            <NewVersion />
             <SidebarMenuItem>
               <SidebarMenuButton onClick={() => openSettings()} tooltip="Settings">
                 <Settings />
@@ -390,5 +394,25 @@ export function AppSidebar() {
         )}
       </SidebarFooter>
     </Sidebar>
+  );
+}
+
+/** Stands above Settings while there is a newer Anukri, and goes on with one press at a time. */
+function NewVersion() {
+  const { step, version, part, get, restart } = useUpdateStore();
+  if (step !== "there" && step !== "getting" && step !== "ready") return null;
+  const says = step === "there" ? `Get version ${version}` : step === "ready" ? "Restart to update" : `Getting it, ${Math.round(part * 100)}%`;
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        onClick={() => void (step === "ready" ? restart() : get())}
+        aria-disabled={step === "getting"}
+        tooltip={says}
+        className="text-primary tabular-nums hover:text-primary"
+      >
+        {step === "ready" ? <RefreshCw /> : <Download />}
+        <span>{says}</span>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
   );
 }

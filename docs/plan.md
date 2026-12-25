@@ -16,6 +16,13 @@ git show <commit>:docs/specs/2026-11-23-local-harness-restructure.md
 
 Planned for 2026-12-31, and marked as early.
 
+**The versions until then** (decided 2026-12-25)
+
+1. **0.1.8** is the first test version with updates inside the app. It is built once.
+2. What the tests find is collected on `main`. A small mend does not get a version of its own.
+3. **0.1.9** is the last test. It is built once, when it holds everything that 0.2.0 will hold.
+4. **0.2.0** is the same as 0.1.9, with only the number changed. If 0.1.9 shows a real fault, it is mended and 0.1.9 is tested again before that.
+
 **Make the house ready**
 
 | Task | State |
@@ -36,7 +43,7 @@ Planned for 2026-12-31, and marked as early.
 | Task | State |
 |---|---|
 | T10.28 Trial: a small llama.cpp build (Vulkan, 31 MB) with the offered models | done 2026-12-25, it passed ([measured](model-tests.md#the-small-engine)). So Anukri will bring this engine itself |
-| T10.29 One button in the first start gets the program and the models | built 2026-12-25, and tried in the real app with the real download of the small model (4.1 GB). Open: the same with the medium and the large one |
+| T10.29 One button in the first start gets the program and the models | built 2026-12-25, and tried in the real app with the real download of the small model (4.1 GB). The medium one passed too. Open: the large one |
 | T10.30 Anukri starts its engine with itself, stops it and removes it | built 2026-12-25. Getting a newer engine comes with the first new version of it: each version has a folder of its own already |
 | T10.31 The model fits the computer: the graphics card, the normal memory and the free disk space count, the person can pick another one, and slow is said before the download. Without a strong card, both ways are measured and the faster one stays | built 2026-12-25; tried on an RTX 5090, and on the same computer without it. Open: an AMD card, and a real office laptop |
 | T10.37 Remove one model of our engine, and not all of them. Now it is the engine with everything or nothing | open, for later |
@@ -54,7 +61,9 @@ Planned for 2026-12-31, and marked as early.
 | Get the real voice pack once through the first start page | open |
 | Try the app on a computer without an NVIDIA card. Without any graphics card, the smallest model is slow ([measured](model-tests.md)) | open |
 | R1.16 Sign the installer. Without it, Windows SmartScreen warns the person. Way: SignPath, free for open source. It wants a project that is released already and known a little, so apply after 0.2.0. It can say no at first. The Microsoft Store is out, decided 2026-12-25: each update waits for days | needed, after 0.2.0 |
-| T10.34 Updates from inside the app: it says that a new version is there, gets it, and starts again with it. With Tauri's updater and the releases on GitHub. It gets the whole installer (13 MB), and the models stay. It must be in 0.2.0, because a version without it can never update itself. Looking for updates asks GitHub, so there is a switch for it, and the privacy texts say it | open, needs a key that only the maintainer has |
+| T10.34 Updates from inside the app. It looks once a day on GitHub, with an off switch, shows the new version above Settings, gets the whole installer (13 MB), and starts again with it. A changed file is refused. Never mark a GitHub release as "pre-release": the app reads `releases/latest`, which leaves those out | built 2026-12-25, and tried with two installed copies under another name. Open: the public key of the maintainer in `tauri.conf.json`, and one real update from 0.1.8 to 0.1.9 |
+| T10.38 A run that reached its limit of 32 steps ended without an answer. Now the last step is for the answer, without tools | done 2026-12-25 |
+| T10.39 Which page opens first. Now it is Workspaces, also for someone who has none, and that page is empty | open, the maintainer decides |
 | T10.35 An own web address: `anukri.com`, with the mail address support@anukri.com | bought 2026-12-25; open: point it to the website when that is online (T10.17) |
 
 **Show it, and let it grow**

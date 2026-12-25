@@ -25,6 +25,7 @@ import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { answerDiagramChecks } from '@/services/diagram';
 import { VoicePackDialog } from '@/components/voice/VoicePack';
 import { tellCleared } from '@/components/settings/ClearThings';
+import { lookByItself } from '@/stores/updateStore';
 
 function Pages() {
   return (
@@ -59,6 +60,7 @@ function App() {
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     let stopChecks: (() => void) | undefined;
+    const stopLooking = lookByItself();
 
     const init = async () => {
       // Attach the run listener first and only once, at app level. The agent
@@ -93,6 +95,7 @@ function App() {
     return () => {
       unlisten?.();
       stopChecks?.();
+      stopLooking();
     };
   }, []);
 

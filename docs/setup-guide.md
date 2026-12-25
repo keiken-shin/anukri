@@ -90,6 +90,7 @@ On another computer, llama.cpp also needs `--host 0.0.0.0`, or it listens only t
 - The voice pack, only when someone clicks "Get the voice pack": the app downloads files from `huggingface.co` and `github.com`.
   Nothing is sent, and after that recordings, and what you say into the microphone, are read on this PC only.
 - If someone turns on **web search** in a chat, the search words go to DuckDuckGo, and a link that is read is fetched from its own site (a YouTube link from YouTube). It is off by default.
+- Once a day, the app asks `github.com` if there is a newer version of Anukri. It gets it only when someone clicks. It can be turned off in Settings, under About Anukri.
 - Anukri itself sends nothing else, and it has no telemetry.
   Its screen cannot load fonts, pictures or scripts from the internet: a security policy blocks it.
   A picture link in an answer shows as a link, and opens in your browser only if you click it.

@@ -48,6 +48,10 @@ Write down your Windows version, your graphics card, your memory, the version of
 - [ ] In Settings, under Models, remove Anukri's own engine, and set it up again.
 - [ ] Close Anukri and open it again. Your name and your chat are still there.
 
+**A new version**
+
+- [ ] When there is one, it stands above Settings. Get it, and restart. The number in About Anukri is the new one, and your chats are still there.
+
 **Documents**
 
 - [ ] Add a PDF with more than 20 pages, and ask about one fact in it. The answer is right.

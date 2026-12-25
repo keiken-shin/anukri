@@ -198,6 +198,8 @@ export interface AppSettings {
   ask_name: boolean;
   /** The first start was seen, or this person was here before it existed. */
   first_start_done: boolean;
+  /** Ask GitHub now and then if there is a newer Anukri. */
+  look_for_updates: boolean;
   start_cat: boolean;
   start_ideas: boolean;
   start_chats: boolean;
@@ -221,11 +223,11 @@ export const NODE_CATEGORIES: NodeCategory[] = ['ENTITY', 'TOPIC', 'DECISION', '
 export const categoryName = (c: NodeCategory) => c.charAt(0) + c.slice(1).toLowerCase();
 
 export const NODE_CATEGORY_COLORS: Record<NodeCategory, string> = {
-  ENTITY:   '#E8853D', // amber   — concrete named things
-  TOPIC:    '#5A67D8', // indigo  — abstract themes/subjects
-  DECISION: '#D97706', // gold    — choices made
-  ACTION:   '#059669', // emerald — tasks/next steps
-  QUESTION: '#8B5CF6', // violet  — open questions
-  INSIGHT:  '#EC4899', // pink    — conclusions/learnings
-  TOOL:     '#64748B', // slate   — technologies/libraries
+  ENTITY:   '#E8853D', // amber   - concrete named things
+  TOPIC:    '#5A67D8', // indigo  - abstract themes/subjects
+  DECISION: '#D97706', // gold    - choices made
+  ACTION:   '#059669', // emerald - tasks/next steps
+  QUESTION: '#8B5CF6', // violet  - open questions
+  INSIGHT:  '#EC4899', // pink    - conclusions/learnings
+  TOOL:     '#64748B', // slate   - technologies/libraries
 };

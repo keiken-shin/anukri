@@ -7,6 +7,7 @@ import { AnukriCat } from '@/components/brand/AnukriMark';
 import { Button } from '@/components/ui/button';
 import { useUiStore } from '@/stores/uiStore';
 import { Setting, Settings } from './Setting';
+import { Updates } from './Updates';
 
 const showLicense = (libraries: boolean) =>
   invoke('open_license', { libraries }).catch((e) => toast.error('Could not open the license', { description: String(e) }));
@@ -68,6 +69,7 @@ export function AboutPanel() {
       <Setting id="version">
         <span className="text-sm tabular-nums">{version}</span>
       </Setting>
+      <Updates />
     </Settings>
   );
 }

@@ -92,6 +92,7 @@ They are a dot and a dash, which is the letter A in Morse code.
 - The model runs on the server you set in Settings.
 - Web search is off until you turn it on in a chat. When it is on, the search words go to DuckDuckGo, and a link that is read is fetched from its own site.
 - New models come in only when you ask for one, and nothing of yours is sent. For Anukri's own engine they come from huggingface.co, and the engine from github.com. With Ollama they come from ollama.com.
+- Once a day, Anukri asks GitHub if there is a newer version. Nothing of yours is sent, you decide when to get it, and you can turn it off in Settings, under About Anukri.
 - There is no telemetry. The fonts are bundled with the app, so they are not fetched from the internet.
 - A security policy stops the screen from loading anything from the internet. A picture link in an answer stays a link.
 - The screen runs on Microsoft WebView2. Its update checks and reports are turned off, but at start it still downloads the Windows Microsoft account's profile and picture from `substrate.office.com`. No Anukri data is sent. See [the setup guide](docs/setup-guide.md#what-leaves-the-pc).

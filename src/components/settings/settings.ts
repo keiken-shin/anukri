@@ -91,7 +91,8 @@ export const SETTINGS = list({
   logo: { section: 'about', title: 'What the logo says', words: 'cat book eyes icon mark morse' },
   again: { section: 'about', title: 'The first start', about: 'The cat, the brush and the first questions, once more. Your chats and notes stay as they are.', words: 'welcome setup intro onboarding tour animation film replay play again' },
   license: { section: 'about', title: 'License', about: 'Anukri is open source, under the Apache License 2.0. The libraries inside it keep their own licenses.', words: 'apache open source legal copyright libraries third party credits' },
-  version: { section: 'about', title: 'Version', about: 'Say this number when you report a problem.', words: 'number release update build' },
+  version: { section: 'about', title: 'Version', about: 'Say this number when you report a problem.', words: 'number release build' },
+  updates: { section: 'about', title: 'Look for new versions', about: 'Once a day, Anukri asks GitHub if there is a newer one. Nothing of yours is sent. You decide when to get it.', words: 'update upgrade download install newest latest automatic github' },
 });
 
 export type SettingId = keyof typeof SETTINGS;

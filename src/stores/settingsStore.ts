@@ -18,6 +18,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   user_name: '',
   ask_name: true,
   first_start_done: false,
+  look_for_updates: true,
   // A quiet page. What else it shows is chosen on the page itself.
   start_cat: true,
   start_ideas: false,

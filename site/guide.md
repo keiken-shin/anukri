@@ -26,6 +26,8 @@ Without a strong graphics card it works too, but slowly: with a document, the fi
 
 You can see the first start again at any time in **Settings**, under **About Anukri**.
 
+**New versions.** When there is a newer Anukri, you see it above **Settings**. Click it to get it, and click again to restart. Your chats, documents and models stay.
+
 > The ready-made installer for everyone is not out yet. Until then, you build the app from its source: see [Build it yourself](#guide-build).
 
 === first | Begin | cup | Your first question
