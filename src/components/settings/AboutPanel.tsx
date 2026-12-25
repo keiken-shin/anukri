@@ -46,7 +46,7 @@ export function AboutPanel() {
           <AnukriCat className="-ml-1.5 size-24 shrink-0 text-(--brand-ink) dark:text-foreground" />
           <div className="flex max-w-md flex-col gap-3 text-sm leading-relaxed">
             <p>It is one line. First the line is your book, and then it becomes a cat that stays home with you. One eye sleeps, and the other is open for you.</p>
-            <p className="text-muted-foreground">When it is very small, you see only the eyes: a dot and a dash. In Morse code, that is the letter A.</p>
+            <p className="text-muted-foreground">The logo is only its eyes: a dot and a dash. In Morse code, that is the letter A.</p>
           </div>
         </div>
       </Setting>

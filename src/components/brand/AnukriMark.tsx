@@ -1,15 +1,15 @@
 import { cn } from '@/utils';
 
 /**
- * The Anukri logo is one line: first it is your book, then it becomes a cat
+ * The Anukri cat is one line: first it is your book, then it becomes a cat
  * that stays home with you. One eye is open, the other one sleeps.
  *
- * Up to 32 px only the eyes are left, because the line closes up. They are
- * also a dot and a dash, the letter A in Morse code.
+ * The logo and the app icon are only the eyes, at every size. They are also a
+ * dot and a dash, the letter A in Morse code. The whole cat is the ambassador.
  *
  * The same drawings are in public/anukri-mark.svg (the eyes) and
  * docs/design/logo/anukri-cat.svg (the cat). `npm run logo` makes the app
- * icons from those two, and a check keeps them the same as here.
+ * icons and the installer pictures from those two, and a check keeps them the same as here.
  */
 export function AnukriCat({ className }: { className?: string }) {
   return (

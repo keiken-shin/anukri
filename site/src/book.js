@@ -129,11 +129,11 @@ $('.find').onsubmit = (e) => {
   $('a', found)?.click();
 };
 
-/* Brand: the logo is a book, then a cat, then only its eyes */
+/* Brand: a book, then the cat, then only its eyes, which are the logo */
 const SAY = [
   ['First it is a book.', 'The line begins as a page that lies open in front of you.'],
   ['Then it is a cat.', 'Cats stay home, and so do your documents. One eye sleeps, and the other is open for you.'],
-  ['Then only the eyes.', 'When the logo is very small, you see a dot and a dash. In Morse code, that is the letter A.'],
+  ['Then only the eyes.', 'They are the logo: a dot and a dash. In Morse code, that is the letter A.'],
 ];
 const pull = $('#pull'), cv = $('#logo'), c = cv.getContext('2d'), sheet = el('canvas'), cat = new Cat();
 cat.snap('logo');

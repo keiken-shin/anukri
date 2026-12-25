@@ -1,7 +1,7 @@
-// Makes the app icons from the two logo drawings. Run: npm run logo
-// Up to 32 px an icon shows the eyes, above that the whole cat.
+// Makes the app icons and the installer pictures. Run: npm run logo
+// The app icon is always the eyes. The whole cat is the ambassador: it greets you in the installer.
 import { execSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,21 +17,15 @@ const browser = await chromium.launch({ channel: process.platform === 'win32' ? 
 const page = await browser.newPage();
 async function draw(size) {
   await page.setViewportSize({ width: size, height: size });
-  await page.setContent(`<style>body{margin:0}svg{display:block;width:100vw;height:100vh}</style>${size <= 32 ? eyes : cat}`);
+  await page.setContent(`<style>body{margin:0}svg{display:block;width:100vw;height:100vh}</style>${eyes}`);
   return page.screenshot({ omitBackground: true });
 }
 
-// Tauri makes every size, for every system, from one large picture of the cat.
+// Tauri makes every size, for every system, from one large picture.
 const dir = mkdtempSync(join(tmpdir(), 'anukri-logo-'));
-writeFileSync(join(dir, 'cat.png'), await draw(1024));
-execSync(`npx tauri icon "${join(dir, 'cat.png')}"`, { cwd: root, stdio: 'ignore' });
+writeFileSync(join(dir, 'icon.png'), await draw(1024));
+execSync(`npx tauri icon "${join(dir, 'icon.png')}"`, { cwd: root, stdio: 'ignore' });
 rmSync(dir, { recursive: true });
-
-// Then the small ones get the eyes.
-for (const f of readdirSync(icons).filter((f) => f.endsWith('.png'))) {
-  const width = readFileSync(join(icons, f)).readUInt32BE(16);
-  if (width <= 32) writeFileSync(join(icons, f), await draw(width));
-}
 
 // The .ico holds one picture for each size. 32 is first: Tauri shows that one for an open window.
 const sizes = [32, 16, 20, 24, 40, 48, 64, 256];
@@ -89,6 +83,6 @@ async function bmp(file, width, height, html) {
 }
 const sized = (svg, width) => svg.replace('<svg ', `<svg width="${width}" `);
 await bmp('installer-side.bmp', 328, 628, `<body style="background:#202065;color:#FAF8F3;flex-direction:column;gap:22px">${sized(cat, 250)}${sized(name, 150)}`);
-await bmp('installer-top.bmp', 300, 114, `<body style="background:#fff;justify-content:flex-start;padding-left:24px;box-sizing:border-box">${sized(cat, 92)}`);
+await bmp('installer-top.bmp', 300, 114, `<body style="background:#fff;justify-content:flex-start;padding-left:24px;box-sizing:border-box">${sized(eyes, 92)}`);
 await browser.close();
 console.log('logo: icons made');

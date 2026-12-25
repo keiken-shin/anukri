@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="docs/design/logo/anukri-cat.svg" alt="The Anukri logo: a cat on a book, drawn with one line" width="112" height="112" />
+  <img src="public/anukri-mark.svg" alt="The Anukri logo: two eyes, one open and one asleep" width="112" height="112" />
   <h1>Anukri</h1>
   <p><strong>An open source harness that lets a language model on your own computer read your documents with you, and help you write from them.</strong></p>
 </div>
@@ -169,17 +169,18 @@ The [Monier-Williams Sanskrit-English dictionary](https://www.sanskrit-lexicon.u
 So in everyday Sanskrit it often means "to imitate".
 Our reading goes back to its two parts, and to the first sense in the dictionary.
 
-## The logo
+## The logo and the cat
 
-The logo is one line.
-First the line is your book, and then it becomes a cat.
+The logo is two eyes: one sleeps, and the other is open for you.
+They are also a dot and a dash, which is the letter A in Morse code.
+
+<img src="docs/design/logo/anukri-cat.svg" alt="The Anukri cat on a book, drawn with one line" width="112" height="112" />
+
+The eyes belong to a cat, and the cat is the face of Anukri.
+It is drawn with one line, which is your book first and then becomes the cat.
 Cats stay home, and so do your documents: Anukri works on your own computer while others moved to the cloud.
-One eye sleeps, and the other is open for you.
 
-When the logo is very small, only the eyes are left.
-They are a dot and a dash, which is the letter A in Morse code.
-
-`npm run logo` makes all app icons from the two drawings, [the cat](docs/design/logo/anukri-cat.svg) and [the eyes](public/anukri-mark.svg).
+`npm run logo` makes the app icons from [the eyes](public/anukri-mark.svg), and the installer pictures with [the cat](docs/design/logo/anukri-cat.svg).
 
 ## Help to build it
 
