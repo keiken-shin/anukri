@@ -116,7 +116,7 @@ Known limits today:
 
 You need:
 
-1. [Node.js](https://nodejs.org) 20.19 or newer.
+1. [Node.js](https://nodejs.org) 24 or newer.
 2. [Rust](https://rustup.rs) and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your system.
 3. [Ollama](https://ollama.com).
    When it has no model yet, Anukri offers one that fits your graphics card, and the small one that searches documents.
@@ -156,6 +156,12 @@ Set `ANUKRI_DATA_DIR` to run the app on another folder, for example a copy of yo
 - shadcn/ui on Radix for the controls, our own icons, React Flow for the graph, Mermaid for diagrams.
 - Atkinson Hyperlegible Next, Source Serif 4, Baloo 2 and IBM Plex Mono, bundled.
 - SQLite for chats, documents and their vectors.
+
+## Help to build it
+
+You can help, also without writing code: try Anukri on your computer, and tell us how it went.
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to start, and [TESTCASES.md](TESTCASES.md) has a list to go through.
+A short start for using the app is in [USAGE.md](USAGE.md).
 
 ## License
 

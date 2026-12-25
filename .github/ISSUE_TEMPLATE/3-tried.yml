@@ -1,0 +1,39 @@
+name: I tried it on my computer
+description: Good or bad, both help. The list to go through is in TESTCASES.md.
+title: "Tried on: "
+labels: [tried]
+body:
+  - type: markdown
+    attributes:
+      value: Issues are public. Please leave out private names and documents, also in pictures.
+  - type: input
+    id: version
+    attributes:
+      label: Version of Anukri
+    validations:
+      required: true
+  - type: input
+    id: computer
+    attributes:
+      label: Your computer
+      placeholder: Windows 11, no graphics card, 16 GB of memory
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Model, and what runs it
+      placeholder: qwen3.5:4b on Ollama
+  - type: textarea
+    id: good
+    attributes:
+      label: What worked?
+  - type: textarea
+    id: bad
+    attributes:
+      label: What did not work, or felt odd?
+  - type: input
+    id: speed
+    attributes:
+      label: How long until the first word of an answer?
+      placeholder: about 5 seconds

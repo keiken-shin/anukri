@@ -1,0 +1,15 @@
+name: I have an idea
+description: Something that would make Anukri better.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to do?
+      description: Tell us about the moment when you missed it. That helps more than a ready solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea

@@ -1,0 +1,31 @@
+name: Something is wrong
+description: Anukri did something that it should not do.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Issues are public. Please leave out private names and documents, also in pictures.
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what came instead?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of Anukri
+      description: It is in Settings, under About Anukri.
+    validations:
+      required: true
+  - type: input
+    id: computer
+    attributes:
+      label: Your computer
+      placeholder: Windows 11, RTX 4070, 32 GB of memory
+  - type: input
+    id: model
+    attributes:
+      label: Model, and what runs it
+      placeholder: qwen3.5:9b on Ollama
