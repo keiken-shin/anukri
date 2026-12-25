@@ -23,6 +23,15 @@ assert.equal(saidAt(talk, provingPart(talk, 'The valve opens at 330 bar')), 67);
 assert.equal(saidAt(talk, null), 61);
 assert.equal(saidAt(talk, [talk.indexOf('[1:02'), talk.length]), 3729);
 assert.equal(saidAt('No times here.', null), null);
+// A short claim still finds its moment, and a time is not a value (T9.101).
+const exam = '[0:00] Good morning.\n[0:32] It is at 10 o\'clock.\n[0:40] You need a pencil and a ruler.\n[0:49] Phones stay in your bag.\n[1:00] The room is the large hall.';
+const from = (claim: string) => saidAt(exam, provingPart(exam, claim));
+assert.equal(from('A pencil '), 40, 'one word is the whole claim');
+assert.equal(from('Your phone, it stays in your bag '), 49, 'phone and phones are one word');
+assert.equal(from('It starts at 10:00 '), 32, 'the 00 of [1:00] is no proof');
+assert.equal(provingPart(exam, 'A sandwich '), null);
+const rent = '4. Pets and noise\nCats are allowed without asking. A dog needs a letter.';
+assert.equal(rent.slice(...provingPart(rent, 'According to section 4 ')!), '4. Pets and noise\nCats are allowed without asking.');
 
 const file = '[page 1]\nSafety first.\n\n[page 2]\nThe valve opens at 330 bar.';
 assert.equal(pageAt(file, provingPart(file, 'The valve opens at 330 bar')), 2);

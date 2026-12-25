@@ -387,13 +387,11 @@ pub fn project_files_for_session(
                 // A file the document reader has seen: its extracted text, and
                 // never the raw bytes, which for a PDF or Word file are binary.
                 _ if doc_status.is_some() => {
-                    let text = doc_text.filter(|_| doc_status.as_deref() == Some("ready"))?;
-                    crate::core::docs::spoken(&name, text)
+                    doc_text.filter(|_| doc_status.as_deref() == Some("ready"))?
                 }
                 _ => read_object(objects_dir?, object_id.as_deref()?)?,
             };
             (!body.trim().is_empty()).then_some(ProjectFileText {
-                n: 0,
                 name,
                 object_id: object_id.unwrap_or_default(),
                 body,
@@ -408,10 +406,9 @@ pub fn project_files_for_session(
 /// other: the model may cite it, and a citation has to lead back to a file
 /// (T9.24). Before this it was only a name and a body, so nothing could
 /// number it, and citing it was reported to the reader as an invented source.
+/// `docs::whole` makes its sources.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProjectFileText {
-    /// Its source number in the answer, [n]. 0 until it is numbered.
-    pub n: usize,
     pub name: String,
     pub object_id: String,
     pub body: String,

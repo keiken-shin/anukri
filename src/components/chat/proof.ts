@@ -1,12 +1,14 @@
 /** The part of a passage that proves a claim (T9.39). */
 
-const CITE = /\[\d{1,3}\]/g;
+/** A source mark, or the time of a line in a recording: neither is a value. */
+const CITE = /\[[\d:]+\]/g;
 /** Words that are in every sentence and prove nothing. */
 const COMMON = new Set('the and for with that this from are was were has have its not but you your can must will all any into per each when then than'.split(' '));
 
 function words(text: string): Set<string> {
   const found = text.toLowerCase().replace(CITE, ' ').match(/[\p{L}\p{N}]+(?:[.,]\p{N}+)*/gu) ?? [];
-  return new Set(found.filter((w) => /\p{N}/u.test(w) || (w.length > 2 && !COMMON.has(w))));
+  // "phone" and "phones" are one word.
+  return new Set(found.filter((w) => /\p{N}/u.test(w) || (w.length > 2 && !COMMON.has(w))).map((w) => (w.length > 3 ? w.replace(/s$/, '') : w)));
 }
 
 /** The last sentence of the text before a source mark: the claim it proves. */
@@ -21,7 +23,7 @@ export function claimIn(textBefore: string): string {
  * the value is what a reader checks.
  *
  * A wrong mark is worse than none, so there are two floors: more than one
- * plain word in common, and a fifth of the claim.
+ * plain word in common, unless one is the whole claim, and a fifth of the claim.
  */
 export function provingPart(passage: string, claim: string): [number, number] | null {
   const wanted = words(claim);
@@ -37,11 +39,13 @@ export function provingPart(passage: string, claim: string): [number, number] | 
   const ends = [...passage.matchAll(/[.!?](?=\s)|\n\s*\n|\n(?=\s*(?:[-*|]|\u2022|\d+[.)]\s))/g)].map((m) => m.index! + m[0].length);
   for (const end of [...ends, passage.length]) {
     const part = passage.slice(start, end);
+    // The "4." of a heading belongs to the words after it.
+    if (!/\p{L}/u.test(part)) continue;
     const has = words(part);
     const shared = [...wanted].filter((w) => has.has(w)).reduce((n, w) => n + weight(w), 0);
     // Of two sentences that share the same, the shorter one is the closer.
     const score = shared - has.size / 1000;
-    if (shared >= Math.max(2, total / 5) && score > bestScore) {
+    if (shared >= Math.max(Math.min(2, total), total / 5) && score > bestScore) {
       bestScore = score;
       const lead = part.length - part.trimStart().length;
       best = [start + lead, start + part.trimEnd().length];
@@ -54,6 +58,7 @@ export function provingPart(passage: string, claim: string): [number, number] | 
 /**
  * The page the marked words are on, when a whole file is the passage: the last
  * "[page 7]" before their end, because a page mark can be the start of a sentence.
+ * Only answers from before T9.101 have such a passage.
  */
 export function pageAt(passage: string, part: [number, number] | null): number {
   const before = passage.slice(0, part?.[1] ?? 0);

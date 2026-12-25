@@ -443,25 +443,20 @@ async fn drive(
             h
         })
         .collect();
-    let mut project_files = ledger::project_files_for_session(
+    // Each page of a project file in the prompt is a source like a passage
+    // (T9.24, T9.101).
+    let project_files: Vec<_> = ledger::project_files_for_session(
         db,
         &input.session_id,
         crate::commands::objects::get_objects_dir(&app).ok().as_deref(),
-    );
-    // A project file in the prompt is a source like a passage (T9.24).
-    for f in &mut project_files {
-        f.n = ctx.sources.add(crate::core::docs::Hit {
-            n: 0,
-            object_id: f.object_id.clone(),
-            file: f.name.clone(),
-            // A whole file has no one page and no one heading: the claim can
-            // be anywhere in it, and saying otherwise would point the reader
-            // at the wrong place.
-            page: 0,
-            heading: None,
-            text: f.body.clone(),
-        });
-    }
+    )
+    .iter()
+    .flat_map(|f| crate::core::docs::whole(&f.object_id, &f.name, &f.body))
+    .map(|mut h| {
+        h.n = ctx.sources.add(h.clone());
+        h
+    })
+    .collect();
     let given: (Vec<usize>, Vec<usize>) = (documents.iter().map(|h| h.n).collect(), project_files.iter().map(|f| f.n).collect());
     let attached = crate::core::docs::number_attachments(db, &ctx.sources, &mut history);
     // The start of a long chat may already be in a summary (T8.6). `whole` is
@@ -529,7 +524,7 @@ async fn drive(
             documents,
             documents_no_match: documents_no_match && documents_error.is_none(),
             documents_error,
-            files: project_files.clone(),
+            files: project_files,
             earlier_sessions: ledger::sibling_summaries(db, &input.session_id),
             messages: whole[recap.as_ref().map_or(0, |r| r.covers)..].to_vec(),
             recap: recap.as_ref().map(|r| r.text.clone()),
@@ -646,7 +641,7 @@ async fn drive(
         )
         .await;
 
-        let reply = match reply {
+        let mut reply = match reply {
             Ok(r) => r,
             Err(e) => {
                 let _ = ledger::finish_step(db, &step_id, "error", Some(&e), None, None, None);
@@ -672,6 +667,8 @@ async fn drive(
                 };
             }
         };
+
+        reply.display = crate::core::cite::times_to_numbers(&reply.display, &ctx.sources.all());
 
         let truncated = reply.done_reason.as_deref() == Some("length");
 

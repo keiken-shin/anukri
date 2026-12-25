@@ -932,22 +932,47 @@ pub async fn retrieve(
     Ok(Some(rank(cands, &q, question, k, k.div_ceil(2).max(1), MIN_SCORE)))
 }
 
-/// The text of a recording has a time on each line, so the page marks between
-/// its minutes only get in the way.
-pub fn spoken(name: &str, text: String) -> String {
-    if !is_recording(name) {
-        return text;
-    }
-    text.lines().filter(|l| !(l.starts_with("[page ") && l.ends_with(']'))).collect::<Vec<_>>().join("\n")
+/// A file that goes into the prompt whole, as its sources: one for each page.
+///
+/// It used to be one source with lines such as `[page 4]` in its text, and the
+/// model cited [4], a source nobody had (T9.101). Now a whole file looks like
+/// the passages of a long one, and a mark leads to its page.
+pub fn whole(object_id: &str, file: &str, text: &str) -> Vec<Hit> {
+    pages_of(text)
+        .into_iter()
+        .map(|p| Hit { n: 0, object_id: object_id.into(), file: file.into(), page: p.number, heading: None, text: p.text.trim().to_string() })
+        .collect()
 }
 
-/// Stands in a message where the number of an attached file goes. The page
-/// writes the message, and only the run knows the numbers.
+/// The words of a source as the model reads them. Each line of a recording
+/// starts with its time as "[0:37]", and the model copied that as its mark
+/// (T9.101). Square brackets are for source numbers only.
+pub fn words_for_model(h: &Hit) -> String {
+    if !is_recording(&h.file) {
+        return h.text.clone();
+    }
+    h.text
+        .lines()
+        .map(|l| match l.strip_prefix('[').and_then(|l| l.split_once(']')) {
+            Some((at, said)) if at.chars().all(|c| c.is_ascii_digit() || c == ':') => format!("{}{}", at, said),
+            _ => l.to_string(),
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// A source in the prompt: its number, where it is, and its words.
+pub fn entry(h: &Hit) -> String {
+    format!("[{}] {}\n{}\n", h.n, place(h), words_for_model(h))
+}
+
+/// Stands in a message where an attached file goes. The page writes the
+/// message, and only the run knows the source numbers.
 const ATTACHED: &str = "[[source:";
 
-/// Give every file that is whole in a message its source number, as a
-/// workspace file has (T9.24). Without one the model still wrote marks, and
-/// they led nowhere (T9.70). Gives back each number with the line that shows it.
+/// Put every file that is whole in a message in its place, with its source
+/// numbers, as a workspace file has (T9.24). Without them the model still wrote
+/// marks, and they led nowhere (T9.70). Gives back each number with its entry.
 pub fn number_attachments(db: &Database, sources: &Sources, history: &mut [crate::core::run::ChatMessage]) -> Vec<(usize, String)> {
     let mut given = Vec::new();
     for m in history.iter_mut() {
@@ -959,18 +984,15 @@ pub fn number_attachments(db: &Database, sources: &Sources, history: &mut [crate
                 out.push_str(part);
                 continue;
             };
-            let n = sources.add(Hit {
-                n: 0,
-                object_id: d.object_id.clone(),
-                file: d.name.clone(),
-                page: 0,
-                heading: None,
-                text: attachment_text(db, &d.object_id),
-            });
-            let line = format!("[{}] {}. This file is here in full. {}", n, d.name, CITE_RULE);
-            out.push_str(&line);
+            out.push_str(&format!("This file is here in full. {}\n", CITE_RULE));
+            for mut h in whole(&d.object_id, &d.name, &attachment_text(db, &d.object_id)) {
+                h.n = sources.add(h.clone());
+                let entry = entry(&h);
+                out.push('\n');
+                out.push_str(&entry);
+                given.push((h.n, entry));
+            }
             out.push_str(rest);
-            given.push((n, line));
         }
         m.content = out;
     }
@@ -993,7 +1015,6 @@ pub fn attachment_text(db: &Database, object_id: &str) -> String {
                     })
                     .ok()
                 })
-                .map(|t| spoken(&d.name, t))
                 .unwrap_or_default()
         }
         "ready" => format!(
@@ -1319,9 +1340,8 @@ pub async fn get_document_text(object_id: String, db: tauri::State<'_, Database>
 
 #[tauri::command]
 pub async fn document_for_prompt(object_id: String, db: tauri::State<'_, Database>) -> Result<String, String> {
-    let text = attachment_text(&db, &object_id);
     let whole = document(&db, &object_id).is_some_and(|d| d.status == "ready" && d.chars <= INLINE_MAX_CHARS);
-    Ok(if whole { format!("{}{}]]\n{}", ATTACHED, object_id, text) } else { text })
+    Ok(if whole { format!("{}{}]]", ATTACHED, object_id) } else { attachment_text(&db, &object_id) })
 }
 
 // ── reading pages and finding exact text ─────────────────────────────────────
@@ -1652,7 +1672,8 @@ pub fn render(hits: &[Hit]) -> String {
         CITE_RULE
     );
     for h in hits {
-        out.push_str(&format!("\n[{}] {}\n{}\n", h.n, place(h), h.text));
+        out.push('\n');
+        out.push_str(&entry(h));
     }
     out
 }
@@ -1666,19 +1687,42 @@ mod tests {
     }
 
     #[test]
-    fn a_whole_attachment_gets_a_number_that_leads_to_it() {
+    fn each_page_of_a_whole_attachment_gets_a_number_that_leads_to_it() {
+        // T9.101. The file was one source with "[page 4]" in its text, and the
+        // model wrote [4] for it, or copied the "[1:01]" of a recording.
         let d = seeded();
-        mark_reading(&d, "o1", "s", "talk.mp4").unwrap();
-        store(&d, "o1", &[page(1, "[0:00] Hello."), page(2, "[1:01] The valve.")], &[], &[], "m").unwrap();
+        for (id, name, pages) in [
+            ("o1", "talk.mp4", [page(1, "[0:00] Hello.\n[0:37] A pencil."), page(2, "[1:01] The valve.")]),
+            ("o2", "rent.pdf", [page(1, "The rent."), page(4, "Cats are allowed [see 2].")]),
+        ] {
+            mark_reading(&d, id, "s", name).unwrap();
+            store(&d, id, &pages, &[], &[], "m").unwrap();
+        }
         let msg = |c: &str| crate::core::run::ChatMessage { role: "user".into(), content: c.into(), images: None, tool_calls: None };
-        let mut h = vec![msg("Who?\n\n--- Attachment: talk.mp4 ---\n[[source:o1]]\nHello."), msg("I typed [[source:x]] and [[source:")];
+        let mut h = vec![
+            msg("Who?\n\n--- Attachment: talk.mp4 ---\n[[source:o1]]\n\n--- Attachment: rent.pdf ---\n[[source:o2]]"),
+            msg("I typed [[source:x]] and [[source:"),
+        ];
         let s = Sources::default();
         let given = number_attachments(&d, &s, &mut h);
-        assert_eq!(given.len(), 1);
-        assert!(h[0].content.contains("---\n[1] talk.mp4. This file is here in full."), "{}", h[0].content);
-        assert!(h[0].content.ends_with("\nHello."));
+        let text = &h[0].content;
+        assert_eq!(given.iter().map(|(n, _)| *n).collect::<Vec<_>>(), [1, 2, 3, 4]);
+        assert!(given.iter().all(|(_, entry)| text.contains(entry)), "{}", text);
+        assert!(text.contains("---\nThis file is here in full."), "{}", text);
+        assert!(text.contains("\n[1] talk.mp4, from 0:00\n0:00 Hello.\n0:37 A pencil.\n\n[2] talk.mp4, from 1:00\n1:01 The valve.\n"), "{}", text);
+        assert!(text.contains("\n[4] rent.pdf, p. 4\nCats are allowed [see 2].\n"), "{}", text);
+        assert!(!text.contains("[page ") && !text.contains("[0:"), "only source numbers look like source numbers: {}", text);
         assert_eq!(h[1].content, "I typed [[source:x]] and [[source:");
-        assert_eq!(s.all()[0].text, "[0:00] Hello.\n\n[1:01] The valve.");
+        // The person sees the times as they were read, and the player needs them.
+        assert_eq!(s.all()[0].text, "[0:00] Hello.\n[0:37] A pencil.");
+        assert_eq!(number_attachments(&d, &s, &mut [msg("[[source:o2]]")])[1].0, 4, "the next question keeps the numbers");
+    }
+
+    #[test]
+    fn a_file_without_pages_is_one_source() {
+        let w = whole("o", "notes.md", "# Notes\n\nAll of it.");
+        assert_eq!((w.len(), w[0].page, w[0].text.as_str()), (1, 0, "# Notes\n\nAll of it."));
+        assert_eq!(entry(&w[0]), "[0] notes.md\n# Notes\n\nAll of it.\n");
     }
 
     #[test]
@@ -1974,6 +2018,8 @@ mod tests {
         assert!(r.contains("[1] a.pdf, p. 12, 4.2 Main relief valve\nT"), "{}", r);
         assert!(r.contains("[2] b.docx\nU"), "{}", r);
         assert!(r.contains("square brackets"), "the model is told how to cite");
+        let said = render(&[hit("oc", "talk.m4a", 2, None, "[1:07] Bring a pencil.")]);
+        assert!(said.contains("talk.m4a, from 1:00\n1:07 Bring a pencil."), "only a source number has brackets: {}", said);
     }
 
     #[test]

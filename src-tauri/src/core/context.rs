@@ -172,7 +172,8 @@ pub struct Inputs {
     pub documents_no_match: bool,
     /// Why the document search could not run, when it failed.
     pub documents_error: Option<String>,
-    pub files: Vec<crate::core::ledger::ProjectFileText>,
+    /// The project files that go in whole, page by page.
+    pub files: Vec<crate::core::docs::Hit>,
     pub earlier_sessions: Vec<(String, String)>,
     pub messages: Vec<ChatMessage>,
 }
@@ -192,8 +193,8 @@ pub struct Assembled {
     /// How many of the document passages made it into the prompt: the first
     /// this many, since the weakest are cut first.
     pub documents_kept: usize,
-    /// How many project files made it in. All of them or none: a file goes in
-    /// whole or not at all. Their source numbers follow the passages'.
+    /// How many pages of project files made it in. All of them or none: a file
+    /// goes in whole or not at all. Their source numbers follow the passages'.
     pub files_kept: usize,
 }
 
@@ -301,19 +302,20 @@ pub fn fit_tool_results(history: &mut [ChatMessage], room: usize, chars_per_toke
     taken
 }
 
-/// The project files section, with each file numbered as a source.
+/// The project files section, with each page numbered as a source.
 ///
 /// T9.24: a file sent whole used to go in under a plain `## name`, with no
 /// number, while the model was told to cite everything it used and to invent
 /// nothing. So citing a file it really had been given came back to the reader
 /// as an invented source.
-fn render_files(files: &[crate::core::ledger::ProjectFileText]) -> String {
+fn render_files(files: &[docs::Hit]) -> String {
     let mut out = format!(
         "# Workspace files\nThese files were added to this workspace and are here in full. {}\n",
         docs::CITE_RULE
     );
     for f in files {
-        out.push_str(&format!("\n[{}] {}\n{}\n", f.n, f.name, f.body.trim()));
+        out.push('\n');
+        out.push_str(&docs::entry(f));
     }
     out
 }
@@ -732,8 +734,8 @@ mod tests {
         }
     }
 
-    fn pf(name: &str, body: String) -> crate::core::ledger::ProjectFileText {
-        crate::core::ledger::ProjectFileText { n: 0, name: name.into(), object_id: "o".into(), body }
+    fn pf(name: &str, text: String) -> docs::Hit {
+        docs::Hit { n: 0, object_id: "o".into(), file: name.into(), page: 0, heading: None, text }
     }
 
     fn base(num_ctx: usize) -> Inputs {

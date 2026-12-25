@@ -102,7 +102,7 @@ pub fn definitions(ctx: &ToolContext) -> Vec<Value> {
 /// A numbered passage as a tool returns it.
 fn passage(ctx: &ToolContext, h: Hit) -> Value {
     let place = docs::place(&h);
-    let text = h.text.clone();
+    let text = docs::words_for_model(&h);
     let n = ctx.sources.add(h);
     json!({ "source": n, "from": place, "text": text })
 }
