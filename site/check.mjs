@@ -275,7 +275,7 @@ const TESTS = {
     ok('all icons', (await p.locator('#icons svg').count()) > 80, await p.locator('#icons svg').count());
     await p.click('#nav a[href="#film"]');
     await p.waitForTimeout(300);
-    ok('the film is whole in the window', await p.evaluate(() => { const r = document.querySelector('#movie').getBoundingClientRect(); return r.top > 0 && r.bottom < innerHeight; }));
+    ok('the film is whole in the window', await p.evaluate(() => { const r = document.querySelector('#screen').getBoundingClientRect(); return r.top > 0 && r.bottom < innerHeight; }));
     await shot(p, 'film');
     await p.evaluate(() => (document.querySelector('#movie').muted = true));
     await p.click('#start');
@@ -285,6 +285,52 @@ const TESTS = {
     await p.click('#nav a[href="#guide"]');
     ok('the film stops when you go', await soon(p, () => document.querySelector('#movie').paused));
     await p.close();
+  },
+  // The film has a player of its own: the cat on the line
+  async player() {
+    const p = await open(1440, 860, {}, '#film'), film = (f) => p.evaluate(`(() => { const m = document.querySelector('#movie'); return ${f}; })()`), label = (s) => p.getAttribute(s, 'aria-label');
+    await film('(m.muted = true)');
+    ok('no player of the browser', !(await film('m.controls')) && (await label('#pp')) === 'Play');
+    await p.click('#start');
+    ok('it plays', await soon(p, () => document.querySelector('#movie').currentTime > 0.3) && (await label('#pp')) === 'Pause');
+    await p.mouse.click(600, 400);
+    ok('a click on the picture stops it', await film('m.paused'));
+    const r = await p.locator('#seek').boundingBox(), y = r.y + r.height / 2, spot = async () => r.x + 22 + (r.width - 44) * (await film('m.currentTime / m.duration'));
+    await p.mouse.move(await spot(), y);
+    await p.mouse.down();
+    await p.mouse.move(r.x + r.width * 0.3, y, { steps: 6 });
+    await p.mouse.move(r.x + r.width * 0.5, y, { steps: 6 });
+    await p.mouse.up();
+    ok('pull the cat, and the film follows', await soon(p, () => { const m = document.querySelector('#movie'); return !m.seeking && Math.abs(m.currentTime / m.duration - 0.5) < 0.01; }), await film('m.currentTime.toFixed(1)'));
+    ok('it was still, so it stays still', await film('m.paused'));
+    ok('the words name the story', (await p.textContent('#say')).startsWith('Sam slept through the lecture.0:40'), await p.textContent('#say'));
+    await p.mouse.move(10, 10);
+    await p.click('[data-from="21.8"]');
+    ok('a story starts at its place', await soon(p, () => { const m = document.querySelector('#movie'); return !m.paused && m.currentTime > 21.8 && m.currentTime < 26; }) && (await p.evaluate(() => getComputedStyle(document.querySelector('#screen')).getPropertyValue('--field'))) === '#b7dcc3');
+    await p.focus('#pp');
+    await p.keyboard.press('Space');
+    const t = await film('m.currentTime');
+    await p.keyboard.press('ArrowRight');
+    ok('keys: space stops, an arrow goes 5 seconds', await soon(p, (t) => { const m = document.querySelector('#movie'); return m.paused && Math.abs(m.currentTime - t - 5) < 0.2; }, t));
+    await p.keyboard.press('m');
+    ok('keys: sound', await soon(p, () => !document.querySelector('#movie').muted && document.querySelector('#mute').ariaLabel === 'Sound off'));
+    await film('(m.muted = true)');
+    await film('(m.currentTime = 81.3)');
+    await p.click('#pp');
+    ok('at the end you can play it again', await soon(p, () => document.querySelector('#pp').ariaLabel === 'Play again'));
+    await p.click('#pp');
+    ok('and it starts at the start', await soon(p, () => { const m = document.querySelector('#movie'); return !m.paused && m.currentTime < 3; }));
+    await p.click('#full');
+    ok('the whole screen', await soon(p, () => document.fullscreenElement?.id === 'screen' && document.querySelector('#movie').clientWidth === innerWidth));
+    await p.click('#full');
+    ok('and back', await soon(p, () => !document.fullscreenElement));
+    // No name is cut
+    const cut = await p.evaluate(() => { const b = document.querySelector('#scene'); return ['Grandma never wrote a recipe.', 'Sam slept through the lecture.'].filter((n) => { const c = b.cloneNode(); c.textContent = n; b.after(c); const bad = c.scrollWidth > c.clientWidth; c.remove(); return bad; }); });
+    ok('every name fits', !cut.length, cut.join());
+    await p.close();
+    const q = await open(360, 740, { hasTouch: true }, '#film');
+    ok('the player fits a phone', await q.evaluate(() => [...document.querySelectorAll('#bar button, #rail, #say')].every((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.width > 40; }) && document.documentElement.scrollWidth <= innerWidth));
+    await q.close();
   },
   async get() {
     const p = await open(1440, 860);

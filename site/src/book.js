@@ -3,6 +3,7 @@ import { Cat, clamp } from '../../src/components/welcome/cat.ts';
 import catFile from '../../docs/design/logo/anukri-cat.svg?raw';
 import eyesFile from '../../public/anukri-mark.svg?raw';
 import release from '../release.json';
+import { film } from './film.js';
 
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const el = (tag, props = {}, ...kids) => {
@@ -188,14 +189,6 @@ $('#icons').onclick = (e) => {
   if (b) $('#iconname').textContent = b.ariaLabel;
 };
 
-/* Film: one drawn sign until it plays, then the controls of the browser */
-$('#start').onclick = () => {
-  const m = $('#movie');
-  m.controls = true;
-  m.focus();
-  m.play();
-};
-
 /* The download. release.json names the installer of the last release; while it is empty, there is none to give. */
 if (release.version) {
   const { version, file, bytes } = release, href = `https://github.com/keiken-shin/anukri/releases/download/v${version}/${file}`;
@@ -220,7 +213,7 @@ function route() {
   $('#book').hidden = !at;
   globalThis.reading = !!at;
   $$('#nav a').forEach((a) => (a.hash.slice(1) === at ? a.setAttribute('aria-current', 'page') : at && a.removeAttribute('aria-current')));
-  if (at !== 'film') $('#movie').pause();
+  film(at === 'film');
   const drew = drawing;
   drawing = at === 'brand';
   if (drawing && !drew) requestAnimationFrame(draw);

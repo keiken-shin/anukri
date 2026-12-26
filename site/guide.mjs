@@ -176,9 +176,10 @@ async function icons() {
   const vite = await createServer({ configFile: false, root: import.meta.dirname, server: { middlewareMode: true, hmr: false, ws: false, watch: null, fs: { strict: false } }, appType: 'custom', logLevel: 'error' });
   const all = await vite.ssrLoadModule('../src/components/icons/index.tsx');
   await vite.close();
-  return Object.entries(all).filter(([, Icon]) => typeof Icon !== 'string')
+  const grid = Object.entries(all).filter(([, Icon]) => typeof Icon !== 'string')
     .map(([name, Icon]) => `<button type="button" aria-label="${name.replace(/Icon$/, '').replace(/([a-z])([A-Z0-9])/g, '$1 $2')}">${renderToStaticMarkup(h(Icon))}</button>`)
     .join('');
+  return { grid, one: (name) => renderToStaticMarkup(h(all[name])) };
 }
 
 const topics = () => readFileSync(new URL('guide.md', import.meta.url), 'utf8').replace(/\r/g, '').split(/^=== /m).slice(1).map(article);
@@ -188,8 +189,8 @@ export default () => ({
   transformIndexHtml: {
     order: 'pre',
     async handler(page) {
-      const fill = { head: HOME, guide: topics().map(show).join('\n'), icons: await icons() };
-      return page.replace(/<!--(head|guide|icons)-->/g, (_, k) => fill[k]);
+      const { grid, one } = await icons(), fill = { head: HOME, guide: topics().map(show).join('\n'), icons: grid };
+      return page.replace(/<!--(head|guide|icons)-->/g, (_, k) => fill[k]).replace(/<!--icon:(\w+)-->/g, (_, name) => one(name));
     },
   },
   writeBundle: ({ dir }) => pages(topics(), readFileSync(`${dir}/index.html`, 'utf8'), dir),

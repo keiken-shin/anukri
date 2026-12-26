@@ -128,17 +128,46 @@
 .read[data-at='film'] .top .big { bottom: calc(0.5 * var(--u)); font-size: calc(1.75 * var(--u)); }
 .read[data-at='film'] #lie { height: calc(2.9 * var(--u)); }
 [data-view='film'] { padding-top: calc(0.6 * var(--u)); }
-#screen { position: relative; width: min(100%, calc((100vh - 72px - 4.6 * var(--u)) * 16 / 9)); }
+#screen { --field: #ffd25e; --line: #202065; width: min(100%, calc((100vh - 148px - 4.2 * var(--u)) * 16 / 9)); }
+#pic { position: relative; }
 #movie { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #ffd25e; }
+#yarn { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.fine #pic, .fine #pic * { cursor: none; }
 #start { position: absolute; inset: 0; container-type: inline-size; }
 #start span { position: absolute; left: 58.9%; top: 62%; display: flex; align-items: center; gap: 1.2cqw; font: 600 4.2cqw / 1.2 var(--say); letter-spacing: -0.02em; }
 #start svg { width: 4.4cqw; fill: currentColor; transition: transform 0.2s; }
 #start:hover svg { transform: translateX(0.5cqw); }
-#movie[controls] + #start { display: none; }
+/* The bar of the film has the color of the scene, and it stands under the picture and never on it */
+#bar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; align-items: center; height: 76px; padding: 0 14px 0 10px; background: var(--field); color: var(--line); transition: background-color 0.6s, color 0.6s, translate 0.35s; }
+#bar button { display: grid; place-items: center; width: 48px; height: 48px; }
+#bar button svg { grid-area: 1 / 1; width: 28px; height: 28px; transition: scale 0.2s, opacity 0.2s; }
+#bar button:hover svg { scale: 1.14; }
+#pp svg { fill: currentColor; }
+#screen.on #pp svg:first-child, #screen:not(.on) #pp svg:last-child, #screen:fullscreen #full svg:first-child, #screen:not(:fullscreen) #full svg:last-child { opacity: 0; scale: 0.5; }
+#mute { position: relative; }
+#mute::after { content: ''; grid-area: 1 / 1; width: 30px; height: 2px; border-radius: 2px; background: currentColor; rotate: -45deg; scale: 0 1; transition: scale 0.2s; }
+.quiet #mute::after { scale: 1 1; }
+.quiet #mute svg { opacity: 0.5; }
+#rail { position: relative; height: 100%; margin: 0 6px; }
+#rail canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#seek { position: absolute; top: 0; height: 100%; width: auto; margin: 0; appearance: none; background: none; cursor: pointer; touch-action: none; }
+#seek::-webkit-slider-runnable-track { height: 76px; }
+#seek::-webkit-slider-thumb { appearance: none; width: 44px; height: 76px; background: none; cursor: grab; }
+#seek::-moz-range-thumb { width: 44px; height: 76px; border: 0; background: none; cursor: grab; }
+#seek:active::-webkit-slider-thumb { cursor: grabbing; }
+#say { display: grid; width: 16.6em; padding: 0 6px 0 14px; font-size: 16px; line-height: 1.35; }
+#say b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#clock { font-variant-numeric: tabular-nums; opacity: 0.8; }
+#screen:fullscreen { position: relative; width: 100%; height: 100%; background: var(--field); overflow: hidden; }
+#screen:fullscreen :is(#pic, #movie) { width: 100%; height: 100%; }
+#screen:fullscreen #movie { background: none; }
+#screen:fullscreen #bar { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 28px 0 22px; }
+#screen:fullscreen.idle:not(:has(#bar :focus-visible)) #bar { translate: 0 100%; }
 .lead { max-width: 24em; margin: calc(1.1 * var(--u)) 0 0.6em; font: 500 var(--mid) / 1.25 var(--say); }
 #told > p:not(.lead) { max-width: 38em; }
 #told dl { display: grid; grid-template-columns: minmax(0, 15em) minmax(0, 30em); gap: 14px calc(1.2 * var(--u)); margin: calc(1.2 * var(--u)) 0 0; }
 #told dt { font-weight: 600; }
+#told dt .do { margin: -10px 0; }
 #told dd { margin: 0; }
 
 @media (max-width: 1240px) {
@@ -193,6 +222,11 @@
   #screen { width: calc(100% + 44px); margin: -28px -22px 0; }
   #start span { top: 61%; font-size: 5.4cqw; }
   #start svg { width: 5.6cqw; }
+  /* The line gets a row of its own */
+  #bar { grid-template: 'line line line line' 60px 'play say sound whole' 48px / auto minmax(0, 1fr) auto auto; height: auto; padding: 0 12px 6px; }
+  #rail { grid-area: line; margin: 0 8px; }
+  #pp { grid-area: play; }
+  #say { grid-area: say; width: auto; padding: 0 6px; font-size: 15px; }
   #told dl { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   #told dd { margin-bottom: 18px; }
 }
