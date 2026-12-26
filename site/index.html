@@ -22,7 +22,7 @@ html:root { --cat: min((100dvh - 114px) / 21.35, 100vw / 37); --u: var(--cat); -
 @media (aspect-ratio > 1.9) { html:root { --in: 130px; } }
 /* While the page loads: a ball of yarn rolls in, and its thread becomes the cat. The line is 268.6 long. --in is where the ball starts on it, just outside the window.
    After 20 seconds it goes away by itself, so a lost file never hides the words. */
-#load { position: fixed; inset: 0; z-index: 9; overflow: hidden; background: #ffd25e; pointer-events: none; animation: gone 0s 20s forwards; }
+#load { position: fixed; inset: 0; z-index: 9; overflow: hidden; background: #ffd25e; animation: gone 0s 20s forwards; }
 #load svg { position: absolute; left: var(--at); top: calc(var(--g) - 26.4 * var(--cat)); width: calc(32 * var(--cat)); height: calc(32 * var(--cat)); overflow: visible; fill: none; stroke: #202065; stroke-width: 2.45; stroke-linecap: round; stroke-linejoin: round; }
 #load .thread { stroke-dasharray: 268.6 600; animation: thread 5s infinite; }
 #load .ball { stroke-dasharray: 0.01 600; animation: ball 5s infinite; }
@@ -44,6 +44,10 @@ html:root { --cat: min((100dvh - 114px) / 21.35, 100vw / 37); --u: var(--cat); -
 </head>
 <body class="walk">
 <div id="load" role="status" aria-label="Loading"><svg viewBox="0 0 32 32" aria-hidden="true"><path class="thread" d="M200 25.9H7.4C4.6 25.9 3.4 23.8 3.6 19.6C4 13 8.6 9.6 14 9.6C16 9.6 17.6 9.9 19 10.6L19.9 6.3L23.2 9.2H25.2L28.4 6.3L28.7 12C29.7 16 28.9 20.7 24.8 20.7H10.4"/><path class="ball" d="M200 25.9H7.4C4.6 25.9 3.4 23.8 3.6 19.6C4 13 8.6 9.6 14 9.6C16 9.6 17.6 9.9 19 10.6L19.9 6.3L23.2 9.2H25.2L28.4 6.3L28.7 12C29.7 16 28.9 20.7 24.8 20.7H10.4"/><g transform="rotate(-10.3 21.2 14.9)"><ellipse class="eye" cx="21.2" cy="14.9" rx="1.47" ry="1.73"/></g><path class="lid" d="M23.88 15.12Q25.1 16.7 26.32 15.12"/></svg></div>
+<script>
+// Does somebody not want to wait? This is here and not in walk.js, because they can press before that file comes.
+var hurry = new Promise((r) => ['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach((e) => addEventListener(e, r, { passive: true, once: true })));
+</script>
 <!--styles-->
 <div id="field" aria-hidden="true"></div>
 

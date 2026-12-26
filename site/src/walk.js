@@ -584,20 +584,28 @@ requestAnimationFrame((n) => {
   frame(n);
   arrive();
 });
-/* The cat of #load lies on the real one. It gets ready quickly, and then its sheet fades from the words. On a fast network nobody has seen it yet. */
+/* The cat of #load lies on the real one. Everybody sees the whole drawing on the first page, also on a fast network, and then its sheet fades from the words.
+A person who scrolls, clicks or types does not wait for it, and a person who comes from another page of this site has seen it. */
 async function arrive() {
-  const load = $('#load'), all = $$('svg *', load).flatMap((e) => e.getAnimations()), t = (all[0]?.currentTime ?? 0) % 5000;
-  if (t > 200) {
-    const to = t > 3100 && t < 3400 ? 3400 : clamp(t, 2650, 3850); // not in the middle of a blink
-    if (globalThis.reading || pos) await $('svg', load).animate({ opacity: [1, 0] }, { duration: 160, fill: 'forwards' }).finished;
-    else if (to !== t) {
+  const load = $('#load'), svg = $('svg', load), all = svg.getAnimations({ subtree: true }), time = () => all[0].currentTime % 5000, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const home = !globalThis.reading && !pos, again = document.referrer.startsWith(location.origin);
+  if (all.length && (time() > 200 || (home && !again))) {
+    let now = !home;
+    if (home && !again && time() < 2850) {
+      all.forEach((a) => a.playbackRate = 1.25);
+      await Promise.race([wait((2850 - time()) / 1.25), globalThis.hurry.then(() => now = true)]);
+    }
+    const t = time(), to = t > 3100 && t < 3400 ? 3400 : clamp(t, 2650, 3850); // not in the middle of a blink
+    if (now) await svg.animate({ opacity: [1, 0] }, { duration: 160, fill: 'forwards' }).finished;
+    else {
       all.forEach((a) => a.playbackRate = (to - t) / 380);
-      await new Promise((r) => setTimeout(r, 380));
+      if (to !== t) await wait(380);
       all.forEach((a) => {
         a.pause();
         a.currentTime = to;
       });
     }
+    load.style.pointerEvents = 'none';
     await load.animate({ opacity: [1, 0] }, { duration: 260, easing: 'ease-out' }).finished;
   }
   load.remove();

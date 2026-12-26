@@ -19,7 +19,7 @@ async function open(width, height, options = {}, hash = '') {
   const p = await browser.newPage({ viewport: { width, height }, ...options });
   p.on('pageerror', (e) => ok(`no error in the page at ${width}`, false, e.message));
   p.on('response', (r) => r.status() > 399 && ok('every file is there', false, r.url()));
-  await p.goto(url + hash);
+  await p.goto(url + hash, { referer: url }); // who comes from a page of this site does not wait for the loader
   await p.waitForSelector(hash ? '#title:not(:empty)' : 'html[data-ready]', { timeout: 15000 });
   return p;
 }
@@ -86,6 +86,35 @@ const TESTS = {
       ok(`the loader is gone at ${w}`, (await p.locator('#load').count()) === 0);
       await p.close();
     }
+  },
+  // On a fast network everybody sees the whole drawing, but nobody has to wait for it
+  async show() {
+    const visit = async (act, options = {}) => {
+      const p = await browser.newPage({ viewport: { width: 1440, height: 860 } });
+      await p.goto(url, options);
+      await act?.(p);
+      const seen = await p.evaluate(() => new Promise((done) => {
+        let eye = 0;
+        const start = performance.now(), look = () => {
+          const e = document.querySelector('#load .eye');
+          if (e) eye = Math.max(eye, e.getBoundingClientRect().width);
+          if (document.documentElement.dataset.ready) done({ eye, ms: Math.round(performance.now() - start) });
+          else requestAnimationFrame(look);
+        };
+        look();
+      }));
+      const where = await p.evaluate(() => location.hash);
+      await p.close();
+      return { ...seen, where };
+    };
+    const all = await visit();
+    ok('a fast visitor sees the whole cat', all.eye > 60 && all.ms > 1500 && all.ms < 4000, `${all.ms} ms`);
+    const quick = await visit((p) => p.mouse.wheel(0, 100));
+    ok('a scroll ends the loader', quick.ms < 1200, `${quick.ms} ms`);
+    const press = await visit((p) => p.mouse.click(1000, 560));
+    ok('a click ends it too, and presses nothing under it', press.ms < 1200 && !press.where, `${press.ms} ms`);
+    const back = await visit(null, { referer: url });
+    ok('it does not come twice', back.ms < 1200, `${back.ms} ms`);
   },
   async calm() {
     const p = await browser.newPage({ viewport: { width: 1440, height: 860 }, reducedMotion: 'reduce' });
