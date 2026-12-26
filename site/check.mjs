@@ -301,11 +301,12 @@ const TESTS = {
     await p.mouse.move(r.x + r.width * 0.3, y, { steps: 6 });
     await p.mouse.move(r.x + r.width * 0.5, y, { steps: 6 });
     await p.mouse.up();
-    ok('pull the cat, and the film follows', await soon(p, () => { const m = document.querySelector('#movie'); return !m.seeking && Math.abs(m.currentTime / m.duration - 0.5) < 0.01; }), await film('m.currentTime.toFixed(1)'));
+    ok('pull the cat, and the film follows', await soon(p, () => { const m = document.querySelector('#movie'); return !m.seeking && Math.abs(m.currentTime / m.duration - 0.5) < 0.01; }), await film('[m.currentTime.toFixed(1), m.seeking ? "still looking for the place" : "there", m.readyState].join()'));
     ok('it was still, so it stays still', await film('m.paused'));
     ok('the words name the story', (await p.textContent('#say')).startsWith('Sam slept through the lecture.0:40'), await p.textContent('#say'));
     await p.mouse.move(10, 10);
     await p.click('[data-from="21.8"]');
+    ok('the page goes to the film', await soon(p, () => scrollY === 0));
     ok('a story starts at its place', await soon(p, () => { const m = document.querySelector('#movie'); return !m.paused && m.currentTime > 21.8 && m.currentTime < 26; }) && (await p.evaluate(() => getComputedStyle(document.querySelector('#screen')).getPropertyValue('--field'))) === '#b7dcc3');
     await p.focus('#pp');
     await p.keyboard.press('Space');

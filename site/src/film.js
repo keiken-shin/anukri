@@ -66,7 +66,7 @@ rail.onpointerleave = () => (over = null);
 document.querySelectorAll('[data-from]').forEach((b) => (b.onclick = () => {
   to(+b.dataset.from);
   drop(true);
-  screen.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' });
+  scrollTo({ top: 0, behavior: still ? 'auto' : 'smooth' });
 }));
 screen.onkeydown = (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
