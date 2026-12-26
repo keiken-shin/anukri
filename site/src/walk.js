@@ -92,10 +92,6 @@ function size() {
   cv.width = W * d;
   cv.height = H * d;
   c.setTransform(d, 0, 0, d, 0, 0);
-  root.style.setProperty('--u', (phone ? 19 : U) + 'px');
-  root.style.setProperty('--m', M + 'px');
-  root.style.setProperty('--g', G + 'px');
-  root.style.setProperty('--right', giant().x + 14.4 * U + 1.6 * U + 'px');
   $('#track').style.height = (1 + 5 * LONG) * H + 'px';
   shapes = [];
 }
@@ -575,7 +571,9 @@ addEventListener('resize', () => {
   scrollTo({ top: Math.round(at) * LONG * H, behavior: 'instant' });
   pos = null;
 });
-await Promise.all(['600 40px "Baloo 2"', '500 40px "Baloo 2"', '400 20px "Atkinson Hyperlegible Next"', '600 20px "Atkinson Hyperlegible Next"'].map((f) => document.fonts.load(f))).catch(() => 0);
+const wash = new Image();
+wash.src = 'art/wash.webp';
+await Promise.all([wash.decode(), ...['600 40px "Baloo 2"', '500 40px "Baloo 2"', '400 20px "Atkinson Hyperlegible Next"', '600 20px "Atkinson Hyperlegible Next"'].map((f) => document.fonts.load(f))].map((p) => p.catch(() => 0)));
 size();
 ask(0);
 hush();
@@ -584,5 +582,24 @@ if (start > 0) scrollTo({ top: start * LONG * H, behavior: 'instant' });
 globalThis.walk = { goto, at: () => pos, cat, paper, ask, talk };
 requestAnimationFrame((n) => {
   frame(n);
-  root.dataset.ready = 1;
+  arrive();
 });
+/* The cat of #load lies on the real one. It gets ready quickly, and then its sheet fades from the words. On a fast network nobody has seen it yet. */
+async function arrive() {
+  const load = $('#load'), all = $$('svg *', load).flatMap((e) => e.getAnimations()), t = (all[0]?.currentTime ?? 0) % 5000;
+  if (t > 200) {
+    const to = t > 3100 && t < 3400 ? 3400 : clamp(t, 2650, 3850); // not in the middle of a blink
+    if (globalThis.reading || pos) await $('svg', load).animate({ opacity: [1, 0] }, { duration: 160, fill: 'forwards' }).finished;
+    else if (to !== t) {
+      all.forEach((a) => a.playbackRate = (to - t) / 380);
+      await new Promise((r) => setTimeout(r, 380));
+      all.forEach((a) => {
+        a.pause();
+        a.currentTime = to;
+      });
+    }
+    await load.animate({ opacity: [1, 0] }, { duration: 260, easing: 'ease-out' }).finished;
+  }
+  load.remove();
+  root.dataset.ready = 1;
+}

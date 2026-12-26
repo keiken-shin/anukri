@@ -6,7 +6,7 @@
 
 /* The walk.
    --u is one unit of the logo box of the giant cat. All type comes from it: big, mid, small.
-   --m is the one left edge, --g the one ground. walk.js sets them for each window. */
+   --m is the one left edge, --g the one ground. On the first page the style in index.html sets them. */
 :root {
   --say: 'Baloo 2', sans-serif;
   --read: 'Atkinson Hyperlegible Next', system-ui, sans-serif;
@@ -158,20 +158,20 @@ button {
 #home .big, #get .big {
   font-size: calc(1.98*var(--u));
   top: auto;
-  bottom: calc(100vh - var(--g) + 7.5*var(--u));
+  bottom: calc(100dvh - var(--g) + 7.5*var(--u));
 }
 #get .big {
-  bottom: calc(100vh - var(--g) + 8.6*var(--u));
+  bottom: calc(100dvh - var(--g) + 8.6*var(--u));
 }
 .side {
   left: var(--right);
   max-width: 17em;
   right: 64px;
-  bottom: calc(100vh - var(--g) + 4.6*var(--u));
+  bottom: calc(100dvh - var(--g) + 4.6*var(--u));
   position: absolute;
 }
 #get .side {
-  bottom: calc(100vh - var(--g));
+  bottom: calc(100dvh - var(--g));
 }
 .also, .try {
   display: none;

@@ -6,10 +6,45 @@
 <!--head-->
 <meta name="theme-color" content="#ffd25e">
 <link rel="icon" href="../public/anukri-mark.svg" type="image/svg+xml">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="../node_modules/@fontsource/baloo-2/files/baloo-2-latin-600-normal.woff2">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="../node_modules/@fontsource/baloo-2/files/baloo-2-latin-500-normal.woff2">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="../node_modules/@fontsource/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-400-normal.woff2">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="../node_modules/@fontsource/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-600-normal.woff2">
 <link rel="stylesheet" href="src/site.css">
 <link rel="stylesheet" href="src/book.css">
+<!-- The first picture. It is in the page itself, so it is there before any other file.
+     The sizes are the ones that walk.js draws with: --cat is one unit of the logo box of the giant cat, --u the unit of the words. -->
+<style>
+html:root { --cat: min((100dvh - 114px) / 21.35, 100vw / 37); --u: var(--cat); --m: calc(1.4vw + 6 * var(--cat)); --g: calc(100dvh - 84px); --right: calc(1.4vw + 29.65 * var(--cat)); --at: calc(1.4vw - 2.35 * var(--cat)); --in: 150px; background: #ffd25e; }
+@media (width <= 820px) and (aspect-ratio <= 10 / 9) {
+  html:root { --cat: min(100vw / 28.5, 2dvh); --u: 19px; --m: 22px; --g: calc(100dvh - 66px); --at: calc(50vw - 16.4 * var(--cat)); --in: 166px; }
+}
+@media (aspect-ratio > 1.9) { html:root { --in: 130px; } }
+/* While the page loads: a ball of yarn rolls in, and its thread becomes the cat. The line is 268.6 long. --in is where the ball starts on it, just outside the window.
+   After 20 seconds it goes away by itself, so a lost file never hides the words. */
+#load { position: fixed; inset: 0; z-index: 9; overflow: hidden; background: #ffd25e; pointer-events: none; animation: gone 0s 20s forwards; }
+#load svg { position: absolute; left: var(--at); top: calc(var(--g) - 26.4 * var(--cat)); width: calc(32 * var(--cat)); height: calc(32 * var(--cat)); overflow: visible; fill: none; stroke: #202065; stroke-width: 2.45; stroke-linecap: round; stroke-linejoin: round; }
+#load .thread { stroke-dasharray: 268.6 600; animation: thread 5s infinite; }
+#load .ball { stroke-dasharray: 0.01 600; animation: ball 5s infinite; }
+#load .eye { fill: #202065; stroke: none; }
+#load .lid { stroke-width: 0.95; }
+#load :is(.eye, .lid) { transform-box: fill-box; transform-origin: center; animation: eye 5s infinite; }
+#load .lid { animation-name: lid; }
+@keyframes gone { to { visibility: hidden; } }
+@keyframes thread { 0% { stroke-dashoffset: calc(268.6px - var(--in)); animation-timing-function: cubic-bezier(0.35, 0.35, 0.4, 1); } 44%, 82% { stroke-dashoffset: 0px; animation-timing-function: ease-in; } 100% { stroke-dashoffset: calc(268.6px - var(--in)); } }
+@keyframes ball { 0% { stroke-dashoffset: calc(-1 * var(--in)); stroke-width: 5.6; animation-timing-function: cubic-bezier(0.35, 0.35, 0.4, 1); } 44%, 82% { stroke-dashoffset: -268.6px; stroke-width: 2.45; animation-timing-function: ease-in; } 100% { stroke-dashoffset: calc(-1 * var(--in)); stroke-width: 5.6; } }
+@keyframes eye { 0%, 43% { scale: 0; } 49% { scale: 1.12; } 52%, 63% { scale: 1; } 65% { scale: 1 0.08; } 67%, 81% { scale: 1; } 84%, 100% { scale: 0; } }
+@keyframes lid { 0%, 45% { scale: 0; } 51%, 81% { scale: 1; } 84%, 100% { scale: 0; } }
+/* On a phone the whole cat is in the window, so it pulls the end of its tail in */
+@keyframes thread-in { 0% { stroke-dashoffset: calc(268.6px - var(--in)); animation-timing-function: cubic-bezier(0.35, 0.35, 0.4, 1); } 44% { stroke-dashoffset: 0px; } 52%, 78% { stroke-dashoffset: -172.6px; } 82% { stroke-dashoffset: 0px; animation-timing-function: ease-in; } 100% { stroke-dashoffset: calc(268.6px - var(--in)); } }
+@media (width <= 820px) and (aspect-ratio <= 10 / 9) { #load .thread { stroke-dashoffset: -172.6px; animation-name: thread-in; } }
+@media (prefers-reduced-motion: reduce) { #load svg * { animation: none !important; } #load .ball { display: none; } }
+</style>
+<noscript><style>#load { display: none; }</style></noscript>
 </head>
 <body class="walk">
+<div id="load" role="status" aria-label="Loading"><svg viewBox="0 0 32 32" aria-hidden="true"><path class="thread" d="M200 25.9H7.4C4.6 25.9 3.4 23.8 3.6 19.6C4 13 8.6 9.6 14 9.6C16 9.6 17.6 9.9 19 10.6L19.9 6.3L23.2 9.2H25.2L28.4 6.3L28.7 12C29.7 16 28.9 20.7 24.8 20.7H10.4"/><path class="ball" d="M200 25.9H7.4C4.6 25.9 3.4 23.8 3.6 19.6C4 13 8.6 9.6 14 9.6C16 9.6 17.6 9.9 19 10.6L19.9 6.3L23.2 9.2H25.2L28.4 6.3L28.7 12C29.7 16 28.9 20.7 24.8 20.7H10.4"/><g transform="rotate(-10.3 21.2 14.9)"><ellipse class="eye" cx="21.2" cy="14.9" rx="1.47" ry="1.73"/></g><path class="lid" d="M23.88 15.12Q25.1 16.7 26.32 15.12"/></svg></div>
+<!--styles-->
 <div id="field" aria-hidden="true"></div>
 
 <!-- The walk: six stops on one line. walk.js moves them. -->

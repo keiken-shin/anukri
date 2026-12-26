@@ -63,6 +63,37 @@ const TESTS = {
     ok('press the words', await out());
     await p.close();
   },
+  // The first load on a slow network: the files come one after the other, and nothing may stand in a wrong place
+  async load() {
+    for (const [w, h] of [[1440, 860], [1366, 640], [390, 780]]) {
+      const p = await browser.newPage({ viewport: { width: w, height: h } }), late = {};
+      const hold = (name, what) => p.route(what, async (r) => { await new Promise((go) => (late[name] = go)); await r.continue(); });
+      await hold('style', '**/*.css');
+      await hold('program', '**/*.js');
+      p.goto(url).catch(() => 0);
+      const eye = () => p.evaluate(() => { const r = document.querySelector('#load .eye').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+      ok(`the yarn comes before any other file at ${w}`, await soon(p, () => document.querySelector('#load .thread')?.getAnimations()[0]?.currentTime > 2700));
+      const seen = await eye();
+      late.style();
+      ok(`the words need no program for their place at ${w}`, await soon(p, () => { const e = document.querySelector('#home .big'); return !!e && getComputedStyle(e).position === 'absolute'; }));
+      const words = () => p.evaluate(() => { const r = document.querySelector('#home .big').getBoundingClientRect(); return [r.left, r.bottom]; });
+      const before = await words();
+      late.program();
+      await p.waitForSelector('html[data-ready]', { timeout: 15000 });
+      const after = await words(), real = await p.evaluate(() => walk.cat.eyesAt[0]), far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+      ok(`the words stay where they are at ${w}`, far(before, after) < 3, `${far(before, after).toFixed(1)} px`);
+      ok(`the real cat sits where the yarn cat sat at ${w}`, far(seen, real) < 14, `${far(seen, real).toFixed(1)} px`);
+      ok(`the loader is gone at ${w}`, (await p.locator('#load').count()) === 0);
+      await p.close();
+    }
+  },
+  async calm() {
+    const p = await browser.newPage({ viewport: { width: 1440, height: 860 }, reducedMotion: 'reduce' });
+    await p.route('**/*.js', () => {});
+    p.goto(url).catch(() => 0);
+    ok('less motion: the cat is there while the page loads, and it lies still', await soon(p, () => { const l = document.querySelector('#load svg'); return l && !l.getAnimations({ subtree: true }).length && l.querySelector('.eye').getBoundingClientRect().width > 20; }));
+    await p.close();
+  },
   async paper() {
     const p = await open(1440, 860);
     await go(p, 4, 2600);
@@ -310,7 +341,7 @@ const TESTS = {
     for (const i of [4.75, 4.83, 5]) {
       await go(p, i);
       const edge = () => p.evaluate(() => {
-        const c = document.querySelector('#ink'), k = c.width / innerWidth, y = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--g')) - 20;
+        const c = document.querySelector('#ink'), k = c.width / innerWidth, y = innerHeight - 104;
         const row = c.getContext('2d').getImageData(0, y * k, c.width, 1).data;
         return Math.round(row.findLastIndex((v, n) => n % 4 === 3 && v > 128) / 4 / k);
       });
