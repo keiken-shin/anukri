@@ -122,6 +122,30 @@ Planned for 2026-12-31, and marked as early.
 - R1.17 Measure several people at once on a team's real server. **open, needs the server.**
   On one 24 GB card, Ollama answered three people one after another: the first words came after 0.9, 5 and 10 seconds.
 
+## Ideas for after 0.2.0
+
+Looked at on 2026-12-28. None of them is decided, except where it says so. The order is a proposal.
+
+- T11.1 Programs of a linked folder ran without a question. **mended 2026-12-28, for 0.1.9.**
+  With "Can edit" on, `cargo test`, `npm run ...` and others started the code of the folder, with all rights of the person. The tests after "Apply to my files" did the same. Now the first one in each chat asks, and the yes is for that chat and that folder only. `git config`, `branch`, `tag` and `worktree` ask each time, and so do git flags that write a file, start a program or read outside the folder.
+  `node scripts/e2e/folder-code.mjs` tests it in the real app. Still open: after a yes, the code is not held back by anything (T11.2). And the settings inside a `.git` folder from a stranger can name a program that git itself starts, also when Anukri only makes its copy.
+- T11.2 A closed box for programs. **open, not decided.** It is a part of Anukri and not a plugin, because plugins need it.
+  First candidate: Microsoft Execution Containers (`mxc-sdk`, a Rust library, MIT). It is a preview, and its pages do not say if Windows Home has it. Try it on Windows 11 Home first. Docker is one more program to install, so it is not for people who are not technical.
+- T11.3 Skills: a saved way to do one job, which a person picks or the model gets only when it is needed. **open, not decided.**
+  Use the open format `SKILL.md`. Text only at first, no programs in it. Instructions for a workspace, personas and a default persona are there already. Measure if the small models pick the right skill by themselves.
+- T11.4 For readers: mark a passage, write a note beside it, and get a short briefing. **open, not decided.** Marks and notes belong in the file panel. The briefing is a skill (T11.3).
+- T11.5 The promise about privacy, when cloud models come (T9.89). **open, not decided.**
+  Proposal: "You see what leaves, and you decide." Local stays the default, and a workspace can be locked so that it never uses a cloud model. An `https` address with a key can be typed in today, so a cloud server that speaks the OpenAI format may work already. Not tried.
+- T11.6 Plugins that bring a program, through MCP (T9.84). **open, not decided.** Needs T11.2 first.
+- T11.7 A library of skills and plugins in a repository of its own. **open, not decided.** Skills first. Only what the maker has read gets in, and each entry has a checksum.
+- T11.8 Measure lengths in a photo. **open, not decided.** Good as the first plugin.
+  One photo has no size in it, so the person gives one known length. It is right only on the flat face where that length is. The person can move each point, and the lines can be saved as SVG.
+- T11.9 Help for bug bounty work. **open, not decided.** Ask the friend who had the idea what is missing. Needs T11.2 first.
+- T11.10 3D objects with Blender. **open, not decided. Somebody asked for it:** a 3D artist who tried Anukri and lets another agent (Antigravity) make Blender files and save them in other formats.
+  Blender can run a script without its window (`blender --background --python`), so Anukri does not need a big new part. First a trial: can our models write a script that makes a useful object? Not measured. Not tried either: if a `.blend` file comes back from the scratch copy. As a finished feature it needs T11.2, because the script can do everything on the computer.
+  As a finished feature it is a plugin through MCP (T11.6): there are MCP servers for Blender already, and they work in the open Blender window. The trial goes without MCP, because in both ways the model writes the script, and that is the part we do not know.
+- T11.11 Packs for other artists and for builders. **open, not decided.** After T11.7, and only when somebody asks for one.
+
 ## Left out on purpose
 
 - R1.9 WebView2 opens one connection to Microsoft at start. No app setting stops it. The [setup guide](setup-guide.md#what-leaves-the-pc) explains it.
@@ -133,7 +157,7 @@ Planned for 2026-12-31, and marked as early.
 - T9.11 The app identifier `com.anukri.app` ends in `.app`, which is a problem only on macOS. Changing it moves everyone's data folder. Decide when a macOS build is made.
 - T9.17 The code map does not list who calls what. `grep_files` answers that, and a wrong link is worse than none.
 - Computer use (the model moves the mouse). Small local models are not reliable enough for it, and a wrong click does harm.
-- A free terminal for the model. It has no shell, on purpose (`permission.rs`). In a linked folder it runs programs in a copy, and asks first.
+- A free terminal for the model. It has no shell, on purpose (`permission.rs`). In a linked folder it runs programs in a copy. It asks before the first test or build in each chat (T11.1).
 - Reading handwriting in Indian scripts. No model we tried can do it ([model tests](model-tests.md)).
 - Dropped for good: driving other companies' agents, choosing between them, and scoring them.
 - Dropped for good: Unlimited-SVG. It turns a picture into lines, and does not draw from words.
