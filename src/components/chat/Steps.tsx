@@ -295,6 +295,9 @@ export function Steps({
     if (!working) setOpen(false);
   }, [working]);
 
+  const last = events[events.length - 1];
+  // A call without its result is still asking or working, so it is not done.
+  const doing = working && last?.type === 'tool_call' ? last.calls[last.results.length] : undefined;
   const names = events.flatMap((e) => (e.type === 'tool_call' ? e.calls.map((c) => c?.function?.name ?? '') : e.type === 'tool_result' ? [e.name ?? ''] : []));
 
   return (
@@ -305,7 +308,7 @@ export function Steps({
           className="group/steps -ml-1.5 h-8 max-w-full justify-start gap-1.5 px-1.5 text-sm font-normal text-muted-foreground has-[>svg]:px-1.5"
         >
           <ChevronRight className="size-3.5 transition-transform group-data-[state=open]/steps:rotate-90" />
-          <span className="truncate">{whatWasDone(names)}</span>
+          <span className="truncate">{doing ? toolDoing(doing?.function?.name ?? null) : whatWasDone(names)}</span>
           {time && <span className="shrink-0 text-xs tabular-nums opacity-70">{time}</span>}
         </Button>
       </CollapsibleTrigger>

@@ -85,7 +85,8 @@ export function AssistantMessageGroup({
   (messages ?? []).forEach((msg) => {
     if (msg.role === 'tool') {
       const anyMsg = msg as any;
-      const parentCall = events.find((e): e is Extract<StepEvent, { type: 'tool_call' }> => e.type === 'tool_call' && e.calls.some((tc: any) => tc.id === msg.tool_call_id));
+      // The newest one: a server without ids for its calls leaves both empty.
+      const parentCall = [...events].reverse().find((e): e is Extract<StepEvent, { type: 'tool_call' }> => e.type === 'tool_call' && e.calls.some((tc: any) => (tc.id ?? null) === (msg.tool_call_id ?? null)));
       if (parentCall) {
         parentCall.results.push({ content: msg.content, tool_call_id: msg.tool_call_id, name: anyMsg.name });
       } else {
