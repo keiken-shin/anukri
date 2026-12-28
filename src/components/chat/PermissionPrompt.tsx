@@ -3,6 +3,10 @@ import { ShieldQuestion } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { useRunStore, type PermissionRequest } from '@/stores/runStore';
 
+/** What a yes to the code of a folder means. The changes card asks it too. */
+export const FOLDER_CODE =
+  'This runs code from the folder, and that code can do all that you can do on this computer. Allow it only if you trust the folder. Then Anukri does not ask about its tests and builds again in this chat.';
+
 /**
  * The question a run stops on before it changes anything.
  *
@@ -50,7 +54,7 @@ export function PermissionPrompt({
           <div className="min-w-0 flex-1">
             <p className="text-sm font-medium text-foreground">{request.summary}?</p>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              Nothing has changed in your files yet.
+              {request.once ? FOLDER_CODE : 'Nothing has changed in your files yet.'}
             </p>
 
             <pre

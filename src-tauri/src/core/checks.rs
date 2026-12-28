@@ -6,11 +6,13 @@
 //! invents `npm run check`, watches it fail, and burns two steps finding out
 //! what every person who works on the project already knows.
 //!
-//! Only commands the permission gate already allows are emitted. A suggestion
-//! that makes the app stop and ask would turn a helpful hint into an
-//! interruption, so the two lists are kept in step on purpose: see the test at
-//! the bottom of this file, which checks exactly that.
+//! Only commands that the permission gate asks about once in a chat are
+//! emitted. A suggestion that makes the app stop and ask each time would turn a
+//! helpful hint into an interruption, so the two lists are kept in step on
+//! purpose: see the test at the bottom of this file, which checks exactly that.
 
+use crate::core::approval::ApprovalDesk;
+use crate::core::permission::Decision;
 use serde::Serialize;
 use std::path::Path;
 use std::time::Duration;
@@ -104,9 +106,27 @@ fn only_look(command: &str) -> bool {
     matches!(command, "npm run typecheck" | "npm test" | "cargo test" | "pytest")
 }
 
-async fn run_all(root: &Path) -> Vec<CheckResult> {
+/// What came of asking for the checks.
+#[derive(Debug, Default, Serialize)]
+pub struct Checked {
+    /// The checks that wait for a yes. They run code of the folder, and nobody
+    /// allowed that in this chat yet (T11.1).
+    pub asks: Vec<String>,
+    pub results: Vec<CheckResult>,
+}
+
+/// Run the checks that only look, if this chat may run the code of the folder.
+async fn run_trusted(desk: &ApprovalDesk, session_id: &str, root: &Path) -> Checked {
+    let commands: Vec<String> = detect(root).into_iter().filter(|c| only_look(c)).collect();
+    if desk.after_trust(Decision::AskOnce, session_id, Some(root)) != Decision::Allow {
+        return Checked { asks: commands, results: vec![] };
+    }
+    Checked { asks: vec![], results: run_all(root, commands).await }
+}
+
+async fn run_all(root: &Path, commands: Vec<String>) -> Vec<CheckResult> {
     let mut out = Vec::new();
-    for command in detect(root).into_iter().filter(|c| only_look(c)) {
+    for command in commands {
         let mut words = command.split(' ').map(String::from);
         let program = words.next().unwrap_or_default();
         let args: Vec<String> = words.collect();
@@ -124,24 +144,38 @@ async fn run_all(root: &Path) -> Vec<CheckResult> {
 /// In the project, not in the scratch copy: the copy has no `node_modules`
 /// and no build cache, so there a check fails for reasons that have nothing
 /// to do with the change.
+///
+/// `allow` is the person's yes to the code of this folder, for this chat.
 #[tauri::command]
-pub async fn run_project_checks(run_id: String, app: tauri::AppHandle) -> Result<Vec<CheckResult>, String> {
+pub async fn run_project_checks(run_id: String, allow: bool, app: tauri::AppHandle) -> Result<Checked, String> {
+    use tauri::Manager;
     let root = crate::core::worktree::project_of_run(&app, &run_id)?;
-    let results = run_all(&root).await;
-    let db = <tauri::AppHandle as tauri::Manager<_>>::state::<crate::db::Database>(&app);
+    let db = app.state::<crate::db::Database>();
+    let session_id: String = {
+        let conn = db.conn.lock().map_err(|e| e.to_string())?;
+        conn.query_row("SELECT session_id FROM runs WHERE id = ?1", [&run_id], |r| r.get(0)).map_err(|e| e.to_string())?
+    };
+    let desk = app.state::<ApprovalDesk>();
+    if allow {
+        desk.trust(&session_id, &root);
+    }
+    let checked = run_trusted(&desk, &session_id, &root).await;
+    if !checked.asks.is_empty() {
+        return Ok(checked);
+    }
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     conn.execute(
         "UPDATE runs SET checks = ?2 WHERE id = ?1",
-        rusqlite::params![run_id, serde_json::to_string(&results).map_err(|e| e.to_string())?],
+        rusqlite::params![run_id, serde_json::to_string(&checked.results).map_err(|e| e.to_string())?],
     )
     .map_err(|e| e.to_string())?;
-    Ok(results)
+    Ok(checked)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::permission::{judge_command, parse_command, Decision};
+    use crate::core::permission::{judge_command, parse_command};
     use std::fs;
     use std::path::PathBuf;
 
@@ -166,14 +200,22 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn runs_the_checks_that_only_look() {
+    async fn runs_the_checks_that_only_look_and_only_after_a_yes() {
         let dir = TempDir::new("run");
         fs::write(
             dir.path().join("package.json"),
-            r#"{"scripts": {"typecheck": "node -e process.exit(1)", "test": "node -e 0", "build": "node -e 0", "lint": "node -e 0"}}"#,
+            r#"{"scripts": {"typecheck": "node -e process.exit(1)", "test": "node -e require('fs').writeFileSync('ran','')", "build": "node -e 0", "lint": "node -e 0"}}"#,
         )
         .unwrap();
-        let got: Vec<_> = run_all(dir.path()).await.into_iter().map(|c| (c.command, c.ok)).collect();
+        let desk = ApprovalDesk::default();
+        let before = run_trusted(&desk, "chat", dir.path()).await;
+        assert_eq!(before.asks, ["npm run typecheck", "npm test"]);
+        assert!(before.results.is_empty() && !dir.path().join("ran").exists(), "it ran before the yes");
+
+        desk.trust("chat", dir.path());
+        let after = run_trusted(&desk, "chat", dir.path()).await;
+        assert!(after.asks.is_empty() && dir.path().join("ran").exists());
+        let got: Vec<_> = after.results.into_iter().map(|c| (c.command, c.ok)).collect();
         assert_eq!(got, vec![("npm run typecheck".to_string(), false), ("npm test".to_string(), true)]);
     }
 
@@ -256,7 +298,7 @@ mod tests {
     }
 
     #[test]
-    fn every_suggested_command_is_one_the_gate_already_allows() {
+    fn every_suggested_command_is_one_the_gate_asks_about_only_once() {
         // If these two lists drift apart, the app starts asking permission for
         // the very commands it told the model to run, twenty times a run. The
         // check belongs here, where a new suggestion is added.
@@ -279,8 +321,8 @@ mod tests {
             let parsed = parse_command(c).unwrap_or_else(|e| panic!("{c}: {e}"));
             assert_eq!(
                 judge_command(&parsed),
-                Decision::Allow,
-                "the gate would interrupt for a command we suggested: {c}"
+                Decision::AskOnce,
+                "the gate would interrupt each time for a command we suggested: {c}"
             );
         }
     }

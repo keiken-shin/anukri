@@ -197,6 +197,7 @@ Link a folder to a workspace, and its files are read where they are. "Sync now" 
 You choose what Anukri may do there: **Read only** or **Can edit**.
 With "Can edit", the change is made in a copy first. You see the difference and say yes or no. Only then your file changes.
 Commands run without a shell. Some are allowed, some ask first, and some never run.
+Tests and builds run code that lies in the folder, so Anukri asks before the first one in each chat. Say yes only for a folder that you trust.
 
 Videos in a linked folder are left out, because reading a folder of them can take hours.
 

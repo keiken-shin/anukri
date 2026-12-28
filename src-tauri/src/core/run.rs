@@ -874,10 +874,16 @@ async fn drive(
                 // `Ask` stops the run here until the person answers. The run
                 // makes no progress while it waits, which is the point: an
                 // approval the loop does not actually wait for is theatre.
-                match permission::judge_tool(&name, &args) {
+                let folder = worktree::project_of_run(&app, &run_id).ok();
+                let decision = app.state::<approval::ApprovalDesk>().after_trust(
+                    permission::judge_tool(&name, &args),
+                    &input.session_id,
+                    folder.as_deref(),
+                );
+                match decision {
                     permission::Decision::Allow => run_tool(&cancel, &name, &args, &ctx, db).await,
                     permission::Decision::Refuse(why) => json!({ "error": why }),
-                    permission::Decision::Ask => {
+                    permission::Decision::Ask | permission::Decision::AskOnce => {
                         let req = approval::describe(&name, &args);
                         // The State is dropped before the await: nothing from
                         // the app handle is held while the run is parked.
@@ -893,6 +899,7 @@ async fn drive(
                                 tool_name: req.tool_name.clone(),
                                 summary: req.summary.clone(),
                                 detail: req.detail.clone(),
+                                once: req.once,
                             },
                         );
 
@@ -909,6 +916,10 @@ async fn drive(
                                 allowed,
                             },
                         );
+
+                        if let (true, true, Some(folder)) = (allowed, req.once, &folder) {
+                            app.state::<approval::ApprovalDesk>().trust(&input.session_id, folder);
+                        }
 
                         if allowed {
                             run_tool(&cancel, &name, &args, &ctx, db).await

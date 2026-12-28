@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight, CircleCheck, FileDiff, TriangleAlert, X } fr
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { CheckResults, type CheckResult } from './CheckResults';
+import { FOLDER_CODE } from './PermissionPrompt';
 import { DiffView } from './DiffView';
 
 interface FileChange {
@@ -49,8 +50,14 @@ function countsInWords(f: FileChange): string {
  * the project in a state nobody chose, so it is replaced by the reason.
  *
  * After "Apply" the folder's own checks run (T9.18), and the card stays to
- * say what they found.
+ * say what they found. They are code of the folder, so the card asks first when
+ * this chat has no yes for that yet (T11.1).
  */
+interface Checked {
+  asks: string[];
+  results: CheckResult[];
+}
+
 export function ChangesReview({ runId, onChecked }: { runId: string; onChecked: () => void }) {
   const [set, setSet] = useState<ChangeSet | null>(null);
   const [open, setOpen] = useState(false);
@@ -58,7 +65,7 @@ export function ChangesReview({ runId, onChecked }: { runId: string; onChecked: 
   const [gone, setGone] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   // Null until the changes are applied; 'running' while the checks work.
-  const [checks, setChecks] = useState<CheckResult[] | 'running' | null>(null);
+  const [checks, setChecks] = useState<Checked | 'running' | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -78,6 +85,12 @@ export function ChangesReview({ runId, onChecked }: { runId: string; onChecked: 
 
   if (gone || !set || !set.has_changes) return null;
 
+  const check = async (allow: boolean) => {
+    setChecks('running');
+    setChecks(await invoke<Checked>('run_project_checks', { runId, allow }).catch(() => ({ asks: [], results: [] })));
+    onChecked();
+  };
+
   const act = async (what: 'apply' | 'discard') => {
     setBusy(what);
     setFailure(null);
@@ -88,10 +101,7 @@ export function ChangesReview({ runId, onChecked }: { runId: string; onChecked: 
         toast('Changes thrown away', { description: 'Your files are as they were.' });
         return;
       }
-      setChecks('running');
-      const results = await invoke<CheckResult[]>('run_project_checks', { runId }).catch(() => []);
-      setChecks(results);
-      onChecked();
+      await check(false);
     } catch (e) {
       setFailure(String(e));
     } finally {
@@ -112,13 +122,24 @@ export function ChangesReview({ runId, onChecked }: { runId: string; onChecked: 
             <p className="mt-0.5 text-xs text-muted-foreground" role="status">
               {checks === 'running'
                 ? "Running the folder's own checks..."
-                : checks.length === 0
-                  ? 'Nothing is committed. This folder has no checks to run.'
-                  : "Nothing is committed. The folder's own checks said:"}
+                : checks.asks.length > 0
+                  ? "Nothing is committed. Run the folder's own checks?"
+                  : checks.results.length === 0
+                    ? 'Nothing is committed. This folder has no checks to run.'
+                    : "Nothing is committed. The folder's own checks said:"}
             </p>
-            {checks !== 'running' && checks.length > 0 && (
+            {checks !== 'running' && checks.asks.length > 0 && (
+              <>
+                <p className="mt-0.5 text-xs text-muted-foreground">{FOLDER_CODE}</p>
+                <pre className="mt-3 rounded-md bg-muted/60 px-3 py-2 font-mono text-xs whitespace-pre-wrap">{checks.asks.join('\n')}</pre>
+                <Button size="sm" className="mt-3" onClick={() => void check(true)}>
+                  Run the checks
+                </Button>
+              </>
+            )}
+            {checks !== 'running' && checks.results.length > 0 && (
               <div className="mt-2">
-                <CheckResults checks={checks} />
+                <CheckResults checks={checks.results} />
               </div>
             )}
           </div>

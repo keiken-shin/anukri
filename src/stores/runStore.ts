@@ -51,6 +51,8 @@ export interface PermissionRequest {
   summary: string;
   /** Exactly what happens on yes. */
   detail: string;
+  /** It runs code of the folder, and a yes counts for the rest of this chat. */
+  once: boolean;
 }
 
 export interface SectionReport {
@@ -111,6 +113,7 @@ type RunEvent =
       tool_name: string;
       summary: string;
       detail: string;
+      once: boolean;
     }
   | { kind: 'permission_resolved'; run_id: string; idx: number; request_id: string; allowed: boolean }
   | { kind: 'message_saved'; run_id: string; message_id: string; role: string }
@@ -328,6 +331,7 @@ export const useRunStore = create<RunStore>((set, get) => ({
                   toolName: event.tool_name,
                   summary: event.summary,
                   detail: event.detail,
+                  once: event.once,
                 },
               },
             },
@@ -478,6 +482,7 @@ export const useRunStore = create<RunStore>((set, get) => ({
           tool_name: string;
           summary: string;
           detail: string;
+          once: boolean;
         }[]
       >('pending_permissions').catch(() => []);
 
@@ -497,6 +502,7 @@ export const useRunStore = create<RunStore>((set, get) => ({
                   toolName: q.tool_name,
                   summary: q.summary,
                   detail: q.detail,
+                  once: q.once,
                 },
               },
             },

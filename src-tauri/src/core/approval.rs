@@ -11,9 +11,12 @@
 //! wrong ends in the change not happening, which is the only safe direction
 //! for a default to point.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tokio::sync::oneshot;
+
+use crate::core::permission::{self, Decision};
 
 /// What the person is being asked about.
 #[derive(Debug, Clone)]
@@ -25,6 +28,8 @@ pub struct Request {
     /// The exact thing that will happen if they say yes: the command as it
     /// will be spawned, or the file that will be written.
     pub detail: String,
+    /// A yes also counts for the next commands of this kind in the chat.
+    pub once: bool,
 }
 
 /// One question, as the desk holds it.
@@ -44,15 +49,36 @@ pub struct PendingView {
     pub tool_name: String,
     pub summary: String,
     pub detail: String,
+    pub once: bool,
 }
 
 /// The questions currently waiting for an answer.
 #[derive(Default)]
 pub struct ApprovalDesk {
     waiting: Mutex<HashMap<String, Open>>,
+    /// The chats that may run the code of their folder, each with that folder:
+    /// a yes for one folder is not a yes for the next one. Not kept when the
+    /// app closes.
+    trusted: Mutex<HashSet<(String, PathBuf)>>,
 }
 
 impl ApprovalDesk {
+    /// The person said that this chat may run the code of this folder.
+    pub fn trust(&self, session_id: &str, folder: &Path) {
+        if let Ok(mut set) = self.trusted.lock() {
+            set.insert((session_id.to_string(), folder.to_path_buf()));
+        }
+    }
+
+    /// What is left to ask, once an earlier yes in this chat is counted. Not
+    /// knowing the folder is the same as not trusting it.
+    pub fn after_trust(&self, decision: Decision, session_id: &str, folder: Option<&Path>) -> Decision {
+        let trusted = folder.is_some_and(|f| {
+            self.trusted.lock().is_ok_and(|set| set.contains(&(session_id.to_string(), f.to_path_buf())))
+        });
+        if decision == Decision::AskOnce && trusted { Decision::Allow } else { decision }
+    }
+
     /// Put a question up and get the channel its answer will arrive on.
     ///
     /// The question itself is kept, not just the channel, so that a window
@@ -94,6 +120,7 @@ impl ApprovalDesk {
                         tool_name: o.request.tool_name.clone(),
                         summary: o.request.summary.clone(),
                         detail: o.request.detail.clone(),
+                        once: o.request.once,
                     })
                     .collect()
             })
@@ -168,11 +195,37 @@ pub fn describe(tool_name: &str, args: &serde_json::Value) -> Request {
         tool_name: tool_name.to_string(),
         summary,
         detail,
+        once: permission::judge_tool(tool_name, args) == Decision::AskOnce,
     }
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_yes_to_the_code_of_a_folder_counts_for_this_chat_and_this_folder_only() {
+        let desk = ApprovalDesk::default();
+        let (mine, other) = (Path::new("C:/mine"), Path::new("C:/other"));
+        let left = |chat: &str, folder| desk.after_trust(Decision::AskOnce, chat, folder);
+        assert_eq!(left("chat", Some(mine)), Decision::AskOnce, "asked before any yes");
+
+        desk.trust("chat", mine);
+        assert_eq!(left("chat", Some(mine)), Decision::Allow);
+        assert_eq!(left("chat", Some(other)), Decision::AskOnce);
+        assert_eq!(left("another chat", Some(mine)), Decision::AskOnce);
+        assert_eq!(left("chat", None), Decision::AskOnce);
+        // It opens nothing else.
+        assert_eq!(desk.after_trust(Decision::Ask, "chat", Some(mine)), Decision::Ask);
+        let never = Decision::refuse("no");
+        assert_eq!(desk.after_trust(never.clone(), "chat", Some(mine)), never);
+    }
+
+    #[test]
+    fn the_question_says_if_one_yes_is_enough() {
+        assert!(describe("run_command", &json!({"command": "cargo test"})).once);
+        assert!(!describe("run_command", &json!({"command": "git push"})).once);
+        assert!(!describe("write_file", &json!({"path": "a", "content": "b"})).once);
+    }
+
     use super::*;
     use serde_json::json;
 

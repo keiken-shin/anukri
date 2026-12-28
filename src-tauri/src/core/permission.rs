@@ -16,11 +16,13 @@
 //! refused rather than quietly run as literal text, because a model writing
 //! `foo | bar` meant a pipe and should be told it cannot have one.
 //!
-//! **2. Allowed means "the work this app exists to do".** Reading the
-//! repository's own history, and building and testing the project in its own
-//! worktree. Everything else asks. The list is short on purpose: every entry
-//! is something a person would be annoyed to be asked about twenty times in
-//! one run.
+//! **2. Only reading is free.** Reading the repository's own history runs
+//! without a question. Building and testing the project runs code that lies in
+//! the folder, with all the rights of the person: the worktree keeps their
+//! files safe from the model, not their computer from the folder. So the
+//! first such command in a chat asks, and the ones after it do not, because
+//! nobody wants to be asked twenty times in one run (T11.1). Everything else
+//! asks each time.
 //!
 //! **3. Some things never run, however the question is phrased.** A shell, a
 //! downloader, anything that reaches the network or another machine, and
@@ -38,6 +40,9 @@ pub enum Decision {
     Allow,
     /// Stop the run, show the person what is being asked, and wait.
     Ask,
+    /// It runs code of the folder. Ask, unless the person said yes to that in
+    /// this chat already.
+    AskOnce,
     /// Do not run it, and tell the model why in words it can act on.
     Refuse(String),
 }
@@ -188,7 +193,8 @@ const NEVER: &[(&str, &str)] = &[
     ("at", "a way to run things later, outside this app"),
 ];
 
-/// Programs that may run without asking, and which of their subcommands.
+/// Programs that may run, and which of their subcommands. `READS` run without
+/// a question, and the others once the person trusts the folder.
 ///
 /// `None` means every use of that program is allowed. A list means only those
 /// first arguments are, which is how the read-only half of git is separated
@@ -197,8 +203,7 @@ const ALLOWED: &[(&str, Option<&[&str]>)] = &[
     (
         "git",
         Some(&[
-            "status", "diff", "log", "show", "branch", "ls-files", "rev-parse", "blame",
-            "describe", "shortlog", "tag", "config", "worktree",
+            "status", "diff", "log", "show", "ls-files", "rev-parse", "blame", "describe", "shortlog",
         ]),
     ),
     ("cargo", Some(&["check", "clippy", "test", "build", "fmt", "tree", "metadata"])),
@@ -212,13 +217,22 @@ const ALLOWED: &[(&str, Option<&[&str]>)] = &[
     ("mypy", None),
 ];
 
-/// Git subcommands that reach a remote or rewrite history. These ask even
+/// The programs above that only read. All the others start code that the
+/// folder brings: a test, a build script, a plugin of the checker, or the
+/// compiler that its settings name.
+const READS: &[&str] = &["git", "node"];
+
+/// Flags with which a reading git command writes a file, starts a program or
+/// reads outside the folder. Git takes the start of a flag for the whole.
+const GIT_FLAGS_ASK: &[&str] = &["--ou", "--ext", "--no-in"];
+
+/// Git subcommands that reach a remote, rewrite history or change settings. These ask even
 /// though `git` is on the allowed list, because the allowed list exists for
 /// reading the repository, not for changing what other people will see.
 const GIT_ASK: &[&str] = &[
     "push", "pull", "fetch", "clone", "remote", "reset", "rebase", "merge", "cherry-pick",
     "revert", "clean", "checkout", "switch", "restore", "commit", "am", "apply", "stash",
-    "submodule", "gc", "prune", "filter-branch",
+    "submodule", "gc", "prune", "filter-branch", "config", "branch", "tag", "worktree",
 ];
 
 fn lower(s: &str) -> String {
@@ -266,9 +280,13 @@ pub fn judge_command(cmd: &ParsedCommand) -> Decision {
         return Decision::Ask;
     };
 
+    let yes = if READS.contains(&key.as_str()) { Decision::Allow } else { Decision::AskOnce };
     let Some(subs) = subs else {
-        return Decision::Allow;
+        return yes;
     };
+    if key == "git" && cmd.args.iter().any(|a| GIT_FLAGS_ASK.iter().any(|f| a.starts_with(f))) {
+        return Decision::Ask;
+    }
 
     // The first argument that is not a flag is the subcommand.
     let sub = cmd
@@ -281,7 +299,7 @@ pub fn judge_command(cmd: &ParsedCommand) -> Decision {
     match sub {
         None => Decision::Ask,
         Some(s) if key == "git" && GIT_ASK.contains(&s.as_str()) => Decision::Ask,
-        Some(s) if subs.contains(&s.as_str()) => Decision::Allow,
+        Some(s) if subs.contains(&s.as_str()) => yes,
         Some(_) => Decision::Ask,
     }
 }
@@ -443,12 +461,7 @@ mod tests {
             "git diff --stat",
             "git log -n 5",
             "git ls-files",
-            "cargo check",
-            "cargo clippy --all-targets",
-            "cargo test",
-            "npm test",
-            "npm run build",
-            "npx tsc --noEmit",
+            "node --version",
         ] {
             assert_eq!(judge(ok), Decision::Allow, "should not have asked: {}", ok);
         }
@@ -484,7 +497,7 @@ mod tests {
 
     #[test]
     fn a_flag_before_the_subcommand_is_skipped() {
-        assert_eq!(judge("cargo --quiet test"), Decision::Allow);
+        assert_eq!(judge("cargo --quiet test"), Decision::AskOnce);
         assert_eq!(judge("git --no-pager log"), Decision::Allow);
     }
 
@@ -492,6 +505,38 @@ mod tests {
     fn a_bare_allowed_program_with_no_subcommand_asks() {
         assert_eq!(judge("git"), Decision::Ask);
         assert_eq!(judge("cargo"), Decision::Ask);
+    }
+
+    // ── the code of the folder (T11.1) ────────────────────────────────────
+
+    #[test]
+    fn code_from_the_folder_never_runs_without_a_question() {
+        // Each of these runs what the folder says: a test, a build script, a
+        // plugin of the checker. In a folder from a stranger that is their code.
+        for cmd in [
+            "cargo test", "cargo check", "cargo metadata", "npm test", "npm run build", "npx tsc --noEmit", "tsc", "pytest",
+            "mypy .", "ruff check", "rustc --version", "cargo --quiet test",
+        ] {
+            assert_eq!(judge(cmd), Decision::AskOnce, "should ask once: {}", cmd);
+        }
+    }
+
+    #[test]
+    fn git_that_can_change_or_start_something_asks() {
+        // The scratch copy shares its settings with the real repository, and
+        // one of them names a program that the next `git status` starts.
+        for cmd in [
+            "git config core.fsmonitor calc.exe",
+            "git branch -D main",
+            "git tag -d v1",
+            "git worktree remove x",
+            "git diff --output=C:/somewhere/file.txt",
+            "git log --outp=x",
+            "git diff --ext-diff",
+            "git diff --no-index a C:/secret.txt",
+        ] {
+            assert_eq!(judge(cmd), Decision::Ask, "should have asked: {}", cmd);
+        }
     }
 
     // ── the tool gate ─────────────────────────────────────────────────────
@@ -515,7 +560,7 @@ mod tests {
     fn run_command_is_judged_by_its_command() {
         assert_eq!(
             judge_tool("run_command", &json!({"command": "cargo test"})),
-            Decision::Allow
+            Decision::AskOnce
         );
         assert_eq!(
             judge_tool("run_command", &json!({"command": "mkdir x"})),

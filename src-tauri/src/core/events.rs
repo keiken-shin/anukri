@@ -75,6 +75,8 @@ pub enum RunEvent {
         /// Exactly what will happen on yes: the command as it will be
         /// spawned, or the text that will be replaced.
         detail: String,
+        /// A yes also counts for the next commands of this kind in the chat.
+        once: bool,
     },
     /// The question has gone away, because it was answered or because the run
     /// stopped. `allowed` is false in every case except a clear yes.

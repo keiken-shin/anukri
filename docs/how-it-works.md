@@ -85,6 +85,7 @@ An incognito chat reads and writes neither, and it is deleted when it ends, when
 **A person's files.** The model edits a scratch copy (a git worktree), never the real folder.
 The person sees the difference and says yes or no. After a yes, the project's own tests run.
 Commands run without a shell. Some are allowed, some ask, and some never run.
+Tests and builds run code of the folder with all rights of the person, because the scratch copy is not a closed box. So the first one in a chat asks, also the tests after a change was applied. That yes is for this chat and this folder, and it ends when the app closes (`ApprovalDesk::trust`).
 
 **Model-written pages** run on their own origin, with no way to the network or to the app.
 
