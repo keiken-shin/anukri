@@ -41,6 +41,7 @@ pub mod looks;
 pub mod naming;
 pub mod open;
 pub mod permission;
+pub mod proofread;
 pub mod provider;
 pub mod recap;
 pub mod run;

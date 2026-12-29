@@ -813,9 +813,9 @@ fn keyword_scores(cands: &[Candidate], question: &str) -> Vec<f32> {
 /// At most `per_file` pieces come from one file while others are waiting, so
 /// one long document cannot crowd out the rest; leftover places are then
 /// filled from the best of what remains.
-pub fn rank(cands: Vec<Candidate>, query: &[f32], question: &str, k: usize, per_file: usize, min_score: f32) -> Vec<Hit> {
+pub fn rank(cands: &[Candidate], query: &[f32], question: &str, k: usize, per_file: usize, min_score: f32) -> Vec<Hit> {
     const RRF_K: f32 = 60.0;
-    let keyword = keyword_scores(&cands, question);
+    let keyword = keyword_scores(cands, question);
     let semantic: Vec<f32> = cands.iter().map(|c| cosine(query, &c.vector)).collect();
 
     let order = |scores: &[f32]| {
@@ -851,14 +851,10 @@ pub fn rank(cands: Vec<Candidate>, query: &[f32], question: &str, k: usize, per_
     // The cap decides which pieces go in, not their order: best first, so
     // that when the prompt is short of room the weakest are the ones cut.
     picked.sort_by(|a, b| b.0.total_cmp(&a.0));
-    let picked: Vec<usize> = picked.into_iter().map(|(_, i)| i).collect();
-    let mut cands: Vec<Option<Candidate>> = cands.into_iter().map(Some).collect();
     picked
         .into_iter()
-        .map(|i| {
-            let c = cands[i].take().expect("each piece is picked once");
-            Hit { n: 0, object_id: c.object_id, file: c.file, page: c.page, heading: c.heading, text: c.text }
-        })
+        .map(|(_, i)| &cands[i])
+        .map(|c| Hit { n: 0, object_id: c.object_id.clone(), file: c.file.clone(), page: c.page, heading: c.heading.clone(), text: c.text.clone() })
         .collect()
 }
 
@@ -936,7 +932,30 @@ pub async fn retrieve(
     }
     let q = crate::core::jobs::embed(endpoint, &model, &[query_text(question)]).await?;
     let q = q.into_iter().next().ok_or("The embedding model returned nothing.")?;
-    Ok(Some(rank(cands, &q, question, k, k.div_ceil(2).max(1), MIN_SCORE)))
+    Ok(Some(rank(&cands, &q, question, k, k.div_ceil(2).max(1), MIN_SCORE)))
+}
+
+/// The passages of a workspace that are about any of these sentences, each one
+/// once. The files that go into a chat whole are searched too.
+pub async fn retrieve_all(db: &Database, workspace: &str, sentences: &[String], k: usize) -> Result<Vec<Hit>, String> {
+    let (model, owners) = (embed_model(db), [workspace.to_string()]);
+    let cands = candidates(db, &Scope { owners: &owners, embed_model: &model, automatic: false });
+    if cands.is_empty() {
+        return Err("This workspace has no files that can be searched. Add your files on its Sources tab first.".into());
+    }
+    let mut out: Vec<Hit> = Vec::new();
+    for batch in sentences.chunks(EMBED_BATCH) {
+        let texts: Vec<String> = batch.iter().map(|s| query_text(s)).collect();
+        let vectors = crate::core::jobs::embed(&endpoint(db), &model, &texts).await?;
+        for (s, v) in batch.iter().zip(&vectors) {
+            for h in rank(&cands, v, s, k, k, MIN_SCORE) {
+                if !out.iter().any(|o| o.object_id == h.object_id && o.page == h.page && o.text == h.text) {
+                    out.push(h);
+                }
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// A file that goes into the prompt whole, as its sources: one for each page.
@@ -1659,7 +1678,7 @@ pub fn sync_all_folders(app: &tauri::AppHandle) {
 
 #[cfg(test)]
 fn search(db: &Database, scope: &Scope, query: &[f32], k: usize, per_file: usize, min_score: f32) -> Vec<Hit> {
-    rank(candidates(db, scope), query, "", k, per_file, min_score)
+    rank(&candidates(db, scope), query, "", k, per_file, min_score)
 }
 
 /// How the model is told to cite, in the prompt and in every tool result.
@@ -1927,7 +1946,7 @@ mod tests {
         // the one with the answer is the only one that says "relief".
         let mut cands: Vec<Candidate> = (0..8).map(|i| cand(&format!("control valve step {}", i), [1.0, 0.0])).collect();
         cands.push(cand("the main relief valve is set to 330 bar", [0.6, 0.8]));
-        let hits = rank(cands, &[1.0, 0.0], "setting of the main relief valve", 3, 3, 0.35);
+        let hits = rank(&cands, &[1.0, 0.0], "setting of the main relief valve", 3, 3, 0.35);
         assert!(hits.iter().any(|h| h.text.contains("330 bar")), "{:?}", hits);
     }
 
@@ -1955,7 +1974,7 @@ mod tests {
             f.file = "filler.txt".into();
             cands.push(f);
         }
-        let hits = rank(cands, &[1.0, 0.0], "relief", 4, 2, 0.35);
+        let hits = rank(&cands, &[1.0, 0.0], "relief", 4, 2, 0.35);
         let order: Vec<&str> = hits.iter().map(|h| h.text.as_str()).collect();
         let valve = order.iter().position(|t| t.contains("330 bar")).unwrap();
         let note = order.iter().position(|t| *t == "unrelated note").unwrap();
@@ -1967,7 +1986,7 @@ mod tests {
         // "the" and "valve" are everywhere, so they say nothing; with no close
         // meaning either, an off-topic question gets no pieces at all.
         let cands: Vec<Candidate> = (0..8).map(|i| cand(&format!("the valve step {}", i), [0.0, 1.0])).collect();
-        assert!(rank(cands, &[1.0, 0.0], "what is the valve of France", 5, 5, 0.35).is_empty());
+        assert!(rank(&cands, &[1.0, 0.0], "what is the valve of France", 5, 5, 0.35).is_empty());
     }
 
     #[test]

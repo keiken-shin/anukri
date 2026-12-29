@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { IsolatedIcon, Settings, SharedIcon } from '@/components/icons';
 import { Nothing, Page, PageHeader } from '@/components/common/Page';
+import { CheckTextButton } from '@/components/drafts/CheckText';
 import { ChatsTab } from '@/components/workspace/ChatsTab';
 import { KnowledgeTab } from '@/components/workspace/KnowledgeTab';
 import { SettingsDialog } from '@/components/workspace/SettingsDialog';
@@ -47,10 +48,13 @@ export function WorkspacePage() {
         note={workspace.archived && 'Archived'}
         description={workspace.description}
         actions={
-          <Button variant="ghost" onClick={() => setSettings(true)} className="-mr-3 text-muted-foreground">
-            <Settings />
-            Settings
-          </Button>
+          <>
+            {files.length > 0 && <CheckTextButton workspaceId={id} variant="ghost" />}
+            <Button variant="ghost" onClick={() => setSettings(true)} className="-mr-3 text-muted-foreground">
+              <Settings />
+              Settings
+            </Button>
+          </>
         }
       />
       <Tabs value={tab} onValueChange={(v) => setParams({ tab: v }, { replace: true })} className="gap-0">

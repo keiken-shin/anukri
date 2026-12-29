@@ -61,7 +61,8 @@ export function DraftThumb({ draft, active }: { draft: Draft; active?: boolean }
         ) : (
           <Shrunk by={2.4} className="px-8 py-7">
             <div className="prose prose-sm max-w-none font-document text-[15px] text-paper-foreground">
-              <MarkdownRenderer content={draft.excerpt} />
+              {/* Too small to press, so the source marks are only noise. */}
+              <MarkdownRenderer content={draft.excerpt.replace(/ ?\[\d{1,3}\](?!\()/g, '')} />
             </div>
           </Shrunk>
         )}

@@ -258,6 +258,8 @@ pub fn run() {
             core::docs::get_documents,
             core::docs::sync_folder,
             core::docs::open_source,
+            core::cite::check_sources,
+            core::proofread::check_text,
             core::looks::file_look,
             core::looks::pdf_pages,
             core::looks::pdf_page,

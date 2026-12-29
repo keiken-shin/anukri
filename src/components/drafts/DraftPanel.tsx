@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { ChevronDown, Code2, Download, Eye, Maximize2, MessageSquareQuote, Minimize2, Pencil, Play, RotateCcw, X } from '@/components/icons';
@@ -15,6 +15,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { parseSources, withSourceList } from '@/components/chat/Citations';
+import { ProofPanel } from '@/components/chat/ProofPanel';
+import { SourceCheck, useSourceCheck } from '@/components/chat/SourceCheck';
 import { SaveAsWordButton, saveDocumentAs, saveTextAs } from '@/components/chat/SaveAnswerMenu';
 import { timeOf } from '@/components/chat/MessageBubbles';
 import { useDraftStore, type Draft, type DraftVersion } from '@/stores/draftStore';
@@ -139,7 +141,8 @@ export function DraftPanel() {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
       if (el && (el.isContentEditable || /^(input|textarea|select)$/i.test(el.tagName))) return;
-      if (e.key === 'Escape') {
+      // With a source open under the draft, Esc closes that one first.
+      if (e.key === 'Escape' && !e.defaultPrevented && !useUiStore.getState().proof) {
         e.preventDefault();
         closeDraft();
       }
@@ -150,6 +153,12 @@ export function DraftPanel() {
 
   const ready = !!open && !!draft && draft.id === open.id && versions.length > 0;
   const shownVersion = ready ? versions.find((v) => v.n === open!.n) ?? versions[0] : null;
+
+  // The person hands a draft on, so its numbers and quotations are looked up too.
+  const isDocument = !!draft && kindOf(draft.kind).save === 'document';
+  const check = useSourceCheck(isDocument ? shownVersion?.content ?? '' : '', shownVersion?.sources);
+  // The same list each time, or every mark is drawn again and again.
+  const sources = useMemo(() => (isDocument ? parseSources(shownVersion?.sources) : null), [isDocument, shownVersion?.sources]);
 
   const stopTyping = () => {
     if (id) unsaved.delete(id);
@@ -185,7 +194,7 @@ export function DraftPanel() {
     if (!draft || !shownVersion) return;
     if (typing !== null) return void saveTyped();
     if (kindOf(draft.kind).save === 'document') {
-      saveDocumentAs(withSourceList(shownVersion.content, parseSources(shownVersion.sources)), draft.title, 'docx');
+      saveDocumentAs(withSourceList(shownVersion.content, sources), draft.title, 'docx');
     } else if (isDiagram(draft)) {
       void saveDiagram(shownVersion.content, draft.title);
     } else {
@@ -201,7 +210,7 @@ export function DraftPanel() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-    // `save` reads only these three.
+    // `save` reads only these three; the sources come with the version.
   }, [draft, shownVersion, typing]);
 
   if (!ready || !draft || !shownVersion) return null;
@@ -249,7 +258,7 @@ export function DraftPanel() {
           )
         )}
         {typing !== null ? null : spec.save === 'document' ? (
-          <SaveAsWordButton markdown={withSourceList(shown.content, parseSources(shown.sources))} title={draft.title} />
+          <SaveAsWordButton markdown={withSourceList(shown.content, sources)} title={draft.title} />
         ) : drawn ? (
           <SaveDiagram source={shown.content} title={draft.title} />
         ) : (
@@ -376,8 +385,16 @@ export function DraftPanel() {
         showChanges={showChanges}
         preview={preview}
         title={draft.title}
+        id={shown.id}
+        sources={sources}
+        doubts={check?.doubts}
         onFix={chatId && isLatest ? askToFix : undefined}
       />
+      <ProofPanel inDraft />
+      <div className="max-h-32 shrink-0 overflow-auto border-t px-3 pb-2 empty:hidden">
+        {/* A text that the person brought: they want to know what has no page. */}
+        <SourceCheck check={check} whole={versions[versions.length - 1].made_by === 'you'} />
+      </div>
       </div>
       )}
     </SidePanel>

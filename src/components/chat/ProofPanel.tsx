@@ -20,9 +20,12 @@ import { pageAt, provingPart, saidAt } from './proof';
  * hid the claim it was proving. This is a sheet beside the page instead:
  * the claim stays on screen, marked in highlighter, while its passage sits
  * here on paper. J and K step to the next claim and the one before.
+ *
+ * The passage behind a mark in a draft stands under that draft, `inDraft`, so
+ * that its claim stays on screen too (T11.18).
  */
-export function ProofPanel() {
-  const proof = useUiStore((s) => s.proof);
+export function ProofPanel({ inDraft = false }: { inDraft?: boolean }) {
+  const proof = useUiStore((s) => (!!s.proof?.inDraft === inDraft ? s.proof : null));
   const closeProof = useUiStore((s) => s.closeProof);
   const stepProof = useUiStore((s) => s.stepProof);
   const { pathname } = useLocation();
@@ -85,10 +88,8 @@ export function ProofPanel() {
 
   if (!proof || !source) return null;
 
-  return (
-    // A sheet of its own on the desk, like the graph panel, so the answer and
-    // its proof read as two pieces of work side by side.
-    <SidePanel name="source" label="Source" min={280} first="22rem">
+  const content = (
+    <>
       <div className="flex items-center justify-between gap-2 border-b px-3 py-2.5">
         <div className="flex min-w-0 items-center gap-2 text-xs font-medium text-muted-foreground">
           <Quote className="size-3.5 shrink-0" />
@@ -160,6 +161,17 @@ export function ProofPanel() {
       <p className="shrink-0 border-t px-3 py-2 text-[11px] text-muted-foreground">
         {part ? 'The marked words are the closest match. ' : ''}J and K step between claims. Esc closes.
       </p>
+    </>
+  );
+  return inDraft ? (
+    <section aria-label="Source" className="flex h-[45%] shrink-0 flex-col border-t">
+      {content}
+    </section>
+  ) : (
+    // A sheet of its own on the desk, like the graph panel, so the answer and
+    // its proof read as two pieces of work side by side.
+    <SidePanel name="source" label="Source" min={280} first="22rem">
+      {content}
     </SidePanel>
   );
 }

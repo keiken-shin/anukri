@@ -6,7 +6,9 @@
 //! to its own chat, so it cannot change one the person did not bring in.
 
 use super::{arg_str, ToolContext};
+use crate::core::cite;
 use crate::core::diagram;
+use crate::core::docs::Hit;
 use crate::core::drafts::{self, NewVersion, KINDS};
 use crate::db::Database;
 use serde_json::{json, Value};
@@ -140,6 +142,36 @@ fn new_version<'a>(content: &'a str, change: &'a str, sources: Option<&'a str>, 
     }
 }
 
+/// A document with the marks that the model forgot (T11.17).
+fn named(content: &str, kind: &str, ctx: &ToolContext) -> String {
+    if kind != "document" {
+        return content.to_string();
+    }
+    crate::core::cite::name_sources(content, &ctx.sources.all())
+}
+
+/// The passages behind the marks in `content`. `before` is the version that it
+/// replaces: a mark from there still stands for the passage it had there.
+fn sources_for(content: &str, before: Option<&drafts::Version>, ctx: &ToolContext) -> Option<String> {
+    let mut kept: Vec<Hit> = ctx.sources.to_json(content).and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default();
+    if let Some(before) = before {
+        let (now, then) = (cite::numbers(content), cite::numbers(&before.content));
+        for old in before.passages().into_iter().filter(|h| now.contains(&h.n) && then.contains(&h.n)) {
+            match kept.iter().position(|h| h.n == old.n) {
+                None => kept.push(old),
+                // The draft is from another chat, and both chats have a source
+                // with this number. Nobody knows which one is meant, and a
+                // mark that leads to the wrong page is worse than none.
+                Some(i) if (&kept[i].object_id, kept[i].page, &kept[i].text) != (&old.object_id, old.page, &old.text) => {
+                    kept.remove(i);
+                }
+                Some(_) => {}
+            }
+        }
+    }
+    (!kept.is_empty()).then(|| serde_json::to_string(&kept).unwrap_or_default())
+}
+
 fn check_size(content: &str) -> Result<(), String> {
     if content.trim().is_empty() {
         return Err("content is empty. Write the whole draft.".into());
@@ -162,9 +194,10 @@ fn write(args: &Value, ctx: &ToolContext, db: &Database) -> Result<Value, String
     check_size(arg_str(args, "content").unwrap_or(""))?;
     if args.get("draft_id").and_then(Value::as_str).is_some_and(|s| !s.trim().is_empty()) {
         let id = own_draft(args, ctx, db)?;
-        let content = text_of(args, &drafts::get(db, &id)?.kind);
-        let (change, sources) = (change_line(args, "New version"), ctx.sources.to_json(content));
-        let v = drafts::add_version(db, &id, new_version(content, &change, sources.as_deref(), ctx))?;
+        let kind = drafts::get(db, &id)?.kind;
+        let content = named(text_of(args, &kind), &kind, ctx);
+        let (change, sources) = (change_line(args, "New version"), sources_for(&content, Some(&drafts::latest(db, &id)?), ctx));
+        let v = drafts::add_version(db, &id, new_version(&content, &change, sources.as_deref(), ctx))?;
         return Ok(ok(&id, v.n));
     }
     let title = arg_str(args, "title").map(str::trim).unwrap_or("");
@@ -172,19 +205,19 @@ fn write(args: &Value, ctx: &ToolContext, db: &Database) -> Result<Value, String
         return Err("Give the draft a title.".into());
     }
     let kind = kind_of(args)?;
-    let content = text_of(args, &kind);
+    let content = named(text_of(args, &kind), &kind, ctx);
     let language = arg_str(args, "language").map(|l| l.trim().to_ascii_lowercase()).filter(|l| !l.is_empty());
     if kind == "code" && language.is_none() {
         return Err("A code draft needs its language, such as html or python.".into());
     }
-    let (change, sources) = (change_line(args, "First version"), ctx.sources.to_json(content));
+    let (change, sources) = (change_line(args, "First version"), sources_for(&content, None, ctx));
     let (d, v) = drafts::create(
         db,
         &ctx.session_id,
         &kind,
         title,
         if kind == "code" { language.as_deref() } else { None },
-        new_version(content, &change, sources.as_deref(), ctx),
+        new_version(&content, &change, sources.as_deref(), ctx),
     )?;
     Ok(ok(&d.id, v.n))
 }
@@ -193,6 +226,7 @@ fn write(args: &Value, ctx: &ToolContext, db: &Database) -> Result<Value, String
 fn edited(args: &Value, ctx: &ToolContext, db: &Database) -> Result<(String, String), String> {
     let id = own_draft(args, ctx, db)?;
     let edits = args.get("edits").and_then(Value::as_array).filter(|e| !e.is_empty()).ok_or("edits must be a list of { old, new }.")?;
+    let kind = drafts::get(db, &id)?.kind;
     let mut body = drafts::latest(db, &id)?.content;
     // Every edit is checked against the text as the earlier edits left it,
     // and nothing is written unless all of them apply.
@@ -205,7 +239,8 @@ fn edited(args: &Value, ctx: &ToolContext, db: &Database) -> Result<(String, Str
         }
         match body.matches(old).count() {
             0 => return Err(format!("edit {}: that text was not found in the draft. Copy it exactly from the draft.", i + 1)),
-            1 => body = body.replacen(old, new, 1),
+            // Only the new words: a mark that the person took out stays out.
+            1 => body = body.replacen(old, &named(new, &kind, ctx), 1),
             n => return Err(format!("edit {}: that text appears {} times in the draft. Include more of the text around it so it matches once only.", i + 1, n)),
         }
     }
@@ -215,7 +250,7 @@ fn edited(args: &Value, ctx: &ToolContext, db: &Database) -> Result<(String, Str
 
 fn edit(args: &Value, ctx: &ToolContext, db: &Database) -> Result<Value, String> {
     let (id, body) = edited(args, ctx, db)?;
-    let (change, sources) = (change_line(args, "Edited"), ctx.sources.to_json(&body));
+    let (change, sources) = (change_line(args, "Edited"), sources_for(&body, Some(&drafts::latest(db, &id)?), ctx));
     let v = drafts::add_version(db, &id, new_version(&body, &change, sources.as_deref(), ctx))?;
     Ok(ok(&id, v.n))
 }
@@ -317,6 +352,38 @@ mod tests {
         let e = missing["error"].as_str().unwrap();
         assert!(e.contains("edit 1") && e.contains("not found"), "{}", e);
         assert_eq!(drafts::versions(&db, &id).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_document_names_the_source_the_model_forgot() {
+        let db = db();
+        let hit = |file: &str, text: &str| Hit { n: 0, object_id: file.into(), file: file.into(), page: 1, heading: None, text: text.into() };
+        let c = ctx();
+        c.sources.add(hit("contract.pdf", "The rent is 820 euros a month."));
+        let id = id_of(&write(&db, &c, "The rent is 820 euros a month.\n\nThe end."));
+        let v = drafts::latest(&db, &id).unwrap();
+        assert_eq!(v.content, "The rent is 820 euros a month [1].\n\nThe end.");
+        assert_eq!(v.passages()[0].file, "contract.pdf");
+        let code = run(WRITE, &json!({"title": "P", "kind": "code", "language": "python", "content": "rent is 820 euros a month", "change": "c"}), &c, &db);
+        assert_eq!(drafts::latest(&db, &id_of(&code)).unwrap().content, "rent is 820 euros a month");
+
+        // Another chat, where source 1 is something else: [1] must not lead there.
+        drafts::link(&db, "other", &id).unwrap();
+        let o = ToolContext { session_id: "other".into(), ..Default::default() };
+        o.sources.add(hit("cats.pdf", "A cat sleeps 15 hours."));
+        run(EDIT, &json!({"draft_id": id, "edits": [{"old": "The end.", "new": "Bye."}], "change": "c"}), &o, &db);
+        assert!(drafts::latest(&db, &id).unwrap().passages().iter().all(|h| h.n != 1));
+
+        // Where the numbers go on from the draft, both lead to their page.
+        let n = ToolContext { session_id: "s".into(), ..Default::default() };
+        n.sources.go_on_from(vec![v.passages()]);
+        n.sources.add(hit("cats.pdf", "A cat sleeps 15 hours."));
+        drafts::revert(&db, &id, 1, None).unwrap();
+        run(EDIT, &json!({"draft_id": id, "edits": [{"old": "The end.", "new": "The cat sleeps 15 hours."}], "change": "c"}), &n, &db);
+        let v = drafts::latest(&db, &id).unwrap();
+        assert_eq!(v.content, "The rent is 820 euros a month [1].\n\nThe cat sleeps 15 hours [2].");
+        let files: Vec<String> = v.passages().into_iter().map(|h| format!("{} {}", h.n, h.file)).collect();
+        assert!(files.contains(&"1 contract.pdf".into()) && files.contains(&"2 cats.pdf".into()), "{files:?}");
     }
 
     #[test]

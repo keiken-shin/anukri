@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
+import type { Source } from '@/components/chat/Citations';
+import type { Doubt } from '@/components/chat/doubts';
 import { MarkdownRenderer } from '@/components/chat/MessageBubbles';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/utils';
@@ -134,6 +136,9 @@ export function DraftBody({
   showChanges,
   preview,
   title,
+  id,
+  sources = null,
+  doubts,
   onFix,
 }: {
   kind: string;
@@ -144,6 +149,10 @@ export function DraftBody({
   showChanges: boolean;
   preview: boolean;
   title: string;
+  /** The version, for the marks in it. */
+  id: string;
+  sources?: Source[] | null;
+  doubts?: Doubt[];
   /** Puts a diagram's mistake in the message box. */
   onFix?: (error: string) => void;
 }) {
@@ -180,7 +189,7 @@ export function DraftBody({
             <DocumentChanges before={previous} after={content} />
           ) : (
             <div className={PROSE}>
-              <MarkdownRenderer content={content} />
+              <MarkdownRenderer content={content} messageId={id} sources={sources} doubts={doubts} inDraft />
             </div>
           )}
         </article>

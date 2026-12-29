@@ -175,13 +175,6 @@ pub fn sources_above(db: &Database, message_id: &str) -> Vec<Vec<crate::core::do
         .unwrap_or_default()
 }
 
-pub fn set_unfound_sources(db: &Database, run_id: &str, count: usize) -> LedgerResult<()> {
-    let conn = db.conn.lock().map_err(|e| e.to_string())?;
-    conn.execute("UPDATE runs SET unfound_sources = ?2 WHERE id = ?1", params![run_id, count as i64])
-        .map_err(|e| e.to_string())?;
-    Ok(())
-}
-
 /// Append a message and return its id.
 ///
 /// This duplicates the insert in `commands::messages::create_message` rather

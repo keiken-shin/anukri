@@ -5,6 +5,7 @@ import { MessageSquare, MoreHorizontal, Search, SquarePen, Trash2 } from '@/comp
 import { toast } from 'sonner';
 import { Nothing, Page, PageHeader } from '@/components/common/Page';
 import { ItemMenu } from '@/components/common/ItemMenu';
+import { CheckTextButton } from '@/components/drafts/CheckText';
 import { DraftThumb } from '@/components/drafts/DraftThumb';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -89,6 +90,7 @@ export function DraftsPage() {
       <PageHeader
         title="Drafts"
         description="The longer things you and Anukri wrote, with every version kept. A draft stays, even when you delete its chat."
+        actions={<CheckTextButton workspaceId={project === ALL ? undefined : project} />}
       />
 
       {(filtered || typed || !!drafts?.length) && (
@@ -155,7 +157,7 @@ export function DraftsPage() {
                 <button
                   type="button"
                   onClick={() => openDraft({ id: d.id })}
-                  title={d.origin_title ? `From "${d.origin_title}"` : 'From a deleted chat'}
+                  title={d.origin_title ? `From "${d.origin_title}"` : d.latest_change}
                   className="mt-2.5 block w-full cursor-pointer truncate px-0.5 text-left text-sm font-medium outline-none after:absolute after:-inset-1.5 after:rounded-2xl focus-visible:after:ring-2 focus-visible:after:ring-ring"
                 >
                   {d.title}

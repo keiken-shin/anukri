@@ -8,7 +8,7 @@ import { RenameInput } from '@/components/common/ItemMenu';
 import { List, ListRow } from '@/components/common/ListRow';
 import { Nothing } from '@/components/common/Page';
 import { kindName, kindOf } from '@/components/drafts/kinds';
-import type { Draft } from '@/stores/draftStore';
+import { useDraftStore, type Draft } from '@/stores/draftStore';
 import { useChoose } from '@/hooks/useChoose';
 import { useSessionStore } from '@/stores/sessionStore';
 import { useUiStore } from '@/stores/uiStore';
@@ -29,6 +29,8 @@ export function ChatsTab({ workspaceId, chats }: { workspaceId: string; chats: S
   const openId = useUiStore((s) => s.draft?.id);
 
   const [drafts, setDrafts] = useState<Draft[]>([]);
+  // A new draft, or a new version, moves to the top.
+  const revisions = useDraftStore((s) => s.revision);
   useEffect(() => {
     let live = true;
     invoke<Draft[]>('list_drafts', { projectId: workspaceId, kind: null, query: null })
@@ -37,7 +39,7 @@ export function ChatsTab({ workspaceId, chats }: { workspaceId: string; chats: S
     return () => {
       live = false;
     };
-  }, [workspaceId]);
+  }, [workspaceId, revisions]);
 
   // One list, newest first: what someone comes back to is the last thing they
   // worked on, whichever of the two it was. A pinned chat stays on top.

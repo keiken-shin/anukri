@@ -5,6 +5,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
+import { plainDollars } from './dollars';
 import { invoke } from '@tauri-apps/api/core';
 import { save } from '@tauri-apps/plugin-dialog';
 import { Check, ChevronDown, Download, FileText, FileType, FileDown } from '@/components/icons';
@@ -74,7 +75,7 @@ async function writePdf(markdown: string, path: string) {
       root.render(
         <article>
           <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]}>
-            {markdown}
+            {plainDollars(markdown)}
           </ReactMarkdown>
         </article>
       )

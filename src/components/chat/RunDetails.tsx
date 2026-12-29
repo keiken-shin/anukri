@@ -20,8 +20,6 @@ export interface RunRow {
   error: string | null;
   started_at: string;
   ended_at: string | null;
-  /** Source numbers and quotations in the answer that lead nowhere (T9.22). */
-  unfound_sources: number | null;
   /** What the project's checks said after the changes were applied, as JSON. */
   checks: string | null;
   /** The notes the app kept by itself after this answer, as JSON. */
@@ -128,21 +126,9 @@ export function needsLook(run: RunRow): boolean {
   return run.status !== 'done' || !!run.error || parseList(run.checks).length > 0;
 }
 
-/** What to know about an answer: marks that lead nowhere, and notes taken from it. */
+/** The notes taken from an answer. */
 export function RunNotes({ run }: { run: RunRow }) {
-  const unfound = run.unfound_sources ?? 0;
-  if (run.status === 'running') return null;
-  return (
-    <>
-      {unfound > 0 && (
-        <p className="mt-2 text-xs text-warning">
-          {unfound === 1 ? '1 source mark or quotation' : `${unfound} source marks or quotations`} in this answer could
-          not be found in the documents. Check {unfound === 1 ? 'it' : 'them'} yourself.
-        </p>
-      )}
-      <Remembered runId={run.id} json={run.learned} />
-    </>
-  );
+  return run.status === 'running' ? null : <Remembered runId={run.id} json={run.learned} />;
 }
 
 /**

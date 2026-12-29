@@ -4,6 +4,7 @@ import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import 'katex/dist/katex.min.css';
+import { plainDollars } from './dollars';
 import {
   Copy,
   Pencil,
@@ -29,6 +30,7 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { CitationChip, remarkCitations, type Source } from './Citations';
+import type { Doubt } from './doubts';
 import { MessageFiles } from '@/components/files/FileTile';
 
 export const timeOf = (iso: string) =>
@@ -150,11 +152,17 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
   content,
   messageId = 'unknown',
   sources = null,
+  doubts,
+  inDraft,
 }: {
   content: string;
   messageId?: string;
   /** The passages the answer was given; its [n] marks become source chips. */
   sources?: Source[] | null;
+  /** What the check did not find in them; the marks behind it say so. */
+  doubts?: Doubt[];
+  /** The text is a draft: its passages open under it. */
+  inDraft?: boolean;
 }) {
   return (
     <ReactMarkdown
@@ -202,7 +210,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
         ),
         a: ({ href, children }) =>
           href?.startsWith('#source-') && sources ? (
-            <CitationChip n={Number(href.slice(8))} sources={sources} messageId={messageId} />
+            <CitationChip n={Number(href.slice(8))} sources={sources} messageId={messageId} doubts={doubts} inDraft={inDraft} />
           ) : (
             <a href={href} className="text-primary underline underline-offset-2 hover:opacity-80" target="_blank" rel="noreferrer">
               {children}
@@ -243,7 +251,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
         ),
       }}
     >
-      {content}
+      {plainDollars(content)}
     </ReactMarkdown>
   );
 });

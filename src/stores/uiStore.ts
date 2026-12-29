@@ -16,6 +16,8 @@ export interface Proof {
   /** The sentence the reader clicked in. Not known after J or K, when the
    *  panel reads it from the page. */
   claim?: string;
+  /** It stands behind a mark in the open draft, and is shown under it. */
+  inDraft?: boolean;
 }
 
 /** The draft open beside the page; `n` is a version, else the latest. */
@@ -94,9 +96,9 @@ export const useUiStore = create<UiStore>((set, get) => {
   // is the one thing the reader must keep in view.
   toggleGraphPanel: () => get().setGraphPanelOpen(!get().graphPanelOpen),
   setGraphPanelOpen: (v) => beside(v ? { graphPanelOpen: true, proof: null, draft: null, file: null } : { graphPanelOpen: false }),
-  openProof: (p) => beside({ proof: p, graphPanelOpen: false, draft: null, file: null }),
+  openProof: (p) => beside(p.inDraft ? { proof: p } : { proof: p, graphPanelOpen: false, draft: null, file: null }),
   openDraft: (d) => beside({ draft: d, proof: null, graphPanelOpen: false, file: null }),
-  closeDraft: () => void (get().draft && beside({ draft: null, wide: false })),
+  closeDraft: () => void (get().draft && beside({ draft: null, proof: null, wide: false })),
   openFile: (f) => beside({ file: f, draft: null, proof: null, graphPanelOpen: false }),
   closeFile: () => void (get().file && beside({ file: null, wide: false })),
   openPictures: (files, at) => set({ pictures: { files, at } }),

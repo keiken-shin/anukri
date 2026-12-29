@@ -12,6 +12,7 @@ import { FileCard, madeFiles } from './FileCard';
 import { DraftCard } from '@/components/drafts/DraftCard';
 import { draftWrites } from '@/components/drafts/writes';
 import { parseSources, withSourceList } from './Citations';
+import { SourceCheck, useSourceCheck } from './SourceCheck';
 import { RunDetails, RunNotes, needsLook, runTime, type RunRow } from './RunDetails';
 import { Steps, type StepEvent } from './Steps';
 import { Working } from './Working';
@@ -121,6 +122,10 @@ export function AssistantMessageGroup({
     isWriting = !!streamContent;
   }
 
+  // Each saved step carries every source so far, so the last one has them all.
+  const sourcesJson = [...(messages ?? [])].reverse().find((m) => m.sources)?.sources;
+  const check = useSourceCheck(streamingContent === undefined ? finalContent : '', sourcesJson);
+
   if ((!messages || messages.length === 0) && streamingContent === undefined) return null;
 
   if (finalMessage && isError(finalContent)) {
@@ -139,8 +144,7 @@ export function AssistantMessageGroup({
   // Old answers made files with `create_file`; new ones write drafts.
   const files = madeFiles(events);
   const writes = draftWrites(events);
-  // Each saved step carries every source so far, so the last one has them all.
-  const sources = parseSources([...messages].reverse().find((m) => m.sources)?.sources);
+  const sources = parseSources(sourcesJson);
 
   return (
     <div role="article" aria-label="Anukri" className="group mb-6">
@@ -161,9 +165,12 @@ export function AssistantMessageGroup({
             content={finalContent}
             messageId={finalMessage ? (finalMessage as Message).id : `stream-idx-${messageIndex}`}
             sources={streamingContent === undefined ? sources : null}
+            doubts={check?.doubts}
           />
         </div>
       ) : null}
+
+      <SourceCheck check={check} />
 
       {working && (
         <Working activity={isWriting && activity === 'Thinking' ? 'Writing' : (activity ?? 'Working')} first={events.length === 0 && !finalContent} />

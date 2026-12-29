@@ -90,8 +90,6 @@ pub struct RunRow {
     pub error: Option<String>,
     pub started_at: String,
     pub ended_at: Option<String>,
-    /// Source numbers and quotations in the answer that lead nowhere.
-    pub unfound_sources: Option<i64>,
     /// What the project's checks said after the changes were applied, as JSON.
     pub checks: Option<String>,
     /// The notes the app saved by itself after this answer, as JSON.
@@ -446,6 +444,10 @@ async fn drive(
     if let Some(above) = parent.as_deref() {
         ctx.sources.go_on_from(ledger::sources_above(db, above));
     }
+    // The marks in the open draft too: it can come from another chat.
+    if let Some((_, Some(open))) = open_drafts(db, &input) {
+        ctx.sources.go_on_from(vec![open.passages()]);
+    }
     let documents: Vec<_> = documents
         .into_iter()
         .map(|mut h| {
@@ -680,7 +682,12 @@ async fn drive(
             }
         };
 
-        reply.display = crate::core::cite::times_to_numbers(&reply.display, &ctx.sources.all());
+        let given = ctx.sources.all();
+        reply.display = crate::core::cite::times_to_numbers(&reply.display, &given);
+        reply.display = crate::core::cite::name_sources(&reply.display, &given);
+        if let Ok(linked) = crate::core::drafts::linked(db, &input.session_id) {
+            reply.display = crate::core::drafts::without_ids(&reply.display, &linked);
+        }
 
         let truncated = reply.done_reason.as_deref() == Some("length");
 
@@ -768,12 +775,6 @@ async fn drive(
 
         match after_reply(reply.cancelled, truncated, !reply.tool_calls.is_empty()) {
             AfterReply::Stop(status) => {
-                // T9.22. Counted, not acted on: the answer is still shown.
-                let sources = ctx.sources.all();
-                if !sources.is_empty() {
-                    let answer = reply.display.rsplit("</think>").next().unwrap_or_default();
-                    let _ = ledger::set_unfound_sources(db, &run_id, crate::core::cite::unfound(answer, &sources));
-                }
                 if last && status == "done" && steps > 1 {
                     // It answered, but it might have wanted to look further.
                     return RunOutcome { status: "capped", steps_used: steps, error: Some(cap_message(step_cap)) };
@@ -1595,7 +1596,7 @@ pub async fn get_run_steps(run_id: String, db: State<'_, Database>) -> Result<Ve
 /// One list for both reads. `get_run` had its own, two columns short, so a
 /// reload never found the run that was still working (T9.58).
 const RUN_COLS: &str = "id, session_id, model_id, status, step_cap, steps_used, error, started_at, ended_at, \
-                        unfound_sources, checks, learned";
+                        checks, learned";
 
 fn map_run(row: &rusqlite::Row) -> rusqlite::Result<RunRow> {
     Ok(RunRow {
@@ -1608,9 +1609,8 @@ fn map_run(row: &rusqlite::Row) -> rusqlite::Result<RunRow> {
         error: row.get(6)?,
         started_at: row.get(7)?,
         ended_at: row.get(8)?,
-        unfound_sources: row.get(9)?,
-        checks: row.get(10)?,
-        learned: row.get(11)?,
+        checks: row.get(9)?,
+        learned: row.get(10)?,
     })
 }
 

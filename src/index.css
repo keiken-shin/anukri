@@ -931,6 +931,11 @@
   --code-bg: color-mix(in oklch, var(--paper-foreground) 6%, var(--paper));
   --code-fg: var(--paper-foreground);
   --border: color-mix(in oklch, var(--paper-foreground) 14%, var(--paper));
+  /* The source marks. */
+  --secondary: color-mix(in oklch, var(--paper-foreground) 11%, var(--paper));
+  --secondary-foreground: var(--paper-foreground);
+  --accent: color-mix(in oklch, var(--paper-foreground) 18%, var(--paper));
+  --warning: oklch(0.62 0.15 60);
 }
 
 /* Names lie over dots and lines, and the idea under the pointer over all of

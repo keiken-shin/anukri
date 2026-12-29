@@ -49,6 +49,13 @@ pub struct Version {
     pub created_at: String,
 }
 
+impl Version {
+    /// What its source numbers stand for.
+    pub fn passages(&self) -> Vec<super::docs::Hit> {
+        self.sources.as_deref().and_then(|j| serde_json::from_str(j).ok()).unwrap_or_default()
+    }
+}
+
 /// A version about to be written.
 pub struct NewVersion<'a> {
     pub content: &'a str,
@@ -146,15 +153,39 @@ pub fn create(
     language: Option<&str>,
     v: NewVersion,
 ) -> Result<(Draft, Version), String> {
-    if !KINDS.contains(&kind) {
-        return Err(format!("kind must be one of: {}.", KINDS.join(", ")));
-    }
     let conn = db.conn.lock().map_err(err)?;
     let project_id: Option<String> = conn
         .query_row("SELECT project_id FROM sessions WHERE id = ?1", params![session_id], |r| r.get(0))
         .optional()
         .map_err(err)?
         .flatten();
+    let made = insert(&conn, Some(session_id), project_id.as_deref(), kind, title, language, &v)?;
+    conn.execute(
+        "INSERT OR IGNORE INTO draft_links (session_id, draft_id, created_at) VALUES (?1, ?2, ?3)",
+        params![session_id, made.0.id, crate::core::now_utc_seconds()],
+    )
+    .map_err(err)?;
+    Ok(made)
+}
+
+/// A new document in a workspace that no chat made.
+pub fn create_in(db: &Database, project_id: &str, title: &str, v: NewVersion) -> Result<Draft, String> {
+    let conn = db.conn.lock().map_err(err)?;
+    Ok(insert(&conn, None, Some(project_id), "document", title, None, &v)?.0)
+}
+
+fn insert(
+    conn: &Connection,
+    session_id: Option<&str>,
+    project_id: Option<&str>,
+    kind: &str,
+    title: &str,
+    language: Option<&str>,
+    v: &NewVersion,
+) -> Result<(Draft, Version), String> {
+    if !KINDS.contains(&kind) {
+        return Err(format!("kind must be one of: {}.", KINDS.join(", ")));
+    }
     let id = uuid::Uuid::new_v4().to_string();
     let now = crate::core::now_utc_seconds();
     conn.execute(
@@ -163,14 +194,8 @@ pub fn create(
         params![id, session_id, project_id, kind, title, language, now],
     )
     .map_err(err)?;
-    let version = insert_version(&conn, &id, &v)?;
-    conn.execute(
-        "INSERT OR IGNORE INTO draft_links (session_id, draft_id, created_at) VALUES (?1, ?2, ?3)",
-        params![session_id, id, now],
-    )
-    .map_err(err)?;
-    let draft = get_in(&conn, &id)?;
-    Ok((draft, version))
+    let version = insert_version(conn, &id, v)?;
+    Ok((get_in(conn, &id)?, version))
 }
 
 pub fn add_version(db: &Database, draft_id: &str, v: NewVersion) -> Result<Version, String> {
@@ -278,8 +303,9 @@ pub fn copy_links(conn: &Connection, from: &str, to: &str) -> Result<(), String>
 /// Go back to version `n`: a new version with its content, by the person.
 pub fn revert(db: &Database, draft_id: &str, n: i64, session_id: Option<&str>) -> Result<Version, String> {
     let conn = db.conn.lock().map_err(err)?;
-    let content: String = conn
-        .query_row("SELECT content FROM draft_versions WHERE draft_id = ?1 AND n = ?2", params![draft_id, n], |r| r.get(0))
+    // Its source numbers come back with it.
+    let (content, sources): (String, Option<String>) = conn
+        .query_row("SELECT content, sources FROM draft_versions WHERE draft_id = ?1 AND n = ?2", params![draft_id, n], |r| Ok((r.get(0)?, r.get(1)?)))
         .optional()
         .map_err(err)?
         .ok_or_else(|| format!("This draft has no version {}.", n))?;
@@ -287,7 +313,7 @@ pub fn revert(db: &Database, draft_id: &str, n: i64, session_id: Option<&str>) -
     insert_version(
         &conn,
         draft_id,
-        &NewVersion { content: &content, change: &change, made_by: "you", session_id, message_id: None, sources: None },
+        &NewVersion { content: &content, change: &change, made_by: "you", session_id, message_id: None, sources: sources.as_deref() },
     )
 }
 
@@ -443,6 +469,46 @@ fn changed_lines(old: &str, new: &str) -> String {
     }
 }
 
+/// The answer without the ids of these drafts (T11.20). The model needs them for
+/// its tools, and a small one also writes them down: "saved as a draft
+/// (c6bf346c-...)". They say nothing to a person.
+pub fn without_ids(answer: &str, drafts: &[Draft]) -> String {
+    let mut out = answer.to_string();
+    for d in drafts {
+        while let Some(at) = out.find(&d.id) {
+            let marks = |c: char| matches!(c, '`' | '"' | '*' | '\'');
+            let mut before = out[..at].trim_end_matches(marks).to_string();
+            let mut after = out[at + d.id.len()..].trim_start_matches(marks).to_string();
+            // "(draft_id: ...", "with the id ...": the words for it go too.
+            loop {
+                let cut = before.trim_end_matches([' ', ':', '=', '`', '*']);
+                let lower = cut.to_ascii_lowercase();
+                let Some(word) = ["draft_id", "draft id", "with id", "with the id", "the id", "id"]
+                    .iter()
+                    .find(|w| lower.ends_with(**w) && !lower[..lower.len() - w.len()].ends_with(|c: char| c.is_alphanumeric()))
+                else {
+                    break;
+                };
+                before.truncate(cut.len() - word.len());
+            }
+            if before.trim_end().ends_with('(') && after.starts_with(')') {
+                before.truncate(before.trim_end().len() - 1);
+                after.remove(0);
+            }
+            // A label in bold leaves its stars.
+            let line = before.rfind('\n').map_or(0, |n| n + 1);
+            if before[line..].chars().all(|c| c == '*' || c == ' ') {
+                before.truncate(line);
+            }
+            if after.starts_with(['.', ',', ')', ';', '\n']) || after.is_empty() || after.starts_with(' ') {
+                before.truncate(before.trim_end_matches(' ').len());
+            }
+            out = before + &after;
+        }
+    }
+    out
+}
+
 // ── commands ─────────────────────────────────────────────────────────────────
 
 #[tauri::command]
@@ -567,6 +633,9 @@ mod tests {
         assert_eq!(back.change, "Went back to version 1");
         assert_eq!(versions(&db, &d.id).unwrap().len(), 3);
         assert!(revert(&db, &d.id, 9, None).is_err());
+        // Its marks lead somewhere only with the sources of that version.
+        add_version(&db, &d.id, NewVersion { sources: Some("[1]"), ..v("c", "three") }).unwrap();
+        assert_eq!(revert(&db, &d.id, 4, None).unwrap().sources.as_deref(), Some("[1]"));
     }
 
     #[test]
@@ -693,5 +762,23 @@ mod tests {
         link(&db, "s2", &d.id).unwrap();
         link(&db, "s2", &d.id).unwrap();
         assert_eq!(linked(&db, "s2").unwrap().len(), 1);
+    }
+
+    #[test]
+    fn an_answer_does_not_show_the_id_of_a_draft() {
+        let (db, id) = (db(), "c6bf346c-4155-4312-8153-575a67b015aa");
+        let (mut d, _) = create(&db, "s", "document", "Plan", None, v("x", "one")).unwrap();
+        d.id = id.into();
+        let now = |t: &str| without_ids(&t.replace('#', id), std::slice::from_ref(&d));
+        for (said, shown) in [
+            ("The plan is saved as a draft (#).", "The plan is saved as a draft."),
+            ("Saved as a draft (draft_id: `#`), beside the chat.", "Saved as a draft, beside the chat."),
+            ("I made the draft with id #.", "I made the draft."),
+            ("**Draft ID:** #\nSee it there.", "\nSee it there."),
+            ("I changed `#` for you, and # too.", "I changed for you, and too."),
+            ("Nothing to hide.", "Nothing to hide."),
+        ] {
+            assert_eq!(now(said), shown, "{said}");
+        }
     }
 }
