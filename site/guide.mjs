@@ -95,20 +95,20 @@ const head = ({ title, share = title, about, path = '', more }) => `<title>${saf
 <meta property="og:image" content="${SITE}share.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="The Anukri cat, drawn with one brush line. Your documents stay home.">
+<meta property="og:image:alt" content="The Anukri cat, drawn with one brush line. Don't take my word for it.">
 <meta name="twitter:card" content="summary_large_image">
 ${data(more)}`;
 
 const HOME = head({
-  title: 'Anukri - use local AI with your documents, on your own computer',
-  share: 'Your documents stay home.',
-  about: 'A free Windows app that lets a local AI model read your PDF and Word files with you, show the page behind its answers, and help you write from them.',
+  title: 'Anukri - answers from your documents, with the page that proves them',
+  share: "Don't take my word for it.",
+  about: 'A free Windows app that reads your documents with you, shows the page behind its answers, and warns you when a number is not there.',
   more: {
     '@graph': [
       { '@type': 'WebSite', name: 'Anukri', url: SITE },
       {
         '@type': 'SoftwareApplication', name: 'Anukri', url: SITE, image: `${SITE}share.jpg`, applicationCategory: 'BusinessApplication', operatingSystem: 'Windows',
-        description: 'A desktop app that reads your documents with you, shows the page behind each answer, and helps you write. The language model runs on your own computer.',
+        description: 'A desktop app that reads your documents with you, shows the page behind its answers, warns you when a number is not in its source, and helps you write. The language model runs on your own computer.',
         offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' }, license: 'https://www.apache.org/licenses/LICENSE-2.0', sameAs: 'https://github.com/keiken-shin/anukri',
       },
     ],

@@ -1,16 +1,17 @@
 === what | Begin | home | What Anukri is
-Anukri is a desktop app for reading and writing with confidential documents.
+Anukri is a desktop app for people who write from documents, and who may be asked "where does it say that?"
 You ask questions about long documents, such as contracts, reports, manuals and books, and the answer says which file and page it came from.
-Then you write new documents from them, and save the result as Word, Markdown or PDF.
+Anukri then looks up the numbers and quotations in the source that the answer names, and warns you when one is not there.
+When you write something new from your documents and save it as Word, Markdown or PDF, the list of sources goes with it.
 
 It works with language models that you run yourself, on your own computer or on one shared server for a team.
 Your chats and documents stay in a database on your computer.
 
 It makes three promises:
 
+- **Grounded.** A claim with a source number can be traced to a file, a page and a passage, and its numbers and quotations are looked up there.
+- **Honest.** You can see what was not found, what was not checked, what the model was given, and what was left out.
 - **Private.** Nothing of yours goes out, except to a model server that you set somewhere else. The web is off until you turn it on in a chat.
-- **Grounded.** A claim in an answer can be traced to a file, a page and a passage.
-- **Honest.** You can see how much the model can hold, what it was given, and what was left out.
 
 === begin | Begin | door | Install and first start
 You need Windows 11, and between 6 and 20 GB of free space, because the model lives on your computer too. Windows 10 may work as well, but we have not tried it.
@@ -90,10 +91,40 @@ Click the number, and the page opens beside the chat with the closest sentence m
 
 - `J` and `K` go to the next claim and the one before.
 - "Open the file" opens the real file at that page.
-- After each answer, Anukri checks without a model that every number and every quotation is real.
 - When two versions of a document disagree, the newer version comes first.
 
-A small model forgets the numbers more often than a big one. See [How well the models do](#guide-tests).
+**What Anukri checks for you**
+
+After each answer, and in each draft, Anukri looks up what stands before a source number. No model is asked for it.
+
+- A number, such as an amount or a date, must be in that source.
+- Words in quotation marks must be there word for word.
+- A source number must lead to a real source.
+
+What it does not find stands under the answer, and the mark in the text gets a question mark.
+Often the number is right and only the source is not, and then Anukri says which source has it.
+
+**When the model forgets the source**
+
+Small models often do. Then Anukri looks for the passage that has the same numbers together with the same words, and writes its mark into the answer.
+Where no passage fits, the sentence stays without a mark, because a wrong mark is worse than none.
+
+**Check a text from somewhere else**
+
+1. Put your files into a workspace.
+2. On the Drafts page, or in the workspace, press **Check a text**.
+3. Paste your letter, your report, or an answer from another app, and press **Check**.
+
+Each sentence gets a mark that opens the closest page of your files. You see which numbers and quotations are not on it, and which sentences have no page at all.
+
+**What it cannot check**
+
+- It does not understand the sentence. "You may keep a cat" and "you may not keep a cat" have the same numbers, so read the page yourself.
+- A number can be on the page and still belong to something else. This happens most with small numbers.
+- The closest page is not always the right page. It is the place to start reading.
+- A sum that the model made is on no page, and Anukri says that too.
+
+See [How well the models do](#guide-tests).
 
 === scans | Read | letters | Scans and handwriting
 Scanned PDFs and handwritten pages are read page by page, by the chat model itself when it can see pictures.
@@ -228,6 +259,18 @@ It is deleted with its files when you end it, when you close the app, or at the 
 | 8 GB (tight) or 12 GB | `qwen3.5:9b` | 7.4 GB |
 | 24 GB | `qwen3.8:27b` | 16.8 GB |
 
+**Is a larger model better?** Yes, if your card can hold it.
+We asked all three the same 200 questions about real contracts. This is how many of their numbers and quotations named a source:
+
+| Model | By itself | With the help of Anukri |
+|---|---|---|
+| Large, `qwen3.8:27b` | 76 of 100 | 85 of 100 |
+| Medium, `qwen3.5:9b` | 43 of 100 | 72 of 100 |
+| Small, `qwen3.5:4b` | 41 of 100 | 73 of 100 |
+
+So the large one shows you more often where something stands, and Anukri helps the small ones the most.
+On a card that is too small for it, the large one is much slower. [All results](#guide-tests).
+
 The search in documents needs one more small model, `qwen3-embedding:0.6b`. It takes 1.1 GB.
 Without a graphics card it works, but it is slow: even the smallest model needs about half a minute before the first word.
 
@@ -293,6 +336,10 @@ Anukri is early. These are the limits that we know today:
 
 === tests | Under the floor | glass | How well the models do
 @@tests:Questions about documents@@
+
+**The source check**
+
+@@tests:The source check@@
 
 **Diagrams**
 

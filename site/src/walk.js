@@ -327,7 +327,8 @@ const ASK = [
   ],
   ['When do I<br>pay rent?', 'On the first of each month.', 'let', 0],
   ['How do I<br>move out?', 'Tell them two months before.', 'let', 3],
-  ['Who gets<br>a slice?', 'Leo. It reads handwriting.', 'cake', 4]
+  ['Who gets<br>a slice?', 'Leo. It reads handwriting.', 'cake', 4],
+  ['And when<br>it is wrong?', 'It said 3. You get a warning.', 'let', 3]
 ];
 let asked = 0;
 function ask(n) {
