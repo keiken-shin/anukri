@@ -9,9 +9,9 @@ A local model is weaker than a cloud model, but its tokens are free.
 Anukri spends them on looking things up and on checking, so that a small model becomes reliable.
 It makes three promises:
 
-1. **Private.** Nothing of the person leaves the computer, except calls to a model server that they set somewhere else. The web is off until someone turns it on in a chat.
-2. **Grounded.** A claim in an answer can be traced to a file, a page and a passage.
-3. **Honest.** The person can see how much the model can hold, what it was given, and what was left out.
+1. **Grounded.** A claim with a source number can be traced to a file, a page and a passage, and its numbers and quotations are looked up there.
+2. **Honest.** The person can see what was not found, what was not checked, what the model was given, and what was left out.
+3. **Private.** Nothing of the person leaves the computer, except calls to a model server that they set somewhere else. The web is off until someone turns it on in a chat.
 
 A program of its own runs the models: Anukri's own engine, Ollama, or another model server. Anukri does not drive cloud agents.
 
@@ -34,7 +34,7 @@ The screen is React (`src/`). Everything else is Rust in the same program (`src-
 | The loop: one question becomes many model calls and tool calls. It goes on when the page changes. | `run.rs`, `events.rs`, `ledger.rs` |
 | The prompt builder | `context.rs`, `calibration.rs`, `recap.rs` |
 | Tools the model can use | `tools/` |
-| Documents: reading, search, sources | `docs.rs`, `cite.rs`, `docx.rs` |
+| Documents: reading, search, sources | `docs.rs`, `cite.rs`, `proofread.rs`, `docx.rs` |
 | Notes and the graph | `blocks.rs`, `learn.rs`, `graph.rs` |
 | Changes to a person's files | `permission.rs`, `approval.rs`, `worktree.rs`, `exec.rs`, `checks.rs`, `map.rs` |
 | Drafts, and the preview of model-written pages | `drafts.rs`, `canvas.rs` |
@@ -70,7 +70,13 @@ The order of the sections is the order of `Kind` in `context.rs`.
 
 **Documents.** A document is cut into pieces of 1,800 characters.
 Before each answer, the pieces closest to the question go into the prompt, each with its file, its page and a number.
-The answer names the numbers. `cite.rs` then checks, without a model, that each number and each quotation is real.
+The answer names the numbers. The screen then asks `check_sources` in `cite.rs`, for each answer and each draft, and no model is asked.
+A source number must have been given, a quotation must be in its passage word for word, and each value before a mark must be in that passage.
+Small models often forget the number, so `name_sources` adds it when an answer or a document is saved.
+It does so only where one passage has all the values of the sentence together with its words, because a wrong mark is worse than none, and never where the check would then warn about it.
+What still names no source is counted, looked for in all given passages, and shown, because silence would read as "all is well".
+"Check a text" (`proofread.rs`) searches for each sentence of a pasted text, and makes a draft of it in which each sentence has the number of its closest passage.
+The check compares, and it does not understand. It cannot find a sentence that says something else with the same numbers, so no text of ours may say that it does.
 
 **Diagrams.** The model writes Mermaid text, and the screen draws it.
 Before a diagram is kept, Rust asks the screen to try it. A mistake goes back to the model, which corrects it.

@@ -1,7 +1,7 @@
 # Model tests
 
 Which models we tried in Anukri, and how well they did.
-No model grades an answer here: a script checks each one against a fact that is in the test documents.
+A script checks each answer against a fact that is in the test documents. Only the contract exam in [the source check](#the-source-check) was read by a model, and it says so.
 
 ## Questions about documents
 
@@ -40,6 +40,55 @@ Now the prompt says that the newer version comes first (`CITE_RULE` in `docs.rs`
 
 **Without a graphics card it is slow.** On a fast laptop processor, `qwen3.5:4b` reads 94 tokens a second and writes 9.
 A question with 3,000 tokens of passages then waits about half a minute for the first word.
+
+## The source check
+
+Does Anukri name the right page, and does it warn when it should?
+We asked 200 questions about 40 real contracts from the [Contract Understanding Atticus Dataset](https://www.atticusprojectai.org/cuad) (The Atticus Project, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
+Lawyers have marked in these contracts where the answers are. 149 questions have such a clause, and 51 have none, to see if the model invents one.
+The exam takes the idea from a [study of paid legal tools](https://arxiv.org/abs/2405.20362), and not its questions: those need a whole law library, and Anukri reads only the files that you give it.
+The script is `scripts/gate/contracts.mjs`, and it chooses the questions by a fixed rule. Measured 2026-12-28 and 2026-12-29 in the real app.
+
+The first number is what the model did alone, and the second is with the help of the app.
+
+| Model | Numbers and quotations that name a source | Answers that name no source at all | Answers that name the clause of the lawyers | Right main answers |
+|---|---|---|---|---|
+| `qwen3.8:27b` | 737 of 965, then 819 of 967 | 3 of 200, then 2 | 140 of 149, then 141 | 197 of 200 |
+| `qwen3.5:9b` | 434 of 1,017, then 735 of 1,021 | 49 of 200, then 11 | 112 of 149, then 134 | 191 of 200 |
+| `qwen3.5:4b` | 449 of 1,099, then 804 of 1,102 | 37 of 200, then 3 | 107 of 149, then 133 | not graded |
+
+- The search had found the clause of the lawyers in 144, 146 and 142 of the 149, in the order of the table.
+- **The larger model names its sources by itself.** With the small ones, the app does much of that work.
+- The step from 191 to 197 is small, and a part of it can be chance.
+- On a laptop card with 24 GB, the large model was not slower than the medium one: 13 seconds for both in the middle of 15 questions, and 8 seconds for `qwen3.5:4b`. On a smaller card it does not fit.
+
+**The warnings.** `qwen3.5:9b` got 45 warnings, in 29 of its 200 answers. We read them all, and 44 were right: the number, the quotation or the source is not where the model says.
+
+- In 29 of the 45, Anukri could also say which source has it. The small models often write the number of a neighbour.
+- One was about a quotation in which the model had left out a condition, without a sign.
+- `qwen3.8:27b` got 32 warnings. 27 were right, and 5 were false alarms: it had put words in quotation marks to say that the contract does not have them.
+- `qwen3.5:4b` got 72 warnings, in 42 answers. It also names sources that it was never given.
+- This is the count after we mended the false alarms that these answers showed us, so new documents can show more.
+- Of 50 marks that the app had added, chosen by chance, 48 led to the right place. One was weak and one was wrong, and we mended the reason of the wrong one.
+
+**The answers.** The main answer of `qwen3.5:9b` was right in 191 of 200: 142 of the 149 with a clause, and 49 of the 51 without one. `qwen3.8:27b` had 146 and 51.
+Its three misses are all of one kind: it says that something is not in the contract, or not in the part that it was given, and it is there.
+Nobody has graded the answers of `qwen3.5:4b`.
+Claude, a model, read the answers beside the clauses of the lawyers. No person has checked these grades yet, so do not use this number as proof, and do not compare it with the study.
+
+**The check warned at only 1 of the 9 wrong answers of `qwen3.5:9b`, and that was for another reason. It warned at none of the 3 of `qwen3.8:27b`.**
+In one, "must not terminate unless" became "must not terminate if". In another, the shares of two companies were swapped, 60% and 40%.
+All these numbers are on the page. The check sees a wrong number, a wrong quotation and a wrong source. It does not see a wrong meaning, so a person has to read the page.
+
+**One wrong character.** In the answers of `qwen3.5:9b`, we changed the first digit of each number that has a source, one at a time, and one word in each quotation.
+
+| Changed | Caught |
+|---|---|
+| A quotation | 81 of 81 |
+| A number with two digits or more | 362 of 394 |
+| A number with one digit | 71 of 148 |
+
+A wrong small number is often on the same page too, for another thing. There the check cannot help.
 
 ## The small engine
 
@@ -95,6 +144,37 @@ Measured 2026-12-24. Five questions in plain words: steps, a mind map, a timelin
 
 - Before Anukri mended the labels, the small model also reached a drawing, but it threw words away to get there.
 - The content still needs a look by a person. A small model can draw a wrong step as neatly as a right one.
+
+## 3D objects with Blender
+
+A trial outside the app, for T11.10. Measured 2026-12-28 with Blender 5.3.1 from the Microsoft Store, on a laptop card with 24 GB.
+Five requests in plain words: a mug, a table, a low-poly tree, a gear with 12 teeth, and a house with a door and four windows, all with sizes.
+The model writes a Python script, and Blender runs it without a window.
+When the script failed, the model got the error back, at most two times.
+A script measured each object, and I looked at a picture of it.
+
+"Alone" means that the model writes the whole script.
+"With a frame" means that a fixed part empties the scene, saves and exports, and the model gets five short facts about Blender and writes only the shape.
+
+| Model | How | Script ran at the first try | Right object at the first try | Right in the end |
+|---|---|---|---|---|
+| `qwen3.8:27b` | With a frame | 10 of 10 | 8 of 10 | 10 of 10 |
+| `qwen3.8:27b` | Alone | 4 of 5 | 1 of 5 | 4 of 5 |
+| `qwen3.5:9b` | With a frame | 3 of 8 | 1 of 8 | 1 of 8 |
+| `qwen3.5:9b` | Alone | 0 of 5 | 0 of 5 | 0 of 5 |
+| `qwen3.5:4b` | With a frame | 0 of 2 | 0 of 2 | 0 of 2 |
+| `qwen3.5:4b` | Alone | 0 of 2 | 0 of 2 | 0 of 2 |
+
+"Right in the end" for the big model includes four objects that it mended after a report, see below.
+The small models did not get all their tries: `qwen3.5:9b` had one try for the alone house and for the three objects of its second round, and `qwen3.5:4b` had one try each.
+
+- **Only the big model is good enough.** With the frame, one answer took from 15 seconds to a bit over 2 minutes.
+- **"It ran" does not mean "it is right".** The big model made a mug with a lid, a gear without a top, and two tables at half the size, all without an error.
+- **A report about the result mends that.** The model got the number of objects, the size, the lowest point and the open edges, and was asked to compare them with the request. It mended 4 of 4 broken objects, and to a good mug it said only "OK". `qwen3.5:9b` did not mend its mug with it.
+- What the report did not catch: in one tree the crowns hang in the air, and a mug and a gear lost their colour. Blender keeps an empty colour slot after a cut.
+- `qwen3.5:9b` makes up commands that Blender does not have, and it repeats a mistake after the error. One answer took up to 6 minutes.
+- **The exports work.** All 76 files of the big model (`.glb`, `.fbx`, `.obj`, `.stl`) opened again in Blender with the same size and the same number of objects. `.stl` always holds one object and no colours.
+- This is a small trial with simple shapes. Nobody tried a figure, a texture, or a change to a file that is there already.
 
 ## Reading scans and handwriting
 

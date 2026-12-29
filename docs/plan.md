@@ -142,9 +142,35 @@ Looked at on 2026-12-28. None of them is decided, except where it says so. The o
   One photo has no size in it, so the person gives one known length. It is right only on the flat face where that length is. The person can move each point, and the lines can be saved as SVG.
 - T11.9 Help for bug bounty work. **open, not decided.** Ask the friend who had the idea what is missing. Needs T11.2 first.
 - T11.10 3D objects with Blender. **open, not decided. Somebody asked for it:** a 3D artist who tried Anukri and lets another agent (Antigravity) make Blender files and save them in other formats.
-  Blender can run a script without its window (`blender --background --python`), so Anukri does not need a big new part. First a trial: can our models write a script that makes a useful object? Not measured. Not tried either: if a `.blend` file comes back from the scratch copy. As a finished feature it needs T11.2, because the script can do everything on the computer.
+  Blender can run a script without its window (`blender --background --python`), so Anukri does not need a big new part. As a finished feature it needs T11.2, because the script can do everything on the computer.
+  **Trial done 2026-12-28: yes for `qwen3.8:27b`, no for `qwen3.5:9b` and `qwen3.5:4b`.** With a fixed frame around its script, the big model made 10 of 10 simple objects right, 8 of them at the first try. The numbers are in [model tests](model-tests.md#3d-objects-with-blender).
+  What a build needs, from the trial:
+  - A frame that empties the scene, saves and exports, so that the model writes only the shape.
+  - A check of the result (size, open edges, number of objects) that goes back to the model, and a picture for the person. A script without an error can still make a broken object.
+  - Its own way to show errors. Blender from the Microsoft Store is not on the PATH as `blender`. It starts as `blender-launcher`, which waits and gives the exit code, but passes no text on. A script that breaks still ends with code 0, unless `--python-exit-code` is set.
+  - A better way for large files out of the scratch copy. `.blend`, `.glb`, `.fbx` and `.stl` files come back with the same bytes, also above 2 MB, because that limit is only for new files of the person that go in. But `git apply` gets very slow: a 25 MB file took 64 seconds, one check of a real 43 MB `.blend` took 74 seconds, and a 100 MB file failed at the limit of 120 seconds.
+  - A word to the person in two cases. A new `.blend` above 2 MB that is not in git yet is not in the copy, and a file with the same name cannot come back. And a `.blend` that `.gitignore` names is lost without a word when the changes are applied.
   As a finished feature it is a plugin through MCP (T11.6): there are MCP servers for Blender already, and they work in the open Blender window. The trial goes without MCP, because in both ways the model writes the script, and that is the part we do not know.
 - T11.11 Packs for other artists and for builders. **open, not decided.** After T11.7, and only when somebody asks for one.
+
+**From the check of our words and our place among other apps, 2026-12-28**
+
+- T11.12 The source check promised more than it did. **mended 2026-12-28, for 0.1.9.**
+  A long quotation with 930 bar in place of 330 bar gave no warning, because half of its pieces were enough. Now a quotation must be there word for word. The guide and `how-it-works.md` say what the check can and cannot do.
+- T11.13 Look up each number that has a source, and warn at its mark. **built 2026-12-28, for 0.1.9.** For answers and for documents in the drafts ([measured](model-tests.md#the-source-check)).
+  Open: number words in other languages than English ("zwanzig"), units (330 bar and 330 MPa look the same to it), and links to web pages.
+- T11.14 "Check a text": a person pastes a text from anywhere, and Anukri shows the closest page of their files for each sentence, or says that it found none. **built 2026-12-28, for 0.2.0.** On the Drafts page and in a workspace, up to 40,000 characters. The person judges the meaning, not the model (see T5.5).
+- T11.15 New main words, with the proof first: "Don't take my word for it." **done 2026-12-28 in the website, the README and the guide, not online.** Open: the short text on GitHub, the film (it still ends with "Your documents stay home.", which stays true), and a look by the maintainer.
+- T11.16 A new main picture in the README, with the rental contract. **done 2026-12-28.**
+- T11.17 The small models often name no source. **mended 2026-12-28, for 0.2.0.** The app now finds the passage with the same numbers and the same words, and names it. In the contract exam, 735 of 1,021 numbers and quotations name a source, and 434 without this help ([measured](model-tests.md#the-source-check)). The rest is shown as "without a source".
+- T11.18 A source mark in a draft was plain text. **mended 2026-12-28, for 0.2.0.** It opens the page under the draft, on the same sheet.
+- T11.19 An exam of our own like the one of Stanford ([the paper](https://arxiv.org/abs/2405.20362)). **done 2026-12-28 with 200 questions about 40 real contracts ([result](model-tests.md#the-source-check)).** Open: a person has to read the grades before we say the number in public. The check does not see a wrong meaning: it warned at 1 of 9 wrong answers.
+- T11.20 A small model wrote the internal number of a draft into its answer. **mended 2026-12-28, for 0.2.0.** The app takes it out.
+- T11.21 Two dollar amounts in one paragraph turned into a formula, and the source mark between them was lost. **mended 2026-12-28, for 0.2.0.** On the screen and in a saved PDF.
+- T11.22 The check took 12,000 for 12, and compared 2,287,500 part by part, so a wrong large number could pass. **mended 2026-12-28, for 0.2.0.** Found with the contract exam.
+- T11.23 A check of the meaning, for example "unless" that became "if". **open, not decided.** In the exam this was the usual mistake. It needs a model as judge, and small ones did not help before (T5.5), so try it on the 200 graded answers first.
+- T11.24 The same exam for `qwen3.8:27b`. **done 2026-12-29.** Grading `qwen3.5:4b`, and a person who checks the grades of the other two: **open.**
+- T11.25 A false alarm: the model writes that a contract has no "warranty period", and the check says that these words are not in the source. 5 of 32 warnings of `qwen3.8:27b`. **open.** Harmless, but a check that is wrong too often is not believed.
 
 ## Left out on purpose
 
@@ -155,6 +181,11 @@ Looked at on 2026-12-28. None of them is decided, except where it says so. The o
 - T7.9 No button that shortens a long chat. Older messages are summarized by themselves.
 - T8.22 No own greetings, no own words for the "ways to begin" buttons, and no own order of the start page.
 - T9.11 The app identifier `com.anukri.app` ends in `.app`, which is a problem only on macOS. Changing it moves everyone's data folder. Decide when a macOS build is made.
+- T10.26 Anukri on a Mac, in parts. Looked up 2026-12-29, nothing is built yet. **All open, after the release** (decided 2026-12-29: Windows first). A friend of the maintainer can test on a Mac with an M5 Pro. The build recipe, the memory check and the test steps are written but not tried. They wait in `anukri-mac-parts.patch`, next to the project folder.
+  - (a) A test build. No Mac is needed: GitHub lends Mac computers to public projects for free (3 processor cores, 7 GB of memory). First find out if the core compiles there, because nobody has tried.
+  - (b) The parts that only Windows has today: the engine (llama.cpp has a program for Apple chips), the graphics and disk check, pictures of PDF pages and videos, saving as PDF, the microphone and the voice pack, and server keys.
+  - (c) The signature. Apple's program costs 99 dollars a year. Without it, people must allow the app by hand in the settings of the Mac. Apple describes a Mac for the certificate request. OpenSSL may do it too, but we have not tried that.
+  - (d) A test by a person on a real Mac with 24 GB of memory or more. The lent computers are too small for the models, and nobody sees how the app feels there. A borrowed Mac or a tester with one is enough at first.
 - T9.17 The code map does not list who calls what. `grep_files` answers that, and a wrong link is worse than none.
 - Computer use (the model moves the mouse). Small local models are not reliable enough for it, and a wrong click does harm.
 - A free terminal for the model. It has no shell, on purpose (`permission.rs`). In a linked folder it runs programs in a copy. It asks before the first test or build in each chat (T11.1).

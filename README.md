@@ -1,22 +1,35 @@
 <div align="center">
   <img src="public/anukri-mark.svg" alt="The Anukri logo: two eyes, one open and one asleep" width="112" height="112" />
   <h1>Anukri</h1>
-  <p><strong>An open source harness that lets a language model on your own computer read your documents with you, and help you write from them.</strong></p>
+  <p><strong>Don't take its word for it. Anukri lets a language model on your own computer read your documents with you, shows you the page behind its answers, and warns you when a number is not there.</strong></p>
 </div>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/chat-dark.png" />
-  <img src="docs/screenshots/chat-light.png" alt="Anukri answering a question about a 60-page maintenance manual, with the cited page open beside the answer" />
+  <img src="docs/screenshots/chat-light.png" alt="Anukri answering a question about a rental contract, with the page behind the answer open beside it, and a line that says which numbers were found there" />
 </picture>
 
 ## What it is
 
-Anukri is a desktop app for people who work with long documents that they would rather not send to a stranger's computer.
+Anukri is a desktop app for people who write from documents, and who may be asked "where does it say that?"
 You ask a question about your contracts, manuals or reports, and the answer tells you which file and which page it came from.
-Then you write something new from them, and save it as Word, Markdown or PDF.
+Then you write something new from them, and when you save it as Word, Markdown or PDF, the list of sources goes with it.
 
 Anukri is not an AI itself, but a harness, which is the program around a language model.
-It finds the passages that fit your question, gives them to the model that runs on your computer, and shows you where each claim came from, so you can read the page yourself.
+It finds the passages that fit your question, gives them to the model that runs on your computer, and then looks at what the model did with them.
+
+## Why one more?
+
+There are many good apps to chat with a model on your own computer, and several of them show sources too.
+Anukri is for the moment after the answer, when you have to decide if you can use it:
+
+- **It looks up what the model says.** Each number and each quotation before a source mark is searched in that source, without a model, and you get a warning when it is not there.
+- **It finds the page that the model forgot to name.** Small models often leave the source out, so Anukri looks for the passage with the same numbers and the same words, and names it. Where none fits, it says so.
+- **It checks texts from other apps too.** Paste a letter, a report or an answer from ChatGPT, and Anukri shows you the closest page of your own files for each sentence, and what is not there.
+- **The proof goes with your text.** Drafts are looked up too, and a saved Word file ends with a list of the sources it names.
+
+It does not understand the sentence, so it cannot see when a model says something else with the right numbers. In our exam with real contracts, that was the usual mistake.
+That is why the page is one click away, and why we ask you to read it. [How the check did in our tests](docs/model-tests.md#the-source-check).
 
 You can see more of it on [anukri.com](https://anukri.com), where the [guide](https://anukri.com/guide/) has a page for each topic.
 
@@ -36,6 +49,7 @@ Windows 10 may work as well, but we have not tried it.
 <img src="docs/screenshots/first-start.jpg" alt="The end of the first start: a painted evening with a sun, hills and a small house, and the cat of the logo that waits for you" />
 
 **The model.** Anukri looks at your graphics card, your memory and your disk, and offers the best model that they can hold.
+A larger model names its sources more often, and [our tests](docs/model-tests.md#the-source-check) show by how much.
 The download is between 4 and 18 GB, and you can choose a smaller one, stop it, and go on later.
 Without a strong graphics card it works too, if the computer has at least 12 GB of memory, but the answers are slow, and Anukri says so before the download.
 
@@ -58,7 +72,9 @@ An update must carry the signature of the maker, or Anukri refuses it.
 - "Sync now" picks up new and edited ones.
 - Long documents are not sent whole. They are cut into passages, and only the passages that match each question go to the model.
 - Matching uses both meaning and rare shared words, so a part number or a valve name is found even when the wording differs.
-- Every claim in an answer can carry a numbered source. Click it to see the passage with the closest sentence marked, and to open the file at that page.
+- A claim in an answer or a draft can carry a numbered source. Click it to see the passage with the closest sentence marked, and to open the file at that page.
+- Numbers and quotations with a source are looked up in it, in answers and in drafts. What is not there gets a warning, and an answer that names no source says so.
+- "Check a text", on the Drafts page and in a workspace, does the same for a text that you paste.
 - Save any answer as a Word file (real headings, lists and tables), Markdown, or PDF.
 
 **Workspaces and notes**
