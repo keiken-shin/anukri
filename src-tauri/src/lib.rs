@@ -143,6 +143,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             core::canvas::canvas_show,
             core::models::model_advice,
+            core::jobs::search_try,
             core::models::model_get,
             core::models::model_stop,
             core::engine::engine_look,

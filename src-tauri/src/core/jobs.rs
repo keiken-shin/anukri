@@ -4,8 +4,9 @@
 //! compacting a memory block, an answer in a fixed shape, a scanned page, and
 //! turning text into numbers for the document search.
 
-use crate::core::provider::{self, ollama, Ask, ChatMessage, Server};
+use crate::core::provider::{self, ollama, Ask, ChatMessage, No, Server};
 use serde_json::Value;
+use std::sync::Mutex;
 
 /// The default embedding model. Small (639 MB), multilingual, and it keeps
 /// related and unrelated text well apart (0.82 against 0.23 cosine on a quick
@@ -23,18 +24,35 @@ fn search_homes(endpoint: &str) -> Vec<String> {
     homes
 }
 
+/// Servers that have the search model, but were not started to search with it.
+/// They are asked last: one that has to load the model only to refuse can
+/// throw the chat model out for it, at every question.
+// ponytail: a mended server is noticed only by `search_try`, or when there is no
+// other. Until then the other one does the search, with the same model.
+static REFUSED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+fn refuses(server: &Server) -> bool {
+    REFUSED.lock().is_ok_and(|r| r.contains(&server.at))
+}
+
 /// Where documents are searched: the address, and what the model is called
 /// there. A server like llama.cpp runs one model, the one that chats. Then
 /// another one can do the searching next to it.
 pub async fn search_home(endpoint: &str, model: &str) -> Option<(Server, String)> {
-    let server = Server::at(endpoint).await;
-    if let Some(name) = server.find(model).await {
-        return Some((server, name));
-    }
-    first_with(search_homes(endpoint), model).await
+    home_of(endpoint, search_homes(endpoint), model).await
 }
 
-/// The first of these that has the model. All are asked at the same time: where
+async fn home_of(endpoint: &str, others: Vec<String>, model: &str) -> Option<(Server, String)> {
+    let server = Server::at(endpoint).await;
+    let own = server.find(model).await.map(|name| (server, name));
+    if own.as_ref().is_some_and(|(server, _)| !refuses(server)) {
+        return own;
+    }
+    first_with(others, model).await.filter(|(other, _)| own.is_none() || !refuses(other)).or(own)
+}
+
+/// The first of these that has the model, and one that refuses to search only
+/// when there is no other. All are asked at the same time: where
 /// nobody listens, Windows takes seconds to say so.
 async fn first_with(homes: Vec<String>, model: &str) -> Option<(Server, String)> {
     let mut looks = tokio::task::JoinSet::new();
@@ -46,12 +64,15 @@ async fn first_with(homes: Vec<String>, model: &str) -> Option<(Server, String)>
             Some((home, name))
         });
     }
+    let mut last = None;
     while let Some(look) = looks.join_next().await {
-        if let Ok(Some(found)) = look {
-            return Some(found);
+        match look {
+            Ok(Some(found)) if refuses(&found.0) => last = Some(found),
+            Ok(Some(found)) => return Some(found),
+            _ => {}
         }
     }
-    None
+    last
 }
 
 /// Ask once, without reasoning, and return the visible answer.
@@ -163,18 +184,51 @@ pub async fn embed(endpoint: &str, model: &str, inputs: &[String]) -> Result<Vec
     if inputs.is_empty() {
         return Ok(vec![]);
     }
-    let Some((server, name)) = search_home(endpoint, model).await else {
-        return Err(if Server::at(endpoint).await.gets_models() {
-            format!("The embedding model \"{0}\" is not on the server. Run `ollama pull {0}` there.", model)
-        } else {
-            format!("Your model server has no model that can search documents. Add {} to it, or run that model on this computer too, with Ollama or with a second llama.cpp at port 8081.", model)
-        });
+    Ok(embed_at(endpoint, search_homes(endpoint), model, inputs).await?.1)
+}
+
+/// Also says which server did it.
+async fn embed_at(endpoint: &str, others: Vec<String>, model: &str, inputs: &[String]) -> Result<(String, Vec<Vec<f32>>), String> {
+    let (at, out) = loop {
+        let Some((server, name)) = home_of(endpoint, others.clone(), model).await else {
+            return Err(no_home(endpoint, model).await);
+        };
+        // Before the question: a search at the same time can find it out, too.
+        let known = refuses(&server);
+        match server.vectors(&name, inputs).await {
+            Err(No::Cannot(_)) if !known => REFUSED.lock().map_err(|e| e.to_string())?.push(server.at),
+            Err(No::Cannot(_)) => {
+                return Err(format!("The model server at {} has {}, but does not run it for search. Start llama.cpp with `--embeddings`, or write `embeddings = true` under this model in its models file.", server.at, name))
+            }
+            other => break (server.at, other?),
+        }
     };
-    let out = server.vectors(&name, inputs).await?;
     if out.len() != inputs.len() || out.iter().any(|e| e.is_empty()) {
         return Err(format!("The embedding model returned {} vectors for {} texts.", out.len(), inputs.len()));
     }
-    Ok(out)
+    Ok((at, out))
+}
+
+/// Search once for real, and say where it ran: a server can have the model and
+/// still refuse to search with it.
+#[tauri::command]
+pub async fn search_try(endpoint: String, db: tauri::State<'_, crate::db::Database>) -> Result<String, String> {
+    try_at(&endpoint, search_homes(&endpoint), &crate::core::docs::embed_model(&db)).await
+}
+
+async fn try_at(endpoint: &str, others: Vec<String>, model: &str) -> Result<String, String> {
+    // One that refused can be mended by now.
+    REFUSED.lock().map_err(|e| e.to_string())?.clear();
+    Ok(embed_at(endpoint, others, model, &["hello".into()]).await?.0)
+}
+
+/// What to do when no server has the search model.
+async fn no_home(endpoint: &str, model: &str) -> String {
+    if Server::at(endpoint).await.gets_models() {
+        format!("The embedding model \"{0}\" is not on the server. Run `ollama pull {0}` there.", model)
+    } else {
+        format!("Your model server has no model that can search documents. Add {} to it, or run that model on this computer too, with Ollama or with a second llama.cpp at port 8081.", model)
+    }
 }
 
 /// One small job for the screen: the summary of a chat or a file.
@@ -186,6 +240,8 @@ pub async fn ask_once(endpoint: String, model: String, system: String, user: Str
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+    use std::sync::Arc;
 
     #[test]
     fn the_search_runs_next_to_the_server_or_here() {
@@ -193,6 +249,65 @@ mod tests {
         assert_eq!(near[..2], ["http://gpu-pc:11434", "http://gpu-pc:8081"]);
         assert!(near.contains(&ollama::HOME.to_string()));
         assert!(search_homes("https://models.example.com").iter().all(|h| h.contains("127.0.0.1")));
+    }
+
+    /// A llama.cpp that has the search model. `searches`: it was started for that.
+    fn llama_cpp(searches: bool) -> String {
+        llama_cpp_with(Arc::new(searches.into()))
+    }
+
+    fn llama_cpp_with(searches: Arc<AtomicBool>) -> String {
+        use std::io::{Read, Write};
+        let door = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = format!("http://{}", door.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for s in door.incoming() {
+                let (mut s, mut buf) = (s.unwrap(), [0; 4000]);
+                let n = s.read(&mut buf).unwrap_or(0);
+                let asked = String::from_utf8_lossy(&buf[..n]).to_string();
+                let (status, body) = match asked.split(' ').nth(1).unwrap_or_default() {
+                    "/props" => ("200 OK", r#"{"default_generation_settings":{"n_ctx":4096}}"#),
+                    "/v1/models" => ("200 OK", r#"{"data":[{"id":"company-ai"},{"id":"Qwen/Qwen3-Embedding-0.6B-GGUF:Q4_K_M"}]}"#),
+                    "/v1/embeddings" if searches.load(Relaxed) => ("200 OK", r#"{"data":[{"embedding":[1.0,0.5]}]}"#),
+                    "/v1/embeddings" => ("501 Not Implemented", r#"{"error":{"code":501,"message":"This server does not support embeddings. Start it with `--embeddings`","type":"not_supported_error"}}"#),
+                    _ => ("404 Not Found", "{}"),
+                };
+                let _ = write!(s, "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            }
+        });
+        at
+    }
+
+    #[tokio::test]
+    async fn a_server_that_refuses_to_search_is_passed_over() {
+        let (chat, second, search) = (llama_cpp(false), llama_cpp(false), llama_cpp(true));
+        let found = embed_at(&chat, vec![second, search.clone()], DEFAULT_EMBED_MODEL, &["oil".into()]).await;
+        assert_eq!(found, Ok((search, vec![vec![1.0, 0.5]])));
+    }
+
+    #[tokio::test]
+    async fn a_try_finds_out_that_a_server_was_mended() {
+        let mended = Arc::new(AtomicBool::new(false));
+        let (chat, other) = (llama_cpp_with(mended.clone()), llama_cpp(true));
+        let attempt = || try_at(&chat, vec![other.clone()], DEFAULT_EMBED_MODEL);
+        assert_eq!(attempt().await, Ok(other.clone()));
+        mended.store(true, Relaxed);
+        assert_eq!(attempt().await, Ok(chat.clone()));
+    }
+
+    #[tokio::test]
+    async fn two_searches_at_once_both_pass_it_over() {
+        let (chat, others) = (llama_cpp(false), vec![llama_cpp(true)]);
+        let text = ["oil".to_string()];
+        let one = || embed_at(&chat, others.clone(), DEFAULT_EMBED_MODEL, &text);
+        let (a, b) = tokio::join!(one(), one());
+        assert!(a.is_ok() && b.is_ok(), "{a:?} {b:?}");
+    }
+
+    #[tokio::test]
+    async fn a_server_that_refuses_to_search_says_what_to_change() {
+        let why = embed_at(&llama_cpp(false), vec![], DEFAULT_EMBED_MODEL, &["oil".into()]).await.unwrap_err();
+        assert!(why.contains("Qwen/Qwen3-Embedding-0.6B-GGUF:Q4_K_M") && why.contains("embeddings = true"), "{why}");
     }
 
     #[test]

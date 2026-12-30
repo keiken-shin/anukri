@@ -171,6 +171,11 @@ Looked at on 2026-12-28. None of them is decided, except where it says so. The o
 - T11.23 A check of the meaning, for example "unless" that became "if". **open, not decided.** In the exam this was the usual mistake. It needs a model as judge, and small ones did not help before (T5.5), so try it on the 200 graded answers first.
 - T11.24 The same exam for `qwen3.8:27b`. **done 2026-12-29.** Grading `qwen3.5:4b`, and a person who checks the grades of the other two: **open.**
 - T11.25 A false alarm: the model writes that a contract has no "warranty period", and the check says that these words are not in the source. 5 of 32 warnings of `qwen3.8:27b`. **open.** Harmless, but a check that is wrong too often is not believed.
+- T11.26 A llama.cpp with several models has the search model, but was not started to search with it, and reading a document failed with "501 Not Implemented". **mended 2026-12-30, for 0.2.0.** Anukri now takes the next place that can search (Ollama, or a second llama.cpp), and if there is none, it says what to change. Tried with a real llama.cpp that has one model. Not tried with one that has several.
+- T11.27 A second server that only searches cannot have a key: Anukri asks for a key only for the main address. **open, not decided.** Found with a company server that runs the search on its own.
+- T11.28 The first start and Settings said nothing when the search model was there but refused to search. **built 2026-12-30, for 0.2.0.** Both now try one real search, and say if it works, where it runs, or what to change. Seen in the real app, with a pretend llama.cpp of several models. The try loads the search model, so a server that keeps one model at a time answers the next question slower.
+- T11.29 In a low window, a card under the models pushed the title of the first start off the page. **mended 2026-12-30, for 0.2.0.** The list of models gives way and scrolls.
+- T11.30 When a server on this computer does not say how large its models are, the first start chose the last one. **mended 2026-12-30, for 0.2.0.** It takes the first.
 
 ## Left out on purpose
 

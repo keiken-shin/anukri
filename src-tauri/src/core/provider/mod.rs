@@ -131,13 +131,16 @@ pub enum No {
     Key,
     /// It understood, and does not want this question.
     Refused(String),
+    /// It was not started for this kind of question, like a llama.cpp without
+    /// `--embeddings` that is asked to search.
+    Cannot(String),
     Other(String),
 }
 
 impl fmt::Display for No {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
-            No::Away(why) | No::Refused(why) | No::Other(why) => f.write_str(why),
+            No::Away(why) | No::Refused(why) | No::Cannot(why) | No::Other(why) => f.write_str(why),
             No::Key => f.write_str("This server asks for a key, and does not take the one it got. Set the key in Settings, under Models."),
         }
     }
@@ -269,7 +272,7 @@ impl Server {
                     return Ok(server);
                 }
                 Err(No::Other(why)) if why == NOT_READY => return Err(No::Other(why)),
-                Ok(false) | Err(No::Refused(_) | No::Other(_)) => {}
+                Ok(false) | Err(No::Refused(_) | No::Cannot(_) | No::Other(_)) => {}
                 Err(no) => return Err(no),
             }
         }
@@ -317,7 +320,11 @@ impl Server {
         let v: Value = serde_json::from_str(&text).unwrap_or_default();
         let why = reason(&v).map_or_else(|| text.chars().take(300).collect(), String::from);
         let why = format!("The model server refused ({}): {}", status, why);
-        Err(if status.is_client_error() { No::Refused(why) } else { No::Other(why) })
+        Err(match status.as_u16() {
+            400..=499 => No::Refused(why),
+            501 => No::Cannot(why),
+            _ => No::Other(why),
+        })
     }
 
     /// A quick question about the server itself.
@@ -370,7 +377,7 @@ impl Server {
     }
 
     /// Turn texts into numbers that can be compared.
-    pub async fn vectors(&self, model: &str, texts: &[String]) -> Result<Vec<Vec<f32>>, String> {
+    pub async fn vectors(&self, model: &str, texts: &[String]) -> Result<Vec<Vec<f32>>, No> {
         let v = self.post(self.provider.search_path(), &self.provider.search_body(model, texts), Duration::from_secs(600)).await?;
         let numbers = |row: &Value| row.as_array().into_iter().flatten().filter_map(Value::as_f64).map(|x| x as f32).collect();
         Ok(self.provider.vectors(&v).into_iter().map(numbers).collect())

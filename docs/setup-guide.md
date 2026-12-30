@@ -67,8 +67,12 @@ On another computer, llama.cpp also needs `--host 0.0.0.0`, or it listens only t
   Give the model 32K tokens if the card can hold it, and never less than 16K.
   In LM Studio this is *Context Length*. For llama.cpp it is `-c 32768 -np 1`.
 - **Search in documents.** This needs one more small model, Qwen3 Embedding 0.6B.
+  Under the models, in the first start and in **Settings**, then **Models**, Anukri tries the search and says if it works, and where it runs.
   LM Studio can have it next to the chat model.
-  llama.cpp runs one model, so start a second one for the search, on the same computer, at port 8081.
+  A llama.cpp with a models file (`--models-preset`) can have it next to the chat model, too.
+  Write `embeddings = true` under it in that file, or it refuses to search.
+  Let it keep two models at once (`--models-max 2`), or each search throws the chat model out.
+  A llama.cpp without a models file runs one model, so start a second one for the search, on the same computer, at port 8081.
   Anukri finds it by itself:
 
   ```bash
