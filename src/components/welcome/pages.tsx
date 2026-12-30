@@ -117,7 +117,7 @@ export function ModelPage() {
           {models.length === 1 ? 'This model is ready for you' : 'These models are ready for you'}
           {isHere(settings.ollama_host) ? '.' : `, at ${settings.ollama_host.replace(/^https?:\/\//, '')}.`}
         </Lead>
-        <div role="radiogroup" aria-label="Model" className="-m-1 flex max-h-[min(224px,30vh)] flex-col gap-2 overflow-y-auto p-1">
+        <div role="radiogroup" aria-label="Model" className="models -m-1 flex max-h-[min(224px,30vh)] flex-col gap-2 overflow-y-auto p-1">
           {models.map((m) => {
             const good = fits(m, graphics);
             return (

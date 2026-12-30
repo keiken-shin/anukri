@@ -13,4 +13,6 @@ assert.equal(bestModel([small, large], 8 * GB)?.id, 'small');
 assert.equal(bestModel([large, small], 2 * GB)?.id, 'small', 'none fits: the smallest');
 assert.equal(bestModel([small, large], 0)?.id, 'small', 'not known: as Ollama lists them');
 assert.equal(bestModel([], 24 * GB), undefined);
+// llama.cpp does not say how large a model is before it is loaded.
+assert.equal(bestModel([{ id: 'first' }, { id: 'last' }], 24e9)?.id, 'first');
 console.log('fits: ok');

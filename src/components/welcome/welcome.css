@@ -72,10 +72,29 @@
 }
 .welcome .page form {
   position: relative;
+  /* Below the window buttons, with the logo on the title. */
+  display: flex;
+  max-height: calc(var(--ground) - max(26px, 5vh) - 64px);
+  flex-direction: column;
   transition:
     opacity 0.5s,
     filter 0.5s,
     translate 0.9s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.welcome .page .body {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+}
+.welcome .page .body > *,
+.welcome .page nav,
+.welcome .models > * {
+  flex-shrink: 0;
+}
+/* In a low window the list of models gives way, and scrolls. */
+.welcome .page .body > .models {
+  min-height: 62px;
+  flex-shrink: 1;
 }
 /* Soft paper behind the words, so a stroke of the sky never crosses them. */
 .welcome .page form::before {
@@ -241,6 +260,9 @@
 @media (max-height: 660px) {
   .welcome .page {
     bottom: calc(100% - var(--ground) + 14px);
+  }
+  .welcome .page form {
+    max-height: calc(var(--ground) - 14px - 64px);
   }
   /* The page with the most in it has no room for a second line. */
   .welcome .body:has(#setup-model) .lead {

@@ -13,6 +13,6 @@ export function fits(model: Sized, graphics: number): boolean | null {
 /** The largest model that fits, or the smallest when none does. */
 export function bestModel<T extends Sized>(models: T[], graphics: number): T | undefined {
   const bySize = [...models].sort((a, b) => (b.bytes ?? 0) - (a.bytes ?? 0));
-  if (!graphics) return models[0];
+  if (!graphics || !models.some((m) => m.bytes)) return models[0];
   return bySize.find((m) => fits(m, graphics)) ?? bySize[bySize.length - 1];
 }
