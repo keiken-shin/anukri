@@ -56,6 +56,7 @@ Write down your Windows version, your graphics card, your memory, the version of
 
 - [ ] Add a PDF with more than 20 pages, and ask about one fact in it. The answer is right.
 - [ ] Click the number of the source. The file opens at the right page.
+- [ ] Add a PDF with more than 100 pages, and ask something that needs all of them. Anukri goes on by itself to the end, and the overview shows the pages.
 - [ ] Ask something that is not in the file. Anukri says that it is not there.
 - [ ] Add a Word file and an Excel file, and ask about each.
 - [ ] Add a scan or a photo of a page. Its words are read.
@@ -65,6 +66,7 @@ Write down your Windows version, your graphics card, your memory, the version of
 - [ ] Ask for a letter. It opens beside the chat.
 - [ ] Change a line by hand, and go back to the version before.
 - [ ] Save it as Word and as PDF, and open both.
+- [ ] Click **Share**, and save the whole chat as Word. All questions and answers are in it.
 
 **Voice, if you want the voice pack (up to 1.3 GB)**
 
@@ -82,6 +84,7 @@ Write down your Windows version, your graphics card, your memory, the version of
 
 - [ ] Light and dark both look right.
 - [ ] In a small window, nothing is cut off.
+- [ ] Open the tabs, and move them to each side and to a window of their own.
 - [ ] You can do all of it with the keyboard.
 
 Then tell us with the form "I tried it on my computer", also when all went well.

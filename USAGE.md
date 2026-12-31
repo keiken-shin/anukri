@@ -19,8 +19,9 @@ Read the page behind an answer before you rely on it. A model can be wrong.
 |---|---|
 | keep one client or one subject apart | Make a workspace, and choose "isolated". Nothing goes in or out. |
 | leave no trace | Start an incognito chat. It is deleted when you end it. |
-| write a letter or a report | Ask for it. It opens beside the chat, and you can change it by hand. |
-| save an answer | Press `Ctrl+S` for a Word file. |
+| write a letter or a report | Ask for it. It waits in a tab beside the chat, and you can change it by hand. |
+| save an answer or the whole chat | Click **Share**, or press `Ctrl+S` for a Word file. |
+| see what Anukri read and made | Click the list button at the top right. |
 | talk instead of type | Click the microphone. The first time, Anukri gets the voice pack. |
 | find an old chat | Press `Ctrl+K`. |
 | get a newer Anukri | It tells you above **Settings** when there is one. Click it. |

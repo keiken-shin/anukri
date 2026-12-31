@@ -161,6 +161,37 @@ In **Settings**, under **Voice**, you choose the microphone and the language tha
 - Code is colored, and formulas in LaTeX are drawn.
 - When a chat gets long, its oldest messages are summarized, so its start is not forgotten.
 
+**Long work**
+
+You can ask about files with hundreds of pages.
+Anukri reads on by itself until it is done. This can take many minutes, and you can do other things in the app.
+When the pages do not fit in the model's memory any more, Anukri writes down what it found, with the page numbers, and then goes on.
+These are the **work notes**. You find them in the overview and in the tabs beside the chat. You can change a line, delete one, or save them as Markdown.
+If Anukri stops before it is done, a card under the answer says why. **Keep going** goes on from the notes, so nothing is read from the start again.
+A small model can miss a fact on a page. Before you use a long list, look at the pages it names.
+
+**The overview**
+
+The list button at the top right shows the overview of a chat.
+You see the folder, the instructions and the notes of its workspace, the plan, the documents and what was made.
+The plan is yours too: you can tick a step, change it or add one.
+The strip under a document shows which pages Anukri has read. A dark mark is a page where it found something. Click the mark, and the page opens.
+In a chat that has none of these things yet, the overview stays closed until you open it.
+
+**Tabs beside a chat**
+
+The button next to it opens the tabs: work notes, the graph, drafts, files and sources.
+`+` opens one more, the X closes it, and you can drag a tab to another place.
+A new tab has one search for the notes, drafts and files of the chat.
+A new draft does not cover what you read. It waits as a tab with a dot.
+Rest the mouse on the arrows at the end of the tabs to move them to the left, the right, the top or the bottom, or to a window of their own. A click on the arrows makes them large.
+Drag the line between the chat and the tabs to give one of them more room.
+
+**Share**
+
+**Share** gives you the last answer or the whole chat: as a copy, or as Word, PDF or Markdown.
+The list of sources goes with it. There is no link on the web, because your chats stay on your computer.
+
 **What Anukri has in mind**
 
 The small meter in the message box shows how many pages of room are left.
@@ -174,7 +205,7 @@ You choose what the start page shows: the cat, these starts, recent chats, recen
 
 === workspaces | Work | home | Workspaces
 A workspace is a place for one piece of work. It keeps its chats, files, instructions and notes together.
-New chats in it see short summaries of the earlier ones.
+New chats in it see short summaries of the earlier ones, and can open their work notes.
 
 When you make one, you choose:
 
@@ -264,7 +295,7 @@ We asked all three the same 200 questions about real contracts. This is how many
 
 | Model | By itself | With the help of Anukri |
 |---|---|---|
-| Large, `qwen3.8:27b` | 76 of 100 | 85 of 100 |
+| Large, `qwen3.8:27b` | 78 of 100 | 86 of 100 |
 | Medium, `qwen3.5:9b` | 43 of 100 | 72 of 100 |
 | Small, `qwen3.5:4b` | 41 of 100 | 73 of 100 |
 

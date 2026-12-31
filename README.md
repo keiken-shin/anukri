@@ -6,7 +6,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/chat-dark.png" />
-  <img src="docs/screenshots/chat-light.png" alt="Anukri answering a question about a rental contract, with the page behind the answer open beside it, and a line that says which numbers were found there" />
+  <img src="docs/screenshots/chat-light.png" alt="Anukri answering a question about a rental contract, with the contract open in a tab beside it at the marked sentence, and a question mark on each number that is not in the source it names" />
 </picture>
 
 ## What it is
@@ -34,8 +34,6 @@ That is why the page is one click away, and why we ask you to read it. [How the 
 You can see more of it on [anukri.com](https://anukri.com), where the [guide](https://anukri.com/guide/) has a page for each topic.
 
 ## Get it
-
-> The first installer for everyone, version 0.2.0, comes soon. Until then, you can [build Anukri from its source](#build-it-from-the-source).
 
 You need Windows 11, and between 6 and 20 GB of free space, because the model lives on your computer too.
 Windows 10 may work as well, but we have not tried it.
@@ -71,11 +69,12 @@ An update must carry the signature of the maker, or Anukri refuses it.
 - Link a folder to a workspace. The files are read in place, and only an edit that you approve changes them.
 - "Sync now" picks up new and edited ones.
 - Long documents are not sent whole. They are cut into passages, and only the passages that match each question go to the model.
+- A question about hundreds of pages goes on by itself until the end. Anukri writes down what it found and on which page, so it does not start again, and you can read and change these work notes.
 - Matching uses both meaning and rare shared words, so a part number or a valve name is found even when the wording differs.
 - A claim in an answer or a draft can carry a numbered source. Click it to see the passage with the closest sentence marked, and to open the file at that page.
 - Numbers and quotations with a source are looked up in it, in answers and in drafts. What is not there gets a warning, and an answer that names no source says so.
 - "Check a text", on the Drafts page and in a workspace, does the same for a text that you paste.
-- Save any answer as a Word file (real headings, lists and tables), Markdown, or PDF.
+- Share an answer or the whole chat as a copy, a Word file (real headings, lists and tables), Markdown, or PDF. There is no link on the web.
 
 **Workspaces and notes**
 
@@ -87,12 +86,14 @@ An update must carry the signature of the maker, or Anukri refuses it.
 
 **Everything else**
 
+- An overview of each chat: the plan, the documents with the pages that were read, and what was made. You can tick, change and add steps of the plan.
+- Tabs beside the chat for sources, drafts, files, work notes and the graph. They stand at any side, or in a window of their own.
 - Personas, so a chat can start with the voice and rules you set.
 - A knowledge graph that fills itself with the names, decisions and next steps from your chats. A new chat gets the parts that fit its question.
 - Long chats do not forget their start: older messages are summarized when they no longer fit.
 - An incognito chat is in no list, no notes and no graph, and it is deleted with its files when you end it or close the app.
 - With the web on, the model can search, open links, and read what is said in a YouTube video.
-- Drafts for longer pieces: they open beside the chat, you can edit them by hand, and every version is kept.
+- Drafts for longer pieces: they open in a tab beside the chat, you can edit them by hand, and every version is kept.
 - Diagrams: ask for steps, a mind map or a timeline. Anukri draws it, you can change its text by hand, and copy the picture into Word or PowerPoint.
 - Code highlighting and LaTeX in answers.
 - Light, dark and system themes, and three accent colors: Neel (indigo, the default), Peacock and Graphite.
