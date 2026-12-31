@@ -1,6 +1,6 @@
 [package]
 name = "anukri"
-version = "0.1.8"
+version = "0.2.0"
 description = "Anukri - read and write with your documents, on your own computer"
 authors = ["Anukri"]
 license = "Apache-2.0"

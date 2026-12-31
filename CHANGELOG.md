@@ -2,10 +2,17 @@
 
 Made from the commits by [git-cliff](https://git-cliff.org). Please do not edit it by hand.
 
-## 0.1.8 (2026-12-25)
+## 0.2.0 (2026-12-31)
 
 ### New
 
+- An overview, tabs beside the chat or in a window of their own, and Share for the whole chat
+- Right-click menus everywhere, and a smaller list of chats
+- Long work goes on by itself to the last page, with work notes that you can read and change
+- A server that has the search model but refuses to search is passed over, and the setup says if the search works
+- Numbers and quotations are checked against their source, and a pasted text too
+- The eyes are the logo and the app icon at every size, and the cat is the ambassador
+- Show the Anukri logo in the installer and the uninstaller
 - Open on the start page
 - Updates from inside the app
 - One button sets up Anukri's own engine with a model that fits the computer
@@ -108,6 +115,12 @@ Made from the commits by [git-cliff](https://git-cliff.org). Please do not edit 
 
 ### Mended
 
+- An incognito chat keeps your theme, and a saved PDF has white margins in the dark theme
+- Fewer false alarms, more sources named, and a source mark no longer cuts a page number in two
+- The title stays on the page in a low window, and the first model is chosen when no size is known
+- Code of a linked folder runs only after a yes in the chat
+- The steps line says what is done, and not what still waits
+- The voice pack brings the OpenMP file that a clean Windows may not have
 - The last step is for the answer, so a long search never ends in silence
 - The setup does not start with 0 MB of 0 MB
 - Source marks of a file that is sent whole open the right page or moment
