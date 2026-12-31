@@ -20,7 +20,7 @@ Planned for 2026-12-31, and marked as early.
 
 1. **0.1.8** is the first test version with updates inside the app. Built 2026-12-25 from `a3b5f9c`, and once more 2026-12-26 from `0ef4334` with the new logo (T10.43, T10.44) and the voice fix (T10.42), because nobody else had it yet. The new one is checked from the unpacked installer: the first start, one chat, the version page, the icons and both installer pictures. The draft on GitHub is still the first build.
 2. What the tests find is collected on `main`. A small mend does not get a version of its own.
-3. **0.1.9** is the last test. It is built once, when it holds everything that 0.2.0 will hold.
+3. **0.1.9** is the last test. It is built once, when it holds everything that 0.2.0 will hold. Built 2026-12-31 from `0053bd5`. Tried from the unpacked installer: the first start, chats from the older version, a source of a deleted file, and the tests for long work, tabs and right-click. Open: nobody installed it yet, and the update from 0.1.8 inside the app is tried with 0.2.0.
 4. **0.2.0** is the same as 0.1.9, with only the number changed. If 0.1.9 shows a real fault, it is mended and 0.1.9 is tested again before that.
 
 **Make the house ready**
