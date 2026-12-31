@@ -130,6 +130,7 @@ fn compare(said: &str, cited: &[usize], earlier: &[usize], passages: &[Passage],
     for n in cited.iter().filter(|n| !there(n)) {
         look(false, Kind::Source, n.to_string(), &[*n], Vec::new());
     }
+    let said = &without_missing(said, passages.iter().map(|p| p.hit));
     let (quotes, values) = (quotes(said), values(said));
     if !cited.iter().any(there) || (quotes.is_empty() && values.is_empty()) {
         return false;
@@ -174,6 +175,7 @@ fn unnamed(said: &str, sources: &[Hit], everything: &HashSet<String>, out: &mut 
             out.nowhere.push(what);
         }
     };
+    let said = &without_missing(said, sources.iter());
     for q in quotes(said) {
         look(sources.iter().any(|s| holds(s, &q)), q);
     }
@@ -260,13 +262,19 @@ fn without_marks(text: &str) -> String {
 }
 
 /// Split after `. `, but keep a `[n]` written after the full stop with the
-/// sentence it belongs to.
-fn sentences(line: &str) -> Vec<&str> {
+/// sentence it belongs to, and "p. 7" in one piece: a mark once stood in it.
+pub fn sentences(line: &str) -> Vec<&str> {
+    const SHORT: &[&str] = &["p", "pp", "no", "nos", "nr", "fig", "figs", "sec", "art", "cl", "ch", "vol", "para", "eq"];
+    let is_short = |before: &str| {
+        let word = before.rsplit(|c: char| !c.is_alphanumeric()).next().unwrap_or_default();
+        SHORT.contains(&word.to_lowercase().as_str())
+    };
     let mut out = Vec::new();
     let mut start = 0;
     for (i, _) in line.match_indices(". ") {
         let rest = &line[i + 2..];
-        if !rest.starts_with('[') {
+        let one_piece = rest.starts_with(|c: char| c.is_ascii_digit()) && is_short(&line[start..i]);
+        if !rest.starts_with('[') && !one_piece {
             out.push(&line[start..i + 1]);
             start = i + 2;
         }
@@ -630,25 +638,83 @@ fn values_in(quote: &str, v: &Value) -> bool {
     values(quote).iter().any(|q| q.written == v.written)
 }
 
-/// The quoted spans long enough to look up. A quotation mark opens only before
-/// a word and not behind one, so the 2" of a pipe opens nothing.
+/// The quoted spans long enough to look up.
 fn quotes(text: &str) -> Vec<String> {
+    spans(text).into_iter().map(|q| text[q].trim_matches(is_quote).trim().to_string()).filter(|q| letters(q).chars().count() >= QUOTATION).collect()
+}
+
+fn is_quote(c: char) -> bool {
+    matches!(c, '"' | '\u{201c}' | '\u{201d}' | '\u{201e}' | '\u{ab}' | '\u{bb}')
+}
+
+/// Where the quoted spans are, with their quotation marks. A mark opens only
+/// before a word and not behind one, so the 2" of a pipe opens nothing.
+fn spans(text: &str) -> Vec<std::ops::Range<usize>> {
     let mut out = Vec::new();
     let mut open: Option<usize> = None;
     let mut before = ' ';
     for (i, c) in text.char_indices() {
-        if matches!(c, '"' | '\u{201c}' | '\u{201d}' | '\u{201e}' | '\u{ab}' | '\u{bb}') {
+        if is_quote(c) {
             let after = i + c.len_utf8();
             match open.take() {
-                Some(from) => out.push(text[from..i].trim().to_string()),
-                None if !before.is_alphanumeric() && !text[after..].starts_with(char::is_whitespace) => open = Some(after),
+                Some(from) => out.push(from..after),
+                None if !before.is_alphanumeric() && !text[after..].starts_with(char::is_whitespace) => open = Some(i),
                 None => {}
             }
         }
         before = c;
     }
-    out.retain(|q| letters(q).chars().count() >= QUOTATION);
     out
+}
+
+/// The text without the quoted words of which it says that they are missing:
+/// "There is no 'warranty period' clause". They stay when a source has them.
+fn without_missing<'a>(text: &str, sources: impl Iterator<Item = &'a Hit> + Clone) -> String {
+    let (mut out, mut plain, mut last) = (String::new(), String::new(), 0);
+    for q in spans(text) {
+        out.push_str(&text[last..q.start]);
+        plain.push_str(&text[last..q.start]);
+        let words = text[q.clone()].trim_matches(is_quote);
+        if !says_missing(&plain) || sources.clone().any(|s| holds(s, words)) {
+            out.push_str(&text[q.clone()]);
+        }
+        last = q.end;
+    }
+    out + &text[last..]
+}
+
+/// The words before a quotation say that it is not there: "no specific ...",
+/// "does not contain any ...". Only words from a list may stand between, so
+/// "you may not ..." and "there is no doubt that ..." are not meant.
+// ponytail: English only. Another language keeps the needless warning.
+fn says_missing(before: &str) -> bool {
+    const BETWEEN: &[&str] = &[
+        "a", "an", "any", "such", "specific", "explicit", "express", "general", "fixed", "single", "separate", "standalone", "formal", "clear", "direct", "minimum", "maximum",
+        "provision", "provisions", "clause", "clauses", "term", "terms", "wording", "language", "word", "words", "phrase", "mention", "like", "for", "of", "called", "named",
+    ];
+    const HAS: &[&str] = &["contain", "include", "have", "mention", "state", "set", "specify", "define", "provide", "say", "use", "list"];
+    let (mut article, mut has, mut choice, mut free) = (false, false, false, 0);
+    let mut words = before.split_whitespace().rev().peekable();
+    while let Some(raw) = words.next() {
+        let raw = raw.trim_matches(|c| c == '*' || c == '_').replace('\u{2019}', "'").to_lowercase();
+        if raw.ends_with(['.', ';', ':', '!', '?', ')', '\u{2013}', '\u{2014}']) || raw == "-" {
+            return false;
+        }
+        let w = raw.trim_matches(|c: char| !c.is_alphanumeric());
+        match w {
+            "" => choice |= raw == "/",
+            "no" => return !raw.ends_with(','),
+            "not" | "isn't" | "aren't" => return has || (article && (w != "not" || words.peek().is_some_and(|b| ["is", "are"].contains(&b.trim_matches('*'))))),
+            _ if w.ends_with("n't") => return has,
+            "or" => choice = true,
+            _ if HAS.contains(&w) => has = true,
+            _ if BETWEEN.contains(&w) => article |= ["a", "an", "any"].contains(&w),
+            // "no dollar limit or ...": what is before the "or" is missing too.
+            _ if choice && free < 3 && !raw.ends_with(',') => free += 1,
+            _ => return false,
+        }
+    }
+    false
 }
 
 /// Only the letters and digits, in lower case. So a line break, a word that is
@@ -833,6 +899,12 @@ mod tests {
 
     fn hit(n: usize, text: &str) -> Hit {
         Hit { n, object_id: "o".into(), file: "m.pdf".into(), page: 1, heading: None, text: text.into() }
+    }
+
+    #[test]
+    fn a_page_number_is_not_the_start_of_a_sentence() {
+        assert_eq!(sentences("The list is needed (p. 7). It is on pp. 8 and 9, see Fig. 2. 3 are red."), ["The list is needed (p. 7).", "It is on pp. 8 and 9, see Fig. 2.", "3 are red."]);
+        assert_eq!(sentences("The mass is 5 kg. 3 are red. [1] Yes"), ["The mass is 5 kg.", "3 are red. [1] Yes"]);
     }
 
     #[test]
@@ -1093,6 +1165,39 @@ mod tests {
         assert_eq!(said("The guarantee is 2.287.500 dollars [1].", &s), ["Number 2.287.500 [1]"]);
         assert_eq!(said("The guarantee is 2 287 500 dollars [1].", &s), ["Number 2 287 500 [1]"]);
         assert_eq!(said("It starts on 5.3.2026 [1].", &s), Vec::<String>::new());
+    }
+
+    /// "There is no 'warranty period'" says itself that the words are not there.
+    #[test]
+    fn words_that_are_said_to_be_missing_are_no_quotation() {
+        let s = [hit(1, "The seller mends defects. The rent is 900 euros. There is a cap on all damages.")];
+        for t in [
+            "There is no \"termination for convenience\" clause",
+            "There isn't a separate, specific \"warranty period of 12 months\" defined",
+            "The contract does **not** contain an explicit \"income sharing deal\" clause",
+            "It doesn\u{2019}t include any \u{201c}right to audit books\u{201d}",
+            "There is no provision like \"liability shall not exceed $500\"",
+            "There is no dollar limit or \"shall not be liable\" clause",
+            "There is no \"minimum royalty paid,\" \"minimum net sales,\" or \"minimum purchase commitment\"",
+        ] {
+            assert_eq!(said(&format!("{t} [1]."), &s), Vec::<String>::new(), "{t}");
+            assert_eq!(check(&format!("{t}."), &s).nowhere, Vec::<String>::new(), "{t}");
+        }
+        // These say that the words are there, or they are there after all.
+        for t in [
+            "You may not \"sublet the flat to anyone\"",
+            "There is no doubt that \"the rent is 800 euros\"",
+            "There is no deposit, and \"the rent is 800 euros\"",
+            "There is no deposit and \"the rent is 800 euros\"",
+            "No, it says \"the rent is 800 euros\"",
+            "It does not contain a cap. It says \"the rent is 800 euros\"",
+            "You pay no later than \"the tenth day of a month\"",
+            "The contract does not allow \"pets of any kind\"",
+        ] {
+            assert!(!said(&format!("{t} [1]."), &s).is_empty(), "{t}");
+            assert!(!check(&format!("{t}."), &s).nowhere.is_empty(), "{t}");
+        }
+        assert_eq!(check("There is no \"cap on all damages\" [1].", &s).found, 1, "a person should see that it is there");
     }
 
     /// "Power2Ship" is a company. Its 2 is on every page that names it.
