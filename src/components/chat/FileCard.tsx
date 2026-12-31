@@ -14,7 +14,7 @@ export interface MadeFile {
   content: string;
 }
 
-const ICON: Record<DocFormat, typeof FileText> = { pdf: FileDown, docx: FileText, md: FileType };
+export const FILE_ICON: Record<DocFormat, typeof FileText> = { pdf: FileDown, docx: FileText, md: FileType };
 
 /**
  * The documents made in one answer, from its `create_file` calls. A call whose
@@ -41,6 +41,8 @@ export function madeFiles(events: { type: string; calls?: any[]; results?: any[]
   }
   return files;
 }
+
+export const fileName = (f: MadeFile) => `${cleanFileName(f.title) || 'Document'}.${f.format}`;
 
 function useSaving() {
   const [busy, setBusy] = useState<'download' | 'save' | null>(null);
@@ -73,8 +75,8 @@ export function SaveButtons({ file, size = 'sm' }: { file: MadeFile; size?: 'sm'
 
 /** A card for one made file: click to open it, or save it straight away. */
 export function FileCard({ file }: { file: MadeFile }) {
-  const Icon = ICON[file.format];
-  const name = `${cleanFileName(file.title) || 'Document'}.${file.format}`;
+  const Icon = FILE_ICON[file.format];
+  const name = fileName(file);
   return (
     <Item variant="outline" className="relative max-w-2xl flex-nowrap bg-card hover:bg-accent/50">
       <ItemMedia variant="icon">

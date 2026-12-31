@@ -173,7 +173,7 @@ export function DraftBody({
     // `overflow-auto` on both axes, and `min-w-0`, so a long line scrolls
     // inside the panel and can never widen the page (T9.26). `relative` keeps
     // the hidden words inside too, or the whole panel scrolls with them.
-    <div className="relative min-h-0 min-w-0 flex-1 overflow-auto p-3" tabIndex={0}>
+    <div className={cn("@container/desk relative min-h-0 min-w-0 flex-1 overflow-auto", isCode ? "p-3" : "bg-muted/70 p-5")} tabIndex={0}>
       {isCode ? (
         <pre className="w-max min-w-full rounded-md border bg-muted/40 p-4 font-mono text-xs leading-relaxed">
           {showChanges && previous !== null ? (
@@ -184,7 +184,7 @@ export function DraftBody({
         </pre>
       ) : (
         // Paper, as a passage is: the draft is a piece of writing, not chat.
-        <article className="on-paper mx-auto max-w-[44rem] rounded-md border border-black/5 bg-paper px-6 py-5 text-paper-foreground">
+        <article className="on-paper mx-auto max-w-155 rounded-md bg-paper px-6 pt-6.5 pb-8.5 text-paper-foreground shadow-sm @xl/desk:px-11.5 @xl/desk:pt-10.5 @xl/desk:pb-12">
           {showChanges && previous !== null ? (
             <DocumentChanges before={previous} after={content} />
           ) : (

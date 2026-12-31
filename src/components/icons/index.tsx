@@ -55,6 +55,7 @@ export { Trash2 } from './Trash2';
 export { Copy } from './Copy';
 export { Paperclip } from './Paperclip';
 export { Download } from './Download';
+export { ShareIcon } from './ShareIcon';
 export { Undo2 } from './Undo2';
 export { RotateCcw } from './RotateCcw';
 export { RefreshCw } from './RefreshCw';
@@ -77,6 +78,12 @@ export { Wrench } from './Wrench';
 export { PanelRightClose } from './PanelRightClose';
 export { PanelLeft } from './PanelLeft';
 export { PanelIcon } from './PanelIcon';
+export { OverviewIcon } from './OverviewIcon';
+export { PlaceLeft } from './PlaceLeft';
+export { PlaceRight } from './PlaceRight';
+export { PlaceTop } from './PlaceTop';
+export { PlaceBottom } from './PlaceBottom';
+export { OwnWindowIcon } from './OwnWindowIcon';
 
 // files
 export { FileText } from './FileText';

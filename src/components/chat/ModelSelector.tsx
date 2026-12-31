@@ -26,8 +26,8 @@ export function ModelSelector({ models, selectedModelId, onSelect, loading, dire
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" disabled={loading} className="h-7 gap-1 px-2 font-mono text-xs text-primary">
-          {label}
+        <Button variant="ghost" size="sm" disabled={loading} className="h-7 min-w-0 shrink gap-1 px-2 font-mono text-xs text-primary">
+          <span className="truncate">{label}</span>
           <ChevronDown className="size-3" />
         </Button>
       </DropdownMenuTrigger>

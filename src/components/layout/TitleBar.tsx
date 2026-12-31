@@ -2,10 +2,13 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { cn } from '@/utils';
-import { PanelIcon } from '@/components/icons';
+import { OverviewIcon, PanelIcon, PlaceBottom, PlaceLeft, PlaceRight, PlaceTop } from '@/components/icons';
 import { AnukriMark } from '@/components/brand/AnukriMark';
 import { AnukriName } from '@/components/brand/AnukriName';
-import { useUiStore } from '@/stores/uiStore';
+import { useOverviewShown } from '@/components/chat/Overview';
+import { Dot } from '@/components/tabs/parts';
+import { usePanelStore } from '@/stores/panelStore';
+import { paneShown, tabsHere, useUiStore } from '@/stores/uiStore';
 
 /**
  * Windows only: src-tauri/tauri.windows.conf.json turns the native title bar
@@ -16,15 +19,21 @@ export const CUSTOM_TITLE_BAR = navigator.userAgent.includes('Windows');
 
 const MOD = navigator.platform.toLowerCase().includes('mac') ? '⌘' : 'Ctrl';
 
+const PLACE_ICON = { left: PlaceLeft, right: PlaceRight, top: PlaceTop, bottom: PlaceBottom };
+
 /**
  * The strip across the top of the window: the brand and the panel toggles on
  * one side, the window buttons on the other, so they sit on the same line.
  * Everything below it is a sheet; this bar and the gaps around the sheets are
  * the desk. Drag it to move the window, double-click it to maximize.
  */
-export function TitleBar({ showGraphToggle }: { showGraphToggle?: boolean }) {
+export function TitleBar({ chat }: { chat?: boolean }) {
   const navigate = useNavigate();
-  const { toggleSidebar, graphPanelOpen, toggleGraphPanel } = useUiStore();
+  const { toggleSidebar, toggleOverview, toggleTabs } = useUiStore.getState();
+  const overview = useOverviewShown();
+  const open = useUiStore((s) => paneShown(s) || s.own);
+  const waits = useUiStore((s) => tabsHere(s).tabs.some((t) => t.dot));
+  const Tabs = PLACE_ICON[usePanelStore((s) => s.at)];
 
   return (
     <div
@@ -53,13 +62,19 @@ export function TitleBar({ showGraphToggle }: { showGraphToggle?: boolean }) {
           region does not receive clicks on Windows. */}
       <div data-tauri-drag-region={CUSTOM_TITLE_BAR || undefined} className="h-full flex-1" />
 
-      {showGraphToggle && (
-        <BarButton
-          label={graphPanelOpen ? 'Hide knowledge graph' : 'Show knowledge graph'}
-          onClick={toggleGraphPanel}
-          className="mr-1"
-        >
-          <PanelIcon side="right" className="size-[18px]" />
+      {chat && (
+        <BarButton label={`${overview ? 'Hide' : 'Show'} the overview (${MOD} Shift O)`} pressed={overview} onClick={() => toggleOverview(overview)}>
+          <OverviewIcon className="size-[18px]" />
+        </BarButton>
+      )}
+      {chat && (
+        <BarButton label={`${open ? 'Hide' : 'Show'} the tabs (${MOD} Shift B)`} pressed={open} onClick={toggleTabs} className="relative mr-1">
+          <Tabs className="size-[18px]" />
+          {!open && waits && (
+            <span className="absolute top-1 right-1 flex">
+              <Dot />
+            </span>
+          )}
         </BarButton>
       )}
 
@@ -110,11 +125,13 @@ export function WindowButtons() {
 function BarButton({
   label,
   onClick,
+  pressed,
   className,
   children,
 }: {
   label: string;
   onClick: () => void;
+  pressed?: boolean;
   className?: string;
   children: React.ReactNode;
 }) {
@@ -124,6 +141,7 @@ function BarButton({
       onClick={onClick}
       title={label}
       aria-label={label}
+      aria-pressed={pressed}
       className={cn(
         // `panel-btn` is what the stylesheet watches to move the pane inside
         // the icon. The chip behind it is the same lift a sidebar row gets
@@ -132,7 +150,7 @@ function BarButton({
         'panel-btn flex size-8 items-center justify-center rounded-md',
         'text-sidebar-foreground transition-colors duration-150 ease-out',
         'hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
-        'focus-visible:bg-sidebar-accent focus-visible:outline-none',
+        'focus-visible:bg-sidebar-accent focus-visible:outline-none aria-pressed:bg-foreground/8 aria-pressed:text-foreground',
         className,
       )}
     >

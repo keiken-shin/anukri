@@ -16,7 +16,7 @@ import { useConfirmStore } from '@/stores/confirmStore';
 import { useDraftStore, type Draft } from '@/stores/draftStore';
 import { useProjectStore } from '@/stores/projectStore';
 import { useSessionStore } from '@/stores/sessionStore';
-import { useUiStore } from '@/stores/uiStore';
+import { frontDraft, useUiStore } from '@/stores/uiStore';
 import { formatRelativeTime } from '@/utils';
 import { hold } from '@/utils/softly';
 
@@ -30,7 +30,7 @@ export function DraftsPage() {
   const navigate = useNavigate();
   const projects = useProjectStore((s) => s.projects);
   const openDraft = useUiStore((s) => s.openDraft);
-  const openId = useUiStore((s) => s.draft?.id ?? null);
+  const openId = useUiStore((s) => frontDraft(s)?.id ?? null);
   // A run that writes a version moves that draft to the top.
   const revisions = useDraftStore((s) => s.revision);
 
@@ -75,7 +75,7 @@ export function DraftsPage() {
     if (!yes) return;
     try {
       await invoke('delete_draft', { id: d.id });
-      if (useUiStore.getState().draft?.id === d.id) useUiStore.getState().closeDraft();
+      useUiStore.getState().forgetDraft(d.id);
       setReload((n) => n + 1);
     } catch (e) {
       toast.error('Could not delete the draft', { description: String(e) });
@@ -105,7 +105,7 @@ export function DraftsPage() {
             className="pl-9"
           />
         </div>
-        {/* The two lists move as a pair: when the panel is open beside the
+        {/* The two lists move as a pair: when a draft is open beside the
             list there is no room for three in a row, and one dropdown alone
             on a second line looks like a mistake. */}
         <div className="flex flex-wrap gap-2">

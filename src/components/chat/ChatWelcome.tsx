@@ -22,7 +22,7 @@ import { boxKey, INCOGNITO, useBox } from '@/stores/composerStore';
 import { useProjectStore } from '@/stores/projectStore';
 import { useSessionStore } from '@/stores/sessionStore';
 import { useSettingsStore } from '@/stores/settingsStore';
-import { useUiStore } from '@/stores/uiStore';
+import { frontDraft, useUiStore } from '@/stores/uiStore';
 import { cn, formatRelativeTime } from '@/utils';
 import { BoxCat } from './BoxCat';
 import { greet, nextGreeting, START_PARTS } from './startPage';
@@ -122,7 +122,7 @@ export function ChatWelcome({
   const sessions = useSessionStore((s) => s.sessions);
   const projects = useProjectStore((s) => s.projects);
   const openDraft = useUiStore((s) => s.openDraft);
-  const openId = useUiStore((s) => s.draft?.id);
+  const openId = useUiStore((s) => frontDraft(s)?.id);
   const { settings, loaded } = useSettingsStore();
   const [greeting] = useState(() => nextGreeting(new Date().getHours()));
   const typed = useBox(incognito ? INCOGNITO : boxKey()).value.length;

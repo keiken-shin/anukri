@@ -4,30 +4,27 @@ import { AppSidebar } from './Sidebar';
 import { TitleBar } from './TitleBar';
 import { ResizeHandle } from './ResizeHandle';
 import { SearchDialog } from '@/components/common/SearchDialog';
-import { ProofPanel } from '@/components/chat/ProofPanel';
-import { FilePanel } from '@/components/files/FilePanel';
+import { Grip } from './Grip';
+import { Overview, useOverviewShown } from '@/components/chat/Overview';
+import { TabsPane } from '@/components/tabs/TabsPane';
 import { PictureView } from '@/components/files/PictureView';
 import { NotesDialog } from '@/components/memory/NotesDialog';
 import { cn } from '@/utils';
 import { part } from '@/utils/softly';
 
-// The graph editor is large, and the panel only shows on chat pages.
-// The draft panel brings the Markdown reader and the compare code; it loads
-// the first time a draft is opened, not with the app.
-const DraftPanel = part(() => import('@/components/drafts/DraftPanel').then((m) => m.DraftPanel));
-const KnowledgeGraphPanel = part(() => import('@/components/graph/KnowledgeGraphPanel').then((m) => m.KnowledgeGraphPanel));
 // Settings load on first open, then stay mounted so the close animation runs.
 const SettingsModal = part(() => import('@/components/settings/SettingsModal').then((m) => m.SettingsModal));
 import { SidebarProvider } from '@/components/ui/sidebar';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { useUiStore } from '@/stores/uiStore';
-import { usePanelStore } from '@/stores/panelStore';
+import { hasTabs, isChat, paneShown, useUiStore } from '@/stores/uiStore';
+import { beside, usePanelStore } from '@/stores/panelStore';
+import { useTabKeys } from '@/hooks/useTabKeys';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useApplyTheme } from '@/hooks/useTheme';
 import { INCOGNITO } from '@/stores/composerStore';
 
 export function AppShell() {
-  const { sidebarCollapsed, toggleSidebar, graphPanelOpen } = useUiStore();
+  const { sidebarCollapsed, toggleSidebar } = useUiStore();
   const location = useLocation();
   const incognito = location.pathname === `/chat/${INCOGNITO}`;
   useApplyTheme(
@@ -41,20 +38,32 @@ export function AppShell() {
   const settingsUsed = React.useRef(false);
   if (settingsOpen) settingsUsed.current = true;
 
-  // Only show the graph panel when on a chat route (the workspace has its own graph tab)
-  const showPanel = location.pathname.startsWith('/chat');
-  // An incognito chat adds nothing to the graph.
-  const showGraph = showPanel && !incognito;
-  const showDraft = showPanel || /^\/(drafts|workspaces\/)/.test(location.pathname);
-  // A draft set to fill the page takes the page's place, until it is closed
-  // or set back beside it.
-  const draftOpen = useUiStore((s) => s.draft !== null);
-  const file = useUiStore((s) => s.file);
-  // A file belongs to its chat. Here and not in the panel, which starts when a
-  // file opens and would close it at once.
-  React.useEffect(() => useUiStore.getState().closeFile(), [location.pathname]);
-  const showFile = file !== null && (showPanel || location.pathname.startsWith('/workspaces/'));
-  const panelFills = useUiStore((s) => s.wide) && ((draftOpen && showDraft) || showFile);
+  // The tabs belong to the page. Set before it is drawn, or it would show the ones of the last page.
+  const { pathname } = location;
+  React.useLayoutEffect(() => useUiStore.getState().setPlace(pathname), [pathname]);
+  const here = useUiStore((s) => s.place === pathname);
+  const tabsOpen = useUiStore(paneShown) && here && hasTabs(pathname);
+  const wide = useUiStore((s) => s.wide) && tabsOpen;
+  const overview = useOverviewShown() && here && isChat(pathname);
+  const at = usePanelStore((s) => s.at);
+  const share = usePanelStore((s) => s.share[beside(at) ? 'beside' : 'stacked']);
+  useTabKeys(pathname);
+
+  // Room for the chat, the tabs and the overview side by side.
+  const stage = React.useRef<HTMLDivElement>(null);
+  const [low, setLow] = React.useState(false);
+  React.useLayoutEffect(() => {
+    const look = () => {
+      const { clientWidth, clientHeight } = stage.current!;
+      const roomy = clientWidth >= 1240;
+      if (roomy !== useUiStore.getState().roomy) useUiStore.setState({ roomy });
+      setLow(clientHeight < 720);
+    };
+    look();
+    const watch = new ResizeObserver(look);
+    watch.observe(stage.current!);
+    return () => watch.disconnect();
+  }, []);
 
   return (
     <TooltipProvider delayDuration={300}>
@@ -63,7 +72,7 @@ export function AppShell() {
           line. Everything under the bar is a sheet resting on the desk, and
           the gaps between the sheets are the desk showing through. */}
       <div className="flex h-screen flex-col overflow-hidden bg-background">
-        <TitleBar showGraphToggle={showGraph} />
+        <TitleBar chat={isChat(pathname)} />
 
         <SidebarProvider
           open={!sidebarCollapsed}
@@ -80,7 +89,7 @@ export function AppShell() {
               a flex item is never narrower than its content by default, so
               one long line of code in a page widened the whole app past the
               window, and the part off screen could not be reached. */}
-          <div data-stage="page" className="relative flex min-h-0 min-w-0 flex-1 gap-2 p-2 pl-0">
+          <div ref={stage} data-stage="page" className="relative flex min-h-0 min-w-0 flex-1 gap-2 p-2 pl-0">
             {!sidebarCollapsed && (
               <ResizeHandle
                 label="Resize: side bar"
@@ -92,37 +101,28 @@ export function AppShell() {
                 className="-left-2"
               />
             )}
-            <main className={cn('soft-sheet relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm', panelFills && 'hidden')}>
-              {/* Every page scrolls by itself: see `Page`. */}
-              <div className="soft-words min-h-0 flex-1">
-                {/* Only for a page that is opened before its file is read (`part`). */}
-                <Suspense fallback={null}>
-                  <Outlet />
-                </Suspense>
-              </div>
-            </main>
+            {/* The page and its tabs, which stand on one of its four sides. */}
+            <div className={cn('flex min-h-0 min-w-0 flex-1', { left: 'flex-row-reverse', right: '', top: 'flex-col-reverse', bottom: 'flex-col' }[at])}>
+              <main
+                // Little height is left: the message box is one row.
+                data-low={(tabsOpen && !beside(at) && low) || undefined}
+                style={{ flex: tabsOpen ? `${1 - share} 1 0` : '1 1 0' }}
+                className={cn('group/page soft-sheet relative flex min-w-65 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm', beside(at) ? 'min-h-0' : 'min-h-53', wide && 'hidden')}
+              >
+                {/* Every page scrolls by itself: see `Page`. */}
+                <div className="soft-words min-h-0 flex-1">
+                  {/* Only for a page that is opened before its file is read (`part`). */}
+                  <Suspense fallback={null}>
+                    <Outlet />
+                  </Suspense>
+                </div>
+              </main>
+              {tabsOpen && !wide && <Grip />}
+              {tabsOpen && <TabsPane style={{ flex: wide ? '1 1 0' : `${share} 1 0` }} className={beside(at) ? 'min-w-75' : 'min-h-53'} />}
+            </div>
 
-            {/* The graph is a sheet only while it is open. Closed, it is the
-                one button in the title bar, not a strip of empty panel. */}
-            {showGraph && graphPanelOpen && (
-              <Suspense fallback={null}>
-                <KnowledgeGraphPanel />
-              </Suspense>
-            )}
-
-            {/* The passage behind the claim the reader clicked. It takes the
-                same place as the graph, and the store never opens both. */}
-            {showPanel && <ProofPanel />}
-
-            {/* An attached file. A new key for each, so nothing of the last one stays. */}
-            {showFile && <FilePanel key={file.id} />}
-
-            {/* A draft: on a chat, in a workspace, and in the library. Same slot again. */}
-            {showDraft && draftOpen && (
-              <Suspense fallback={null}>
-                <DraftPanel />
-              </Suspense>
-            )}
+            {/* Beside the tabs where there is room, else in their place. They never cover each other. */}
+            {overview && <Overview />}
           </div>
 
           <SearchDialog />

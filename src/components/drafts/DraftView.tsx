@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { ChevronDown, Code2, Download, Eye, Maximize2, MessageSquareQuote, Minimize2, Pencil, Play, RotateCcw, X } from '@/components/icons';
+import { ChevronDown, Code2, Download, Eye, MessageSquareQuote, Pencil, Play, RotateCcw } from '@/components/icons';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -15,24 +14,21 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { parseSources, withSourceList } from '@/components/chat/Citations';
-import { ProofPanel } from '@/components/chat/ProofPanel';
+import { PassageUnder, useClaimOnPage } from '@/components/chat/Passage';
 import { SourceCheck, useSourceCheck } from '@/components/chat/SourceCheck';
-import { SaveAsWordButton, saveDocumentAs, saveTextAs } from '@/components/chat/SaveAnswerMenu';
+import { saveDocumentAs, saveTextAs, ShareDraft } from '@/components/chat/SaveAnswerMenu';
 import { timeOf } from '@/components/chat/MessageBubbles';
 import { useDraftStore, type Draft, type DraftVersion } from '@/stores/draftStore';
-import { boxKey, useComposerStore } from '@/stores/composerStore';
-import { useUiStore } from '@/stores/uiStore';
+import { boxKey, INCOGNITO, useComposerStore } from '@/stores/composerStore';
+import type { Tab } from '@/stores/tabs';
+import { isChat, useUiStore } from '@/stores/uiStore';
 import { cn } from '@/utils';
 import { DiagramBody, DraftBody } from './DraftBody';
 import { SaveDiagram, saveDiagram } from './SaveDiagram';
-import { SidePanel } from '@/components/layout/SidePanel';
-import { codeExtension, isDiagram, isPage, kindName, kindOf } from './kinds';
+import { TabBar } from '@/components/tabs/parts';
+import { useThings } from '@/services/things';
+import { codeExtension, isDiagram, isPage, kindOf } from './kinds';
 import { hold } from '@/utils/softly';
-
-/** The chat on screen, if the page is one. */
-function chatIdOf(pathname: string): string | null {
-  return pathname.match(/^\/chat\/([^/]+)/)?.[1] ?? null;
-}
 
 /** Every version, newest first; picking one shows it. */
 function VersionMenu({ versions, shown, onShow }: { versions: DraftVersion[]; shown: DraftVersion; onShow: (n: number) => void }) {
@@ -40,8 +36,9 @@ function VersionMenu({ versions, shown, onShow }: { versions: DraftVersion[]; sh
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" className="-ml-2 h-7 gap-1 px-2 text-xs text-muted-foreground">
-          Version {shown.n} of {latest}
+        <Button variant="ghost" size="sm" className="-ml-2 h-7 shrink-0 gap-1 px-2 text-xs font-normal text-muted-foreground">
+          Version {shown.n}
+          <span className="@max-md/bar:hidden">of {latest}</span>
           <ChevronDown className="size-3" />
         </Button>
       </DropdownMenuTrigger>
@@ -66,22 +63,20 @@ function VersionMenu({ versions, shown, onShow }: { versions: DraftVersion[]; sh
   );
 }
 
-/** Text typed into a draft and not saved yet, by draft id: closing the panel
- *  or opening another page must not lose it (T7.11). */
-const unsaved = new Map<string, string>();
-
 /**
- * T7.10. A draft beside the page: the longer thing the model made, with every
- * version. One panel for every kind; what differs per kind is in `kinds.ts`.
+ * T7.10. A draft in a tab: the longer thing the model made, with every
+ * version. One view for every kind; what differs per kind is in `kinds.ts`.
  */
-export function DraftPanel() {
-  const open = useUiStore((s) => s.draft);
-  const wide = useUiStore((s) => s.wide);
-  const openDraft = useUiStore((s) => s.openDraft);
-  const closeDraft = useUiStore((s) => s.closeDraft);
-  const toggleWide = useUiStore((s) => s.toggleWide);
-  const revision = useDraftStore((s) => (open ? s.revision[open.id] ?? 0 : 0));
-  const { pathname } = useLocation();
+export function DraftView({ tab }: { tab: Extract<Tab, { kind: 'draft' }> }) {
+  const { draft: open, proof } = tab;
+  const { openDraft, forgetDraft } = useUiStore.getState();
+  const id = open.id;
+  const revision = useDraftStore((s) => s.revision[id] ?? 0);
+  /** The chat beside it, if the page is one. */
+  const chatId = useThings((s) => s.chat);
+  const inChat = useUiStore((s) => isChat(s.place));
+  const box = useThings((s) => (s.incognito ? INCOGNITO : s.chat));
+  useClaimOnPage(proof);
 
   const [draft, setDraft] = useState<Draft | null>(null);
   const [versions, setVersions] = useState<DraftVersion[]>([]);
@@ -93,9 +88,7 @@ export function DraftPanel() {
   // Words picked in the draft, to ask about (T7.12).
   const [picked, setPicked] = useState('');
 
-  const id = open?.id;
   useEffect(() => {
-    if (!id) return;
     let live = true;
     hold(Promise.all([invoke<Draft>('get_draft', { id }), invoke<DraftVersion[]>('get_draft_versions', { draftId: id })]))
       .then(([d, v]) => {
@@ -104,55 +97,19 @@ export function DraftPanel() {
         setVersions(v);
       })
       // Deleted while open: there is nothing left to show.
-      .catch(() => live && closeDraft());
+      .catch(() => live && forgetDraft(id));
     return () => {
       live = false;
     };
-  }, [id, revision, closeDraft]);
+  }, [id, revision, forgetDraft]);
 
-  // Going from one chat to another closes a draft that is not part of the
-  // new chat; left open, the next message there would bring it in unasked.
-  // Not when a chat is first created (no id before), nor on the library.
-  const chatId = chatIdOf(pathname);
-  const lastChat = useRef(chatId);
+  // Text that was typed here and not saved is still there.
   useEffect(() => {
-    const before = lastChat.current;
-    lastChat.current = chatId;
-    if (!id || !chatId || !before || before === chatId) return;
-    let live = true;
-    invoke<Draft[]>('get_session_drafts', { sessionId: chatId })
-      .then((ds) => live && !ds.some((d) => d.id === id) && closeDraft())
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [chatId, id, closeDraft]);
-
-  // A new draft starts on its own text, not the last one's switches.
-  useEffect(() => {
-    setShowChanges(false);
-    setPreview(true);
-    setPicked('');
-    setTyping((id && unsaved.get(id)) ?? null);
+    setTyping(useDraftStore.getState().unsaved[id] ?? null);
   }, [id]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement | null;
-      if (el && (el.isContentEditable || /^(input|textarea|select)$/i.test(el.tagName))) return;
-      // With a source open under the draft, Esc closes that one first.
-      if (e.key === 'Escape' && !e.defaultPrevented && !useUiStore.getState().proof) {
-        e.preventDefault();
-        closeDraft();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, closeDraft]);
-
-  const ready = !!open && !!draft && draft.id === open.id && versions.length > 0;
-  const shownVersion = ready ? versions.find((v) => v.n === open!.n) ?? versions[0] : null;
+  const ready = !!draft && versions.length > 0;
+  const shownVersion = ready ? versions.find((v) => v.n === open.n) ?? versions[0] : null;
 
   // The person hands a draft on, so its numbers and quotations are looked up too.
   const isDocument = !!draft && kindOf(draft.kind).save === 'document';
@@ -161,13 +118,13 @@ export function DraftPanel() {
   const sources = useMemo(() => (isDocument ? parseSources(shownVersion?.sources) : null), [isDocument, shownVersion?.sources]);
 
   const stopTyping = () => {
-    if (id) unsaved.delete(id);
+    useDraftStore.getState().type(id, null);
     setTyping(null);
   };
   const saveTyped = async () => {
     if (!draft || typing === null) return;
     try {
-      await invoke('save_draft', { draftId: draft.id, content: typing, sessionId: chatId });
+      await invoke('save_draft', { draftId: draft.id, content: typing, sessionId: inChat ? (chatId ?? null) : null });
       stopTyping();
       useDraftStore.getState().bump(draft.id);
       openDraft({ id: draft.id });
@@ -178,12 +135,12 @@ export function DraftPanel() {
 
   /** Put a diagram's mistake in the message box, for the model to correct. */
   const askToFix = (error: string) =>
-    useComposerStore.getState().suggest(boxKey(chatId), `This diagram cannot be drawn. Please correct it. Mermaid says:\n\n${error}`, false);
+    useComposerStore.getState().suggest(boxKey(box), `This diagram cannot be drawn. Please correct it. Mermaid says:\n\n${error}`, false);
 
   /** Put the picked words in the message box, so the next question is about them. */
   const askAbout = () => {
     const quote = picked.split('\n').map((l) => `> ${l}`).join('\n');
-    useComposerStore.getState().suggest(boxKey(chatId), `About this part of the draft:\n${quote}\n\n`, false);
+    useComposerStore.getState().suggest(boxKey(box), `About this part of the draft:\n${quote}\n\n`, false);
     window.getSelection()?.removeAllRanges();
     setPicked('');
   };
@@ -216,7 +173,6 @@ export function DraftPanel() {
   if (!ready || !draft || !shownVersion) return null;
 
   const spec = kindOf(draft.kind);
-  const Icon = spec.icon;
   const shown = shownVersion;
   const isLatest = shown.n === versions[0].n;
   const previous = versions.find((v) => v.n === shown.n - 1)?.content ?? null;
@@ -226,7 +182,7 @@ export function DraftPanel() {
 
   const goBack = async () => {
     try {
-      await invoke('revert_draft', { draftId: draft.id, n: shown.n, sessionId: chatIdOf(pathname) });
+      await invoke('revert_draft', { draftId: draft.id, n: shown.n, sessionId: inChat ? (chatId ?? null) : null });
       useDraftStore.getState().bump(draft.id);
       openDraft({ id: draft.id });
     } catch (e) {
@@ -235,92 +191,74 @@ export function DraftPanel() {
   };
 
   return (
-    <SidePanel name="draft" label="Draft" min={340} first="min(50%, 52rem)" fill={wide}>
-      <div className="flex items-center gap-2 border-b px-3 py-2">
-        <Icon className="size-4 shrink-0 text-muted-foreground" />
-        <h2 className="min-w-0 flex-1 truncate text-sm font-medium" title={draft.title}>
-          {draft.title}
-        </h2>
+    <>
+      <TabBar>
         {typing !== null ? (
           <>
-            <Button size="sm" variant="ghost" onClick={stopTyping}>
+            <span className="min-w-0 truncate" title="Ctrl S saves a new version, and the old one stays.">
+              You are editing<span className="@max-md/bar:hidden">. Ctrl S saves a new version, and the old one stays.</span>
+            </span>
+            <Button size="sm" variant="ghost" className="ml-auto h-7.5" onClick={stopTyping}>
               Cancel
             </Button>
-            <Button size="sm" onClick={saveTyped} title="Save as a new version (Ctrl S)">
+            <Button size="sm" className="h-7.5" onClick={saveTyped} title="Save as a new version (Ctrl S)">
               Save version
             </Button>
           </>
         ) : (
-          isLatest && (
-            <Button size="icon-sm" variant="ghost" onClick={() => setTyping(shown.content)} aria-label="Edit" title="Edit this draft yourself">
-              <Pencil />
-            </Button>
-          )
-        )}
-        {typing !== null ? null : spec.save === 'document' ? (
-          <SaveAsWordButton markdown={withSourceList(shown.content, sources)} title={draft.title} />
-        ) : drawn ? (
-          <SaveDiagram source={shown.content} title={draft.title} />
-        ) : (
-          <Button variant="outline" size="sm" onClick={save} title="Save (Ctrl S)">
-            <Download />
-            Save as .{codeExtension(draft.language)}
-          </Button>
-        )}
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={toggleWide}
-          aria-label={wide ? 'Show beside the chat' : 'Fill the page'}
-          title={wide ? 'Show beside the chat' : 'Fill the page'}
-        >
-          {wide ? <Minimize2 /> : <Maximize2 />}
-        </Button>
-        <Button variant="ghost" size="icon-sm" onClick={closeDraft} aria-label="Close" title="Close (Esc)">
-          <X />
-        </Button>
-      </div>
-
-      <div className="flex min-h-10 flex-wrap items-center gap-x-4 gap-y-1 border-b px-3 py-1">
-        <span className="text-xs text-muted-foreground">{kindName(draft)}</span>
-        {typing !== null ? (
-          <span className="text-xs text-muted-foreground">You are editing. Ctrl S saves a new version, and the old one stays.</span>
-        ) : (
           <>
-            <VersionMenu versions={versions} shown={shown} onShow={(n) => openDraft({ id: draft.id, n })} />
-            <div className="flex items-center gap-2">
-              <Switch id="draft-changes" checked={showChanges && previous !== null} disabled={previous === null} onCheckedChange={(on) => {
-                setShowChanges(on);
-                // The marks are in the code, so that is what to look at.
-                if (on) setPreview(false);
-              }} />
-              <Label htmlFor="draft-changes" className="text-xs font-normal text-muted-foreground">
-                Show what changed
-              </Label>
-            </div>
+            <VersionMenu versions={versions} shown={shown} onShow={(n) => openDraft({ id, n })} />
+            {versions.length > 1 && (
+              <span className="flex shrink-0 items-center gap-2">
+                <Switch
+                  id={`${tab.id}-changes`}
+                  checked={showChanges && previous !== null}
+                  disabled={previous === null}
+                  onCheckedChange={(on) => {
+                    setShowChanges(on);
+                    // The marks are in the code, so that is what to look at.
+                    if (on) setPreview(false);
+                  }}
+                  aria-label="Show what changed"
+                />
+                <Label htmlFor={`${tab.id}-changes`} className="text-xs font-normal text-muted-foreground">
+                  <span className="@max-md/bar:hidden">Show what changed</span>
+                  <span className="@md/bar:hidden">Changes</span>
+                </Label>
+              </span>
+            )}
+            <span className="ml-auto flex shrink-0 items-center gap-1.5">
+              {twoFaced && (
+                <ToggleGroup type="single" variant="outline" size="sm" value={preview ? 'preview' : 'code'} onValueChange={(v) => v && setPreview(v === 'preview')} aria-label="View">
+                  <ToggleGroupItem value="preview" className="h-7 gap-1.5 px-2 text-xs" title={drawn ? 'Picture' : 'Preview'}>
+                    {drawn ? <Eye /> : <Play />}
+                    <span className="@max-lg/bar:hidden">{drawn ? 'Picture' : 'Preview'}</span>
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="code" className="h-7 gap-1.5 px-2 text-xs" title={drawn ? 'Text' : 'Code'}>
+                    <Code2 />
+                    <span className="@max-lg/bar:hidden">{drawn ? 'Text' : 'Code'}</span>
+                  </ToggleGroupItem>
+                </ToggleGroup>
+              )}
+              {isLatest && (
+                <Button size="icon-sm" variant="ghost" className="size-7" onClick={() => setTyping(shown.content)} aria-label="Edit" title="Edit this draft yourself">
+                  <Pencil />
+                </Button>
+              )}
+              {spec.save === 'document' ? (
+                <ShareDraft markdown={withSourceList(shown.content, sources)} title={draft.title} version={shown.n} />
+              ) : drawn ? (
+                <SaveDiagram source={shown.content} title={draft.title} />
+              ) : (
+                <Button variant="outline" size="sm" className="h-7.5" onClick={save} title={`Save as .${codeExtension(draft.language)} (Ctrl S)`}>
+                  <Download />
+                  <span className="@max-lg/bar:hidden">Save as</span>.{codeExtension(draft.language)}
+                </Button>
+              )}
+            </span>
           </>
         )}
-        {twoFaced && typing === null && (
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            size="sm"
-            value={preview ? 'preview' : 'code'}
-            onValueChange={(v) => v && setPreview(v === 'preview')}
-            aria-label="View"
-            className="ml-auto"
-          >
-            <ToggleGroupItem value="preview" className="gap-1.5 px-2.5 text-xs">
-              {drawn ? <Eye /> : <Play />}
-              {drawn ? 'Picture' : 'Preview'}
-            </ToggleGroupItem>
-            <ToggleGroupItem value="code" className="gap-1.5 px-2.5 text-xs">
-              <Code2 />
-              {drawn ? 'Text' : 'Code'}
-            </ToggleGroupItem>
-          </ToggleGroup>
-        )}
-      </div>
+      </TabBar>
 
       {!isLatest && (
         <div className="flex items-center justify-between gap-3 border-b bg-muted/40 px-3 py-2 text-xs">
@@ -340,7 +278,7 @@ export function DraftPanel() {
           autoFocus
           value={typing}
           onChange={(e) => {
-            unsaved.set(draft.id, e.target.value);
+            useDraftStore.getState().type(id, e.target.value);
             setTyping(e.target.value);
           }}
           spellCheck={spec.save === 'document'}
@@ -361,8 +299,8 @@ export function DraftPanel() {
       ) : (
       <div
         className="relative flex min-h-0 flex-1 flex-col"
-        onMouseUp={() => setPicked(chatId ? (window.getSelection()?.toString().trim() ?? '') : '')}
-        onKeyUp={() => setPicked(chatId ? (window.getSelection()?.toString().trim() ?? '') : '')}
+        onMouseUp={() => setPicked(inChat ? (window.getSelection()?.toString().trim() ?? '') : '')}
+        onKeyUp={() => setPicked(inChat ? (window.getSelection()?.toString().trim() ?? '') : '')}
       >
         {picked && (
           <Button
@@ -388,15 +326,15 @@ export function DraftPanel() {
         id={shown.id}
         sources={sources}
         doubts={check?.doubts}
-        onFix={chatId && isLatest ? askToFix : undefined}
+        onFix={inChat && isLatest ? askToFix : undefined}
       />
-      <ProofPanel inDraft />
+      {proof && <PassageUnder proof={proof} />}
       <div className="max-h-32 shrink-0 overflow-auto border-t px-3 pb-2 empty:hidden">
         {/* A text that the person brought: they want to know what has no page. */}
         <SourceCheck check={check} whole={versions[versions.length - 1].made_by === 'you'} />
       </div>
       </div>
       )}
-    </SidePanel>
+    </>
   );
 }

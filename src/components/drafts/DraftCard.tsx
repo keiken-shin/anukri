@@ -3,7 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from '@/components/ui/item';
 import { useDraftStore, type Draft } from '@/stores/draftStore';
 import type { DraftWrite } from './writes';
-import { useUiStore } from '@/stores/uiStore';
+import { frontDraft, useUiStore } from '@/stores/uiStore';
 import { cn } from '@/utils';
 import { kindName, kindOf } from './kinds';
 
@@ -13,7 +13,10 @@ export function DraftCard({ write }: { write: DraftWrite }) {
   const [gone, setGone] = useState(false);
   const revision = useDraftStore((s) => s.revision[write.draftId] ?? 0);
   const openDraft = useUiStore((s) => s.openDraft);
-  const isOpen = useUiStore((s) => s.draft?.id === write.draftId && (s.draft.n ?? null) === write.version);
+  const isOpen = useUiStore((s) => {
+    const d = frontDraft(s);
+    return d?.id === write.draftId && (d.n ?? null) === write.version;
+  });
 
   useEffect(() => {
     let live = true;

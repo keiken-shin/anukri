@@ -1,7 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { invoke } from '@tauri-apps/api/core';
-import App from './App';
+import { OWN } from './services/ownWindow';
 import './index.css';
 
 // A link opens in the person's browser, never inside the app's own window,
@@ -13,8 +13,12 @@ window.addEventListener('click', (e) => {
   void invoke('open_link', { url: link.href });
 });
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>
+// Only the one that this window needs: the other one would listen for dictated
+// words and runs a second time.
+void (OWN ? import('./TabsWindow') : import('./App')).then(({ default: Root }) =>
+  ReactDOM.createRoot(document.getElementById('root')!).render(
+    <React.StrictMode>
+      <Root />
+    </React.StrictMode>
+  ),
 );

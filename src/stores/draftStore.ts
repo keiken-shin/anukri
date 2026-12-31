@@ -38,9 +38,15 @@ export interface DraftVersion {
 interface DraftStore {
   revision: Record<string, number>;
   bump: (draftId: string) => void;
+  /** Text typed into a draft and not saved yet: closing the tab, or moving it to another window, must not lose it (T7.11). */
+  unsaved: Record<string, string>;
+  type: (draftId: string, text: string | null) => void;
 }
 
 export const useDraftStore = create<DraftStore>((set) => ({
   revision: {},
   bump: (draftId) => set((s) => ({ revision: { ...s.revision, [draftId]: (s.revision[draftId] ?? 0) + 1 } })),
+  unsaved: {},
+  type: (draftId, text) =>
+    set(({ unsaved: { [draftId]: _, ...rest } }) => ({ unsaved: text === null ? rest : { ...rest, [draftId]: text } })),
 }));

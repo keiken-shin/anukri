@@ -147,7 +147,7 @@ export function SearchDialog() {
                       value={`draft-${d.id}`}
                       onSelect={() => {
                         go('/drafts');
-                        useUiStore.getState().openDraft({ id: d.id });
+                        useUiStore.getState().openDraft({ id: d.id }, '/drafts');
                       }}
                     >
                       <spec.icon />

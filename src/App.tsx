@@ -1,3 +1,4 @@
+import { RunAlerts } from '@/components/chat/RunNotice';
 import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { part, readParts, useSoftLocation } from '@/utils/softly';
@@ -22,10 +23,12 @@ import { useRunStore } from '@/stores/runStore';
 import { useUiStore } from '@/stores/uiStore';
 import { Toaster } from '@/components/ui/sonner';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
+import { RightClick } from '@/components/common/RightClick';
 import { answerDiagramChecks } from '@/services/diagram';
 import { VoicePackDialog } from '@/components/voice/VoicePack';
 import { tellCleared } from '@/components/settings/ClearThings';
 import { lookByItself } from '@/stores/updateStore';
+import { serveOwnWindow } from '@/services/ownWindow';
 
 function Pages() {
   return (
@@ -61,6 +64,7 @@ function App() {
     let unlisten: (() => void) | undefined;
     let stopChecks: (() => void) | undefined;
     const stopLooking = lookByItself();
+    const stopServing = serveOwnWindow();
 
     const init = async () => {
       // Attach the run listener first and only once, at app level. The agent
@@ -96,6 +100,7 @@ function App() {
       unlisten?.();
       stopChecks?.();
       stopLooking();
+      stopServing();
     };
   }, []);
 
@@ -111,6 +116,8 @@ function App() {
           <Welcome />
         </Suspense>
       )}
+      <RunAlerts />
+      <RightClick />
       <ConfirmDialog />
       <VoicePackDialog />
       {/* Under a page's own buttons, and clear of the Send button. */}

@@ -5,7 +5,7 @@ import { cn } from '@/utils';
  * The one column every page is set in, chats included (T8.8): the same width
  * and the same left edge, so nothing jumps when you go from page to page.
  */
-export const COLUMN = 'mx-auto w-full max-w-3xl px-8';
+export const COLUMN = 'mx-auto w-full max-w-3xl px-8 @max-md/chat:px-4';
 
 /** Room for the scroll bar on both sides, so a long page stands where a short one does. */
 export const SCROLL = 'overflow-y-auto [scrollbar-gutter:stable_both-edges]';

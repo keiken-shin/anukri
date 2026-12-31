@@ -6,7 +6,7 @@ import { coverUrl, lookAt, pictureUrl, type FileLook } from '@/services/files';
 import { kindOfFile, shapeOf } from '@/services/fileText';
 import { describeDocument, isRecording } from '@/services/documents';
 import { useListening } from '@/stores/voiceStore';
-import { useUiStore } from '@/stores/uiStore';
+import { frontFileKey, useUiStore } from '@/stores/uiStore';
 import type { Attachment } from '@/types';
 import { cn } from '@/utils';
 
@@ -122,7 +122,7 @@ function Card({ file, status, small }: { file: Attachment; status?: 'reading' | 
   const [look, setLook] = useState<FileLook | null>(null);
   const listening = useListening(file.objectId);
   const recording = isRecording(file.name);
-  const isOpen = useUiStore((s) => s.file?.id === file.id);
+  const isOpen = useUiStore((s) => frontFileKey(s) === file.objectId);
   useEffect(() => {
     if (status || file.type !== 'document') return;
     let live = true;

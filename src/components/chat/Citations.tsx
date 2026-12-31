@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '@/utils';
 import { Badge } from '@/components/ui/badge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { useUiStore } from '@/stores/uiStore';
+import { frontProof, useUiStore } from '@/stores/uiStore';
 import { isRecording } from '@/services/documents';
 import { clock } from '@/services/fileText';
 import { claimIn } from './proof';
@@ -132,7 +132,10 @@ function citedIn(messageId: string, sources: Source[]): Source[] {
 export function CitationChip({ n, sources, messageId, doubts, inDraft }: { n: number; sources: Source[]; messageId: string; doubts?: Doubt[]; inDraft?: boolean }) {
   const source = sources.find((s) => s.n === n);
   const openProof = useUiStore((s) => s.openProof);
-  const open = useUiStore((s) => s.proof?.messageId === messageId && s.proof.n === n);
+  const open = useUiStore((s) => {
+    const p = frontProof(s);
+    return p?.messageId === messageId && p.n === n;
+  });
   // The check names what it did not find. The mark behind those words says so too.
   const button = useRef<HTMLButtonElement>(null);
   const [doubted, setDoubted] = useState('');

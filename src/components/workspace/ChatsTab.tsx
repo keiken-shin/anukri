@@ -11,7 +11,7 @@ import { kindName, kindOf } from '@/components/drafts/kinds';
 import { useDraftStore, type Draft } from '@/stores/draftStore';
 import { useChoose } from '@/hooks/useChoose';
 import { useSessionStore } from '@/stores/sessionStore';
-import { useUiStore } from '@/stores/uiStore';
+import { frontDraft, useUiStore } from '@/stores/uiStore';
 import { useModels } from '@/hooks/useModels';
 import { autoTitle, formatRelativeTime } from '@/utils';
 import type { Session } from '@/types';
@@ -26,7 +26,7 @@ export function ChatsTab({ workspaceId, chats }: { workspaceId: string; chats: S
   const [renaming, setRenaming] = useState<string | null>(null);
   const { models, modelsLoading, activeModelId, setActiveModel, reload } = useModels();
   const openDraft = useUiStore((s) => s.openDraft);
-  const openId = useUiStore((s) => s.draft?.id);
+  const openId = useUiStore((s) => frontDraft(s)?.id);
 
   const [drafts, setDrafts] = useState<Draft[]>([]);
   // A new draft, or a new version, moves to the top.

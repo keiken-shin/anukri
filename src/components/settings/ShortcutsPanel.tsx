@@ -9,6 +9,12 @@ const KEYS: [string, string[]][] = [
   ['A new line in your message', ['Shift', 'Enter']],
   ['Save the latest answer as Word, or the open draft', ['Ctrl', 'S']],
   ['The next source, and the one before', ['J', 'K']],
+  ['Show or hide the overview', ['Ctrl', 'Shift', 'O']],
+  ['Show or hide the tabs', ['Ctrl', 'Shift', 'B']],
+  ['Search this chat, in a new tab', ['Ctrl', 'T']],
+  ['Work notes', ['Ctrl', 'Shift', 'N']],
+  ['Graph', ['Ctrl', 'Shift', 'G']],
+  ['Make the tabs large, or small again', ['Ctrl', 'Shift', '\\']],
   ['Close a window or a panel, or stop talking', ['Esc']],
   ['Settings', ['Ctrl', ',']],
 ];

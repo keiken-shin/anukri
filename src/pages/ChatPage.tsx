@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useCallback, useState, useMemo } from 'react';
 import { Link, useParams, useNavigate, useLocation } from 'react-router-dom';
 import { invoke } from '@tauri-apps/api/core';
-import { useUiStore } from '@/stores/uiStore';
+import { frontDraft, frontProof, useUiStore } from '@/stores/uiStore';
 import { WorkspaceIcon, ArrowDown, ChevronDown, IncognitoIcon, X } from '@/components/icons';
 
 import { ChatInput } from '@/components/chat/ChatInput';
@@ -18,15 +18,20 @@ import { useRunStore } from '@/stores/runStore';
 import { PermissionPrompt } from '@/components/chat/PermissionPrompt';
 import { ChangesReview } from '@/components/chat/ChangesReview';
 import { RunDetails, RunNotes, type RunRow } from '@/components/chat/RunDetails';
-import { TaskList } from '@/components/chat/TaskList';
-import { SaveAsWordButton, onlyCode, saveDocumentAs, saveTextAs, suggestTitle } from '@/components/chat/SaveAnswerMenu';
+import { WorkLine } from '@/components/chat/Overview';
+import { useClaimOnPage } from '@/components/chat/Passage';
+import { RunNotice } from '@/components/chat/RunNotice';
+import { useGatherThings } from '@/services/things';
+import { useReadWork, useWork } from '@/services/work';
+import { ShareChat, onlyCode, saveDocumentAs, saveTextAs, suggestTitle } from '@/components/chat/SaveAnswerMenu';
 import { parseSources, withSourceList } from '@/components/chat/Citations';
 import { useProviderStore } from '@/stores/providerStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useProjectStore } from '@/stores/projectStore';
 import { refreshSiblingSummaries } from '@/services/sessionContext';
 import { useModels } from '@/hooks/useModels';
-import type { Message } from '@/types';
+import type { Attachment, Message } from '@/types';
+import { wholeChat, type Turn } from '@/utils/wholeChat';
 import { autoTitle, cn, parseThinking } from '@/utils';
 import { toast } from 'sonner';
 import { hold } from '@/utils/softly';
@@ -108,6 +113,9 @@ export function ChatPage() {
       live = false;
     };
   }, [sessionId, runStatus]);
+
+  useReadWork(sessionId, `${runStatus ?? 'idle'}-${activeRun?.stepsUsed ?? 0}-${activeRun?.noted ?? 0}`);
+  const work = useWork(sessionId);
 
   const runById = useMemo(() => new Map(runRows.map((r) => [r.id, r])), [runRows]);
 
@@ -208,6 +216,7 @@ export function ChatPage() {
     if (!sid) {
       const session = await createSession('Untitled', activeModelId);
       sid = session.id;
+      useUiStore.getState().carryTabs(`/chat/${sid}`);
       navigate(`/chat/${sid}`, { replace: true });
     }
 
@@ -418,15 +427,38 @@ export function ChatPage() {
     }
     return content ? withSourceList(content, parseSources(sources)) : null;
   }, [activePath]);
-  // A draft beside the chat has its own Save button and owns Ctrl+S. One
-  // Save on screen: two would save different things under the same name.
-  const draftOpen = useUiStore((s) => s.draft !== null);
+  /** All questions and answers on the page, with their sources in one list. */
+  const wholeChatText = useCallback(() => {
+    const turns: Turn[] = [];
+    for (const m of activePath) {
+      if (m.role === 'user') {
+        const files = m.attachments ? (JSON.parse(m.attachments) as Attachment[]).map((a) => a.name) : [];
+        turns.push({ question: m.content, files, answer: '', sources: null });
+        continue;
+      }
+      if (!turns.length) turns.push({ files: [], answer: '', sources: null });
+      const turn = turns[turns.length - 1];
+      // As `latestAnswer`: the last words count, not what was said between two steps.
+      if (m.role === 'assistant') turn.answer = parseThinking(m.content).content || turn.answer;
+      turn.sources = parseSources(m.sources) ?? turn.sources;
+    }
+    const { markdown, sources } = wholeChat(incognito ? 'Incognito chat' : (currentSession?.title ?? 'Chat'), turns);
+    return withSourceList(markdown, sources);
+  }, [activePath, incognito, currentSession?.title]);
+
+  useGatherThings({ id: sessionId, title: currentSession?.title ?? '', projectId: currentSession?.project_id ?? undefined, incognito }, activePath, activeRun);
+  // The mark whose passage is open in a tab. Those in a draft are the draft's own.
+  const proof = useUiStore(frontProof);
+  useClaimOnPage(proof?.inDraft ? null : proof);
+  // A draft in the tabs beside the chat owns Ctrl S while it is in front. In
+  // its own window it has its own keys.
+  const draftInFront = useUiStore((s) => !s.own && !!frontDraft(s));
 
   // Ctrl+S saves the latest answer as Word, as the button says.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 's') return;
-      if (useUiStore.getState().draft) return;
+      if (draftInFront) return;
       e.preventDefault();
       if (!latestAnswer || answerBusy) return;
       const code = onlyCode(latestAnswer);
@@ -435,15 +467,18 @@ export function ChatPage() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [latestAnswer, answerBusy, currentSession?.title]);
+  }, [latestAnswer, answerBusy, currentSession?.title, draftInFront]);
 
   // What is on the page: the answer being replaced is left out until the new
   // one is there.
   const oldAt = answerBusy ? activePath.findIndex((m) => oldAnswers.includes(m.id)) : -1;
   const filteredPath = oldAt < 0 ? activePath : activePath.slice(0, oldAt);
 
-  const [addingStep, setAddingStep] = useState(false);
-  useEffect(() => setAddingStep(false), [sessionId]);
+  const keepGoing = () => void handleSend('Keep going');
+  // Stopped before it wrote a word: nothing stands under the question yet.
+  const silentRun = !answerBusy && filteredPath[filteredPath.length - 1]?.role === 'user' ? runsWithoutAnswer[runsWithoutAnswer.length - 1] : undefined;
+  const { showOverview, setAddingStep } = useUiStore.getState();
+  useEffect(() => setAddingStep(false), [sessionId, setAddingStep]);
 
   const hasMessages = messages.length > 0;
   // The greeting and the box in the middle. Not while a chat is still being read.
@@ -466,7 +501,7 @@ export function ChatPage() {
    * write its next version, as with "Add a draft".
    */
   const bringOpenDraft = async (sid: string): Promise<string | null> => {
-    const id = useUiStore.getState().draft?.id ?? null;
+    const id = frontDraft(useUiStore.getState())?.id ?? null;
     if (!id) return null;
     try {
       await invoke('link_draft', { sessionId: sid, draftId: id });
@@ -495,7 +530,7 @@ export function ChatPage() {
   return (
     <div className="flex w-full h-full bg-card relative overflow-hidden">
       {/* Main Chat Column */}
-      <div className="relative flex h-full w-full min-w-0 flex-1 flex-col bg-card/50">
+      <div className="@container/chat relative flex h-full w-full min-w-0 flex-1 flex-col bg-card/50">
       {fresh && (
         <div className="absolute top-3 right-4 z-10 flex items-center gap-1">
           {incognito ? (
@@ -519,7 +554,7 @@ export function ChatPage() {
         {runStatus === 'done' && 'Anukri has answered.'}
       </p>
       {/* A chat that is not there yet has no name and nothing to do with it. */}
-      <div className={cn('flex h-14 shrink-0 items-center justify-between gap-4 border-b px-6', (fresh || !sessionId) && 'hidden')}>
+      <div className={cn('flex h-14 shrink-0 items-center justify-between gap-4 border-b px-6 group-data-low/page:h-12 @max-lg/chat:px-4', (fresh || !sessionId) && 'hidden')}>
         {incognito ? (
           <div className="flex min-w-0 items-center gap-2.5 text-sm">
             <IncognitoIcon className="size-[18px] shrink-0" />
@@ -532,7 +567,7 @@ export function ChatPage() {
             <BreadcrumbList className="flex-nowrap">
               {project && (
                 <>
-                  <BreadcrumbItem>
+                  <BreadcrumbItem className="@max-lg/chat:hidden">
                     <BreadcrumbLink asChild>
                       <Link to={`/workspaces/${project.id}`} className="flex items-center gap-1.5">
                         <WorkspaceIcon className="size-3.5 shrink-0" />
@@ -540,7 +575,7 @@ export function ChatPage() {
                       </Link>
                     </BreadcrumbLink>
                   </BreadcrumbItem>
-                  <BreadcrumbSeparator />
+                  <BreadcrumbSeparator className="@max-lg/chat:hidden" />
                 </>
               )}
               <BreadcrumbItem className="min-w-0">
@@ -572,7 +607,10 @@ export function ChatPage() {
                 setTempTitle(currentSession.title);
                 setIsEditingTitle(true);
               }}
-              onAddStep={() => setAddingStep(true)}
+              onAddStep={() => {
+                setAddingStep(true);
+                showOverview();
+              }}
               trigger={
                 <Button variant="ghost" size="icon-sm" aria-label="Chat actions" className="text-muted-foreground">
                   <ChevronDown />
@@ -586,7 +624,7 @@ export function ChatPage() {
         </div>
         )}
         <div className="flex shrink-0 items-center gap-3">
-          {hasMessages && !draftOpen && <SaveAsWordButton markdown={latestAnswer} title={currentSession?.title} disabled={answerBusy} />}
+          {hasMessages && <ShareChat answer={latestAnswer} whole={wholeChatText} title={incognito ? 'Incognito chat' : (currentSession?.title ?? 'Chat')} disabled={answerBusy} shortcut={!draftInFront} />}
           {incognito && (
             <Button variant="outline" size="sm" onClick={() => void handleEndIncognito()} title="End this chat and delete it">
               <X />
@@ -691,6 +729,8 @@ export function ChatPage() {
                       totalVariants={totalVariants > 0 ? totalVariants : undefined}
                       onSwitchVariant={handleSwitchVariant}
                       onFork={incognito ? undefined : handleFork}
+                      work={work}
+                      onKeepGoing={keepGoing}
                       run={
                         group.messages
                           .map((m) => (m.run_id ? runById.get(m.run_id) : undefined))
@@ -705,6 +745,7 @@ export function ChatPage() {
             {answerBusy && filteredPath[filteredPath.length - 1]?.role !== 'assistant' && filteredPath[filteredPath.length - 1]?.role !== 'tool' && (
                <AssistantMessageGroup messages={[]} streamingContent={streamingContent} activity={activity} messageIndex={activePath.length} />
             )}
+            {silentRun && <RunNotice key={silentRun.id} run={silentRun} work={work} onKeepGoing={keepGoing} />}
             {runsWithoutAnswer.length > 0 && (
               <div className="mb-6 flex flex-col gap-1">
                 {runsWithoutAnswer.map((r) => (
@@ -724,18 +765,8 @@ export function ChatPage() {
           box, in the same column, one card under the other. */}
       {/* 11px is the scroll bar's gutter (`SCROLL`), so the box and the text above it line up. */}
       <div className={cn('shrink-0 px-[11px]', fresh && !sessionId && 'hidden')}>
-      <div className={cn(COLUMN, 'relative flex flex-col gap-2 pt-3 pb-6')}>
-      {/* The plan, which the model and the person share. Re-read after every
-          step, because the model rewrites it as it works. */}
-      {sessionId && (
-        <TaskList
-          key={sessionId}
-          sessionId={sessionId}
-          adding={addingStep}
-          onAdding={setAddingStep}
-          reloadKey={`${runStatus ?? 'idle'}-${activeRun?.stepsUsed ?? 0}`}
-        />
-      )}
+      <div className={cn(COLUMN, 'relative flex flex-col gap-2 pt-3 group-data-low/page:gap-1.5 group-data-low/page:pt-1.5', fresh ? 'pb-6' : 'pb-2')}>
+      {sessionId && answerBusy && <WorkLine sessionId={sessionId} activity={activity} />}
 
       {/* A run that has stopped to ask. Sits above the box, because the run
           will not move until it is answered and the box is where the eye is. */}
@@ -760,6 +791,7 @@ export function ChatPage() {
           </Button>
         )}
         {!fresh && box}
+        {!fresh && <p className="text-center text-xs text-muted-foreground">AI can make mistakes. Please double-check.</p>}
       </div>
       </div>
       </div>

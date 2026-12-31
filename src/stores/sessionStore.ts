@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
 import type { Session } from '@/types';
 import { boxKey, INCOGNITO, useComposerStore } from '@/stores/composerStore';
+import { useUiStore } from './uiStore';
 import { useMessageStore } from '@/stores/messageStore';
 
 interface SessionStore {
@@ -101,6 +102,8 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
     const id = get().incognito?.id;
     if (id) useMessageStore.getState().clearMessages(id);
     useComposerStore.getState().clear(INCOGNITO);
+    // What was open beside it goes too.
+    useUiStore.setState(({ places: { [`/chat/${INCOGNITO}`]: _, ...places } }) => ({ places }));
     set(({ pendingTools: { [INCOGNITO]: _, ...pendingTools } }) => ({ incognito: null, pendingTools }));
   },
 

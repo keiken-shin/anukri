@@ -10,7 +10,7 @@ import { useLocation, type Location } from 'react-router-dom';
  * the new one is there. How it looks is in index.css, "Soft changes".
  *
  * A stage is the part of the window that changes: `data-stage="page"` is the
- * page with the panel beside it. Everything outside of it stays alive.
+ * page with its tabs and the overview. Everything outside of it stays alive.
  */
 type Change = () => void;
 

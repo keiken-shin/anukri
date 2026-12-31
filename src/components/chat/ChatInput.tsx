@@ -359,16 +359,10 @@ export function ChatInput({
     // `ask` is cleared as soon as it is read, so this runs once for each.
   }, [ask]);
 
-  // Auto-resize textarea
-  useEffect(() => {
-    const el = textareaRef.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
-  }, [value, key]);
-
   const canSend = (value.trim() || attachments.length > 0) && (!reallyPreventSubmit || notYet);
   const readErrors = Object.entries(reading).filter(([, e]) => e);
+  /** Nothing else is in the box: in a low page all of it is one row. */
+  const oneRow = attachments.length === 0 && !dictating && !sendWhenReady && !dictationError && !attachError && readErrors.length === 0 && (webSearch || !LINK.test(value));
 
   return (
     <div
@@ -421,6 +415,7 @@ export function ChatInput({
           'h-auto rounded-xl bg-card shadow-xs transition-shadow has-[textarea:focus-visible]:shadow-md has-[[data-slot=input-group-control]:focus-visible]:ring-0',
           incognito && 'border-dashed',
           isContextCritical && 'border-destructive',
+          oneRow && 'group-data-low/page:flex-row!',
         )}
       >
         {attachments.length > 0 && (
@@ -504,7 +499,7 @@ export function ChatInput({
           disabled={disabled}
           rows={1}
           aria-label="Message"
-          className="max-h-40 min-h-11 px-4 pt-3.5 pb-2 text-sm"
+          className={cn('field-sizing-content max-h-40 min-h-11 px-4 pt-3.5 pb-2 text-sm', oneRow && 'group-data-low/page:w-auto group-data-low/page:mask-r-from-[calc(100%-1.5rem)] group-data-low/page:placeholder:whitespace-nowrap group-data-low/page:min-w-0 group-data-low/page:flex-1 group-data-low/page:pt-3 group-data-low/page:pr-1')}
         />
 
         {!webSearch && LINK.test(value) && (
@@ -525,8 +520,8 @@ export function ChatInput({
             <DictationBar onDone={() => void endDictation()} />
           </InputGroupAddon>
         )}
-        <InputGroupAddon align="block-end" className={cn('justify-between px-3 pb-3', dictating && 'hidden')}>
-          <div className="flex items-center gap-1">
+        <InputGroupAddon align="block-end" className={cn('justify-between px-3 pb-3', dictating && 'hidden', oneRow && 'group-data-low/page:w-auto group-data-low/page:gap-2 group-data-low/page:py-1.5 group-data-low/page:pr-2 group-data-low/page:pl-0')}>
+          <div className="flex min-w-0 items-center gap-1">
             <ActionMenu
               sessionId={sessionId}
               onAttach={handleAttach}
@@ -566,7 +561,7 @@ export function ChatInput({
               direction={dropdownDirection}
             />
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1">
             {/* How much room the model has left, beside the button that
                 spends it (T7.9). */}
             <ContextIndicator sessionId={sessionId} />
