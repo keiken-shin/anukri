@@ -69,7 +69,10 @@ export function BoxCat({ asleep, typed }: { asleep: boolean; /** How much is wri
       dpr = devicePixelRatio;
       el.width = sheet.width = Math.round(wide * dpr);
       el.height = sheet.height = Math.round(TALL * dpr);
-      if (!running) cat.x = goal();
+      if (running) return;
+      // What it breathes out goes along with it.
+      for (const p of puffs) p.x += goal() - cat.x;
+      cat.x = goal();
     };
     const size = new ResizeObserver(measure);
     size.observe(el);

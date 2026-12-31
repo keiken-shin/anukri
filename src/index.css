@@ -257,7 +257,7 @@
   --muted-foreground: oklch(0.7 0.012 262);
   --accent: oklch(0.265 0.014 262);
 
-  --destructive: oklch(0.66 0.17 25);
+  --destructive: oklch(0.69 0.16 25);
   --success: oklch(0.72 0.11 158);
   --warning: oklch(0.79 0.12 75);
 
@@ -290,7 +290,24 @@
   --color-zinc-950: oklch(0.97 0.004 85);
 }
 
-/* An incognito chat: the lights are out, on top of the dark theme. */
+/* An incognito chat keeps the theme, a little darker and grayer, so the room
+   itself says that this chat is another one. In light every tone goes down
+   with the sheet, and the quiet text gets darker to stay readable. */
+.incognito:not(.dark) {
+  --background: oklch(0.875 0.004 262);
+  --card: oklch(0.935 0.003 262);
+  --popover: oklch(0.965 0.002 262);
+  --secondary: oklch(0.893 0.004 262);
+  --muted: oklch(0.898 0.004 262);
+  --muted-foreground: oklch(0.46 0.016 262);
+  --accent: oklch(0.885 0.005 262);
+  --destructive: oklch(0.465 0.165 27);
+  --border: oklch(0.86 0.004 262);
+  --input: oklch(0.76 0.008 262);
+  --sidebar-foreground: oklch(0.29 0.02 262);
+  --sidebar-accent: oklch(0.888 0.005 262);
+  --code-bg: oklch(0.91 0.004 262);
+}
 .dark.incognito {
   --background: oklch(0.13 0.006 262);
   --card: oklch(0.165 0.006 262);
@@ -442,6 +459,9 @@
 .soft-panel {
   view-transition-name: panel;
 }
+.soft-over {
+  view-transition-name: over;
+}
 /* The keyboard and the mouse go to the real page below the pictures. */
 ::view-transition {
   pointer-events: none;
@@ -472,11 +492,14 @@
   height: 100%;
 }
 ::view-transition-group(words),
+::view-transition-group(over),
 ::view-transition-group(panel) {
   overflow: clip;
 }
 ::view-transition-old(words),
 ::view-transition-new(words),
+::view-transition-old(over),
+::view-transition-new(over),
 ::view-transition-old(panel),
 ::view-transition-new(panel) {
   width: auto;
@@ -487,9 +510,11 @@
 [data-to-page]::view-transition-new(words) {
   animation: soft-in 180ms linear both, soft-rise 280ms var(--ease-settle) both;
 }
+::view-transition-new(over):only-child,
 ::view-transition-new(panel):only-child {
   animation: soft-in 180ms linear both, soft-aside 280ms var(--ease-settle) both;
 }
+::view-transition-old(over):only-child,
 ::view-transition-old(panel):only-child {
   animation: soft-out 180ms linear both, soft-aside 280ms var(--ease-settle) reverse both;
 }
@@ -662,6 +687,85 @@
 }
 
 /*
+ * The pages of a document as a thin strip (`PageStrip`): what is read, what is
+ * read now, a mark for each page with a finding, and the page on the screen.
+ */
+.page-strip {
+  position: relative;
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: color-mix(in oklab, var(--foreground) 9%, transparent);
+}
+.page-strip > i {
+  position: absolute;
+  inset-block: 0;
+  min-width: 2px;
+  border-radius: 3px;
+  background: color-mix(in oklab, var(--primary) 26%, var(--card));
+  transition: width 500ms var(--ease-settle);
+}
+/* On a dark sheet, what is read must stand out from what is left. */
+.dark .page-strip > i:not([data-now]) {
+  background: color-mix(in oklab, var(--primary) 46%, var(--card));
+}
+.page-strip > i[data-now] {
+  background: color-mix(in oklab, var(--primary) 70%, var(--card));
+  animation: strip-now 1.4s ease-in-out infinite;
+}
+.page-strip > [data-mark] {
+  position: absolute;
+  inset-block: 0;
+  width: 3px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: var(--primary);
+  cursor: pointer;
+  transition: scale 120ms;
+  animation: strip-mark 500ms var(--ease-settle);
+}
+/* A mark is thin. The place to click it is not. */
+.page-strip > [data-mark]::after {
+  content: "";
+  position: absolute;
+  inset: -9px -3px;
+}
+.page-strip > [data-mark]:hover {
+  scale: 1.5 1.9;
+}
+.page-strip > b {
+  position: absolute;
+  inset-block: -4px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--foreground);
+  pointer-events: none;
+}
+@keyframes strip-now {
+  50% {
+    opacity: 0.3;
+  }
+}
+@keyframes strip-mark {
+  from {
+    scale: 1 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-strip > * {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* The words that prove a claim, in a page of a document (`FileView`). */
+::highlight(claim) {
+  background-color: var(--marker);
+  color: var(--marker-foreground);
+}
+
+/*
  * Scrollbars.
  *
  * The bar is always there. It says how long the list is and where you are in
@@ -676,8 +780,9 @@
  * Chromium drop every rule below.
  */
 :root {
-  --scrollbar-thumb: oklch(0.80 0.012 85);
-  --scrollbar-thumb-hover: oklch(0.68 0.014 85);
+  /* See-through, so it fits every sheet: a bar keeps its color when only a variable changes. */
+  --scrollbar-thumb: oklch(0.3 0.012 85 / 0.25);
+  --scrollbar-thumb-hover: oklch(0.3 0.014 85 / 0.41);
   --scrollbar-up: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23908a82' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 15l7-7 7 7'/%3E%3C/svg%3E");
   --scrollbar-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23908a82' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 9l7 7 7-7'/%3E%3C/svg%3E");
 }
@@ -736,6 +841,13 @@
    arrow at each end is clutter. The bar alone is enough there. */
 ::-webkit-scrollbar-button:horizontal {
   display: none;
+}
+/* A list of short lines, where the bar would be the loudest thing on it. */
+[data-overview]:not(:hover, :focus-within)::-webkit-scrollbar-thumb {
+  background-color: transparent;
+}
+[data-overview]:not(:hover, :focus-within)::-webkit-scrollbar-button {
+  background-image: none;
 }
 
 /* React Flow, used by the knowledge graph */
@@ -831,9 +943,9 @@
 #print-root { display: none; }
 
 @media print {
-  @page { size: A4; margin: 20mm 18mm; }
+  @page { size: A4; margin: 20mm 18mm; background: #fff; }
   body > *:not(#print-root) { display: none !important; }
-  /* Light scheme too, or the page margins print in the dark theme's colour. */
+  /* Light scheme and a white page too, or the margins print in the dark theme's colour. */
   html, body { height: auto !important; overflow: visible !important; background: #fff !important; color-scheme: light !important; }
   #print-root {
     display: block;
