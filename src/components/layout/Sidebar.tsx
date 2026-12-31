@@ -75,6 +75,10 @@ function groupByDate(sessions: Session[]) {
   return groups.filter((g) => g.items.length > 0);
 }
 
+/** Chats and workspaces are a step smaller than the places above them, and so is their name while it is changed. */
+const LIST = "[&_input]:h-7 [&_input]:text-[13px]";
+const ROW = "text-[13px]";
+
 /** A row stays marked while its menu is open. */
 const MENU_OPEN = "group-has-[>[aria-haspopup=menu][aria-expanded=true]]/menu-item:bg-sidebar-accent";
 
@@ -174,7 +178,8 @@ export function AppSidebar() {
             data-chat={s.id}
             aria-pressed={chosen(s.id)}
             isActive={chosen(s.id) ?? path === `/chat/${s.id}`}
-            className={MENU_OPEN}
+            size="sm"
+            className={cn(ROW, MENU_OPEN)}
           >
             {choosing && <Tick on={!!chosen(s.id)} />}
             <span>{s.title}</span>
@@ -239,17 +244,10 @@ export function AppSidebar() {
           </SidebarMenu>
         </SidebarGroup>
 
-        {!collapsed && pinned.length > 0 && (
-          <SidebarGroup className="arrive">
-            <SidebarGroupLabel>Pinned</SidebarGroupLabel>
-            <SidebarMenu>{pinned.map(sessionItem)}</SidebarMenu>
-          </SidebarGroup>
-        )}
-
+        {/* No heading: right below the places, and the arrows say what they are. */}
         {!collapsed && projects.length > 0 && (
           <SidebarGroup className="arrive">
-            <SidebarGroupLabel>Workspaces</SidebarGroupLabel>
-            <SidebarMenu>
+            <SidebarMenu aria-label="Workspaces" className={LIST}>
               {projects.slice(0, PROJECTS_SHOWN).map((p) => {
                 const chats = sessions.filter((s) => s.project_id === p.id);
                 const open = openProjects[p.id] ?? p.id === currentProjectId;
@@ -271,7 +269,8 @@ export function AppSidebar() {
                               navigate(`/workspaces/${p.id}`);
                             }}
                             isActive={path === `/workspaces/${p.id}`}
-                            className={cn("pl-8", MENU_OPEN)}
+                            size="sm"
+                            className={cn(ROW, "pl-8", MENU_OPEN)}
                           >
                             <span>{p.name}</span>
                           </SidebarMenuButton>
@@ -304,7 +303,7 @@ export function AppSidebar() {
                                     data-chat={s.id}
                                     aria-pressed={chosen(s.id)}
                                     isActive={chosen(s.id) ?? path === `/chat/${s.id}`}
-                                    className={cn("cursor-pointer row-on:has-[~[aria-haspopup=menu]]:pr-7", MENU_OPEN)}
+                                    className={cn(ROW, "cursor-pointer row-on:has-[~[aria-haspopup=menu]]:pr-7", MENU_OPEN)}
                                   >
                                     {choosing && <Tick on={!!chosen(s.id)} />}
                                     <span>{s.title}</span>
@@ -347,11 +346,18 @@ export function AppSidebar() {
           </SidebarGroup>
         )}
 
+        {!collapsed && pinned.length > 0 && (
+          <SidebarGroup className="arrive">
+            <SidebarGroupLabel>Pinned</SidebarGroupLabel>
+            <SidebarMenu className={LIST}>{pinned.map(sessionItem)}</SidebarMenu>
+          </SidebarGroup>
+        )}
+
         {!collapsed &&
           recentGroups.map((g, i) => (
             <SidebarGroup key={g.label} className={cn("arrive", i > 0 && "pt-0")}>
               <SidebarGroupLabel>{g.label}</SidebarGroupLabel>
-              <SidebarMenu>{g.items.map(sessionItem)}</SidebarMenu>
+              <SidebarMenu className={LIST}>{g.items.map(sessionItem)}</SidebarMenu>
             </SidebarGroup>
           ))}
         {!collapsed && loose.length > CHATS_SHOWN && (

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Pin, Plus, Search, WorkspaceIcon } from '@/components/icons';
 import { Nothing, Page, PageHeader } from '@/components/common/Page';
 import { RenameInput } from '@/components/common/ItemMenu';
@@ -84,12 +84,20 @@ export function WorkspacesPage() {
   const { projects, fetchProjects, updateProject } = useProjectStore();
   const sessions = useSessionStore((s) => s.sessions);
   const [filter, setFilter] = useState('');
+  const { state } = useLocation();
   const [adding, setAdding] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
 
   useEffect(() => {
     void hold(fetchProjects());
   }, [fetchProjects]);
+
+  // "New workspace" in the right-click menu of the side bar, also from this page.
+  useEffect(() => {
+    if (!state?.create) return;
+    setAdding(true);
+    navigate('.', { replace: true });
+  }, [state, navigate]);
 
   const q = filter.trim().toLowerCase();
   const active = projects.filter((p) => !p.archived);

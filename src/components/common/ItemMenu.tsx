@@ -9,7 +9,7 @@ export type Later = (run: () => void) => () => void;
  * The menu behind the three dots of a chat, a workspace or a draft (T8.10).
  *
  * It opens under its button and lines up with the button's right edge, in every
- * place the same. A right-click anywhere on the row opens it too.
+ * place the same. A right-click anywhere on the row opens it at the pointer.
  */
 export function ItemMenu({
   trigger,
@@ -21,6 +21,8 @@ export function ItemMenu({
   children: (later: Later) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  /** Where the pointer is, seen from the button. None: the button itself was pressed. */
+  const [from, setFrom] = useState<{ sideOffset: number; alignOffset: number }>();
   const button = useRef<HTMLButtonElement>(null);
   const next = useRef<(() => void) | null>(null);
 
@@ -31,6 +33,8 @@ export function ItemMenu({
       e.preventDefault();
       // A chat is inside its workspace's row: only the inner one opens.
       e.stopPropagation();
+      const dots = button.current!.getBoundingClientRect();
+      setFrom({ sideOffset: e.clientY - dots.bottom + 2, alignOffset: e.clientX - dots.left });
       setOpen(true);
     };
     row.addEventListener('contextmenu', onContextMenu);
@@ -38,13 +42,20 @@ export function ItemMenu({
   }, []);
 
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
+    <DropdownMenu
+      open={open}
+      onOpenChange={(o) => {
+        if (o) setFrom(undefined);
+        setOpen(o);
+      }}
+    >
       <DropdownMenuTrigger asChild ref={button}>
         {trigger}
       </DropdownMenuTrigger>
       <DropdownMenuContent
         side="bottom"
-        align={align}
+        align={from ? 'start' : align}
+        {...from}
         collisionPadding={8}
         className="w-52"
         // A closing menu gives the cursor back to its button, and would take it
