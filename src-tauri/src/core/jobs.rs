@@ -104,6 +104,25 @@ pub async fn chat_once_in(endpoint: &str, model: &str, num_ctx: usize, system: &
     one_reply(endpoint, small_job(model, num_ctx, system, user), false).await
 }
 
+/// The first lines of an answer, up to `most` tokens: a small model that was asked
+/// for two lines copied the whole page. A model that cannot answer without
+/// thinking first may use all of that for its thoughts, so it gets all the room.
+pub async fn first_lines(endpoint: &str, model: &str, num_ctx: usize, most: usize, system: &str, user: &str) -> Result<String, String> {
+    let ask = Ask { most: Some(most), ..small_job(model, num_ctx, system, user) };
+    let said = Server::at(endpoint).await.ask(&ask).await?;
+    match said.end.as_deref() {
+        Some("length") if said.text.trim().is_empty() => chat_once_in(endpoint, model, num_ctx, system, user).await,
+        Some("length") => Ok(whole_lines(&said.text).to_string()),
+        _ => Ok(said.text.trim().to_string()),
+    }
+}
+
+/// Without a last line that was cut off. One line alone stays as it is.
+fn whole_lines(text: &str) -> &str {
+    let text = text.trim();
+    text.rsplit_once('\n').map_or(text, |(whole, _)| whole.trim_end())
+}
+
 /// Ask once for an answer in the shape of `schema`. The server holds the model to
 /// it, so what comes back always parses, though what it says still needs
 /// checking.
@@ -242,6 +261,12 @@ mod tests {
     use super::*;
     use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
     use std::sync::Arc;
+
+    #[test]
+    fn a_line_that_was_cut_off_goes() {
+        assert_eq!(whole_lines("- one [1]\n- two [1]\n- thr"), "- one [1]\n- two [1]");
+        assert_eq!((whole_lines("- only on"), whole_lines(" ")), ("- only on", ""));
+    }
 
     #[test]
     fn the_search_runs_next_to_the_server_or_here() {

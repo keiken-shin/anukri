@@ -9,6 +9,7 @@ import {
   Folder,
   Globe,
   ListChecks,
+  ListPlus,
   MemoryIcon,
   Pencil,
   Search,
@@ -16,18 +17,16 @@ import {
   type Icon,
 } from '@/components/icons';
 import { cn } from '@/utils';
-import { toolDoing, toolWords, whatWasDone } from '@/utils/toolWords';
+import { toolDid, toolDoing, whatWasDone } from '@/utils/toolWords';
+import { pagesOf, span, stepRows, toolLine, type Call, type Row, type StepEvent, type Thought } from '@/utils/stepRows';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { Progress } from '@/components/ui/progress';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Spinner } from '@/components/ui/spinner';
 import { MarkdownRenderer } from './MessageBubbles';
 
-/** What came before an answer: a thought, or tools that were called together. */
-export type StepEvent =
-  | { type: 'thought'; id: string; content: string; live?: boolean }
-  | { type: 'tool_call'; id: string; calls: any[]; results: any[] }
-  | { type: 'tool_result'; id: string; content: string; name?: string };
+export type { StepEvent };
 
 const ICONS: Record<string, Icon> = {
   web_search: Globe,
@@ -48,6 +47,7 @@ const ICONS: Record<string, Icon> = {
   memory_append: MemoryIcon,
   memory_replace: MemoryIcon,
   set_tasks: ListChecks,
+  read_work_notes: ListPlus,
 };
 
 /** Raw text or JSON a tool returned, in a small scrolling box. */
@@ -187,41 +187,112 @@ function Step({ sign: Sign, busy, bad, children }: { sign?: Icon; busy?: boolean
   );
 }
 
-function ToolStep({ call, result }: { call: any; result?: { content: string; name?: string } }) {
-  const name = call?.function?.name ?? result?.name ?? '';
-  const { did, what } = toolWords(name, call?.function?.arguments);
-  const got = result && outcome(result.content);
-  // No result yet: it is still asking or working, so it has not done it.
-  if (!result) {
-    return (
-      <Step busy>
-        <p className="py-0.5 text-sm">{toolDoing(name)}</p>
-      </Step>
-    );
-  }
+const isCall = (x: Call | Thought): x is Call => x.type === 'call';
+
+/** A line that opens. What it was done to gives way, the count stays. */
+function Line({ did, what, end, bad, children }: { did: string; what?: string; end?: string; bad?: boolean; children: ReactNode }) {
   return (
-    <Step sign={ICONS[name] ?? Wrench} bad={got?.bad}>
-      <Collapsible>
-        <CollapsibleTrigger className="group/tool flex min-h-6 w-full cursor-pointer items-baseline gap-2 rounded-md text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <span className="min-w-0 truncate py-0.5">
-            <span className="font-medium">{did}</span>
-            {what && <span className="text-muted-foreground"> {what}</span>}
-          </span>
-          {got && <span className={cn('ml-auto shrink-0 text-xs text-muted-foreground', got.bad && 'text-destructive')}>{got.text}</span>}
-          <ChevronRight
-            className={cn(
-              'size-3.5 shrink-0 self-center text-muted-foreground transition-transform group-data-[state=open]/tool:rotate-90',
-              !got && 'ml-auto',
-            )}
-          />
-        </CollapsibleTrigger>
-        <CollapsibleContent className="pt-1.5 pb-1">
-          <Result content={result.content} name={name} />
-        </CollapsibleContent>
-      </Collapsible>
+    <Collapsible>
+      <CollapsibleTrigger className="group/tool flex min-h-6 w-full cursor-pointer items-baseline gap-2 rounded-md text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <span className="min-w-0 truncate py-0.5" title={what}>
+          <span className="font-medium">{did}</span>
+          {what && <span className="text-muted-foreground"> {what}</span>}
+        </span>
+        {end && <span className={cn('ml-auto shrink-0 text-xs text-muted-foreground tabular-nums', bad && 'text-destructive')}>{end}</span>}
+        <ChevronRight
+          className={cn('size-3.5 shrink-0 self-center text-muted-foreground transition-transform group-data-[state=open]/tool:rotate-90', !end && 'ml-auto')}
+        />
+      </CollapsibleTrigger>
+      <CollapsibleContent className="pt-1.5 pb-1">{children}</CollapsibleContent>
+    </Collapsible>
+  );
+}
+
+/** The single calls behind a line, and what the model thought between them. */
+function Inside({ items }: { items: (Call | Thought)[] }) {
+  return (
+    <ul className="flex flex-col gap-1">
+      {items.map((x) => {
+        if (!isCall(x)) return <li key={x.id}><ShortThought content={x.content} /></li>;
+        const pages = pagesOf(x.result);
+        const got = outcome(x.result ?? '');
+        const { did, what } = toolLine(x.name, [x]);
+        return (
+          <li key={x.id}>
+            <Line did={pages ? span(pages.unit, pages.first, pages.last).replace(/^p/, 'P') : did} what={pages ? undefined : what} end={pages ? undefined : got?.text} bad={got?.bad}>
+              <Result content={x.result ?? ''} name={x.name} />
+            </Line>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Reads of one document: they count up while it works. */
+function ReadStep({ row }: { row: Extract<Row, { type: 'read' }> }) {
+  const all = row.total > 0 && row.numbers.length >= row.total;
+  const count = row.active
+    ? `${row.latest}${row.total ? ` of ${row.total}` : ''}`
+    : all
+      ? `all ${row.total} ${row.unit}s`
+      : `${row.numbers.length}${row.total ? ` of ${row.total}` : ''} ${row.unit}s`;
+  return (
+    <Step sign={FileText} busy={row.active}>
+      <Line did={row.active ? 'Reading' : 'Read'} what={row.file} end={count}>
+        <Inside items={row.inside} />
+      </Line>
+      {row.active && row.total > 0 && <Progress className="mt-1 h-1" value={(100 * row.numbers.length) / row.total} aria-label={`${row.numbers.length} of ${row.total} ${row.unit}s read`} />}
     </Step>
   );
 }
+
+function ToolStep({ row }: { row: Extract<Row, { type: 'tool' }> }) {
+  const calls = row.inside.filter(isCall);
+  if (row.active || row.waiting) {
+    return (
+      <Step busy={row.active}>
+        <p className={cn('truncate py-0.5 text-sm', row.waiting && 'text-muted-foreground')}>
+          {row.active ? toolDoing(row.name) : `Next: ${toolDid(row.name, calls[0].args)}`}
+        </p>
+      </Step>
+    );
+  }
+  const { did, what } = toolLine(row.name, calls);
+  const got = calls.map((c) => outcome(c.result ?? ''));
+  const failed = got.filter((g) => g?.bad).length;
+  const single = calls.length === 1;
+  return (
+    // Red only when nothing of it worked: one miss of many is no failure.
+    <Step sign={ICONS[row.name] ?? Wrench} bad={failed === calls.length}>
+      <Line did={did} what={what} end={single ? got[0]?.text : failed ? `${failed} did not work` : undefined} bad={single && got[0]?.bad}>
+        {single && row.inside.length === 1 ? <Result content={calls[0].result ?? ''} name={row.name} /> : <Inside items={row.inside} />}
+      </Line>
+    </Step>
+  );
+}
+
+/** A thought that is over: its first line, and all of it on a click. */
+function ShortThought({ content }: { content: string }) {
+  const [open, setOpen] = useState(false);
+  const first = content.trim().replace(/[*_`#]/g, '').split('\n')[0];
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      onClick={() => setOpen(!open)}
+      className={cn(
+        'block w-full cursor-pointer rounded-md text-left text-[13px] leading-6 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
+        open ? 'whitespace-pre-wrap' : 'truncate',
+      )}
+    >
+      {open ? content.trim() : first}
+    </button>
+  );
+}
+
+/** While it thinks only the last lines are on screen, so only these are drawn. */
+const LIVE_CHARS = 1200;
 
 /** The model's own thinking: smaller and quieter than what it did. */
 function ThoughtStep({ content, live }: { content: string; live?: boolean }) {
@@ -247,7 +318,7 @@ function ThoughtStep({ content, live }: { content: string; live?: boolean }) {
         )}
       >
         <div className="prose prose-sm max-w-none text-[13px] leading-6 text-muted-foreground prose-p:my-0 prose-p:not-first:mt-2">
-          <MarkdownRenderer content={content.trim()} />
+          <MarkdownRenderer content={live && !all ? content.slice(-LIVE_CHARS).trim() : content.trim()} />
         </div>
       </div>
       {long && !live && (
@@ -272,6 +343,8 @@ export function Steps({
   events,
   working,
   thinking,
+  writing,
+  notes,
   time,
   children,
 }: {
@@ -279,6 +352,10 @@ export function Steps({
   working: boolean;
   /** The model is thinking right now. */
   thinking: boolean;
+  /** The answer itself is coming. */
+  writing?: boolean;
+  /** What went into the work notes in this answer. */
+  notes?: string[];
   /** How long it took, once it is done. */
   time?: string;
   /** The record of the run, at the end of the list. */
@@ -295,10 +372,13 @@ export function Steps({
     if (!working) setOpen(false);
   }, [working]);
 
-  const last = events[events.length - 1];
-  // A call without its result is still asking or working, so it is not done.
-  const doing = working && last?.type === 'tool_call' ? last.calls[last.results.length] : undefined;
-  const names = events.flatMap((e) => (e.type === 'tool_call' ? e.calls.map((c) => c?.function?.name ?? '') : e.type === 'tool_result' ? [e.name ?? ''] : []));
+  const rows = stepRows(events, { working, writing, notes });
+  const newest = events.filter((e) => e.type === 'thought').pop()?.id;
+  const active = rows.find((r) => (r.type === 'read' || r.type === 'tool') && r.active);
+  // Closed, it says what happens now.
+  const doing = open ? undefined : active?.type === 'read' ? `Reading ${active.file}, ${active.latest}${active.total ? ` of ${active.total}` : ''}` : active?.type === 'tool' ? toolDoing(active.name) : undefined;
+  const names = rows.flatMap((r) => (r.type === 'read' ? ['read_document'] : r.type === 'tool' && !r.active && !r.waiting ? [r.name] : []));
+  const pages = rows.reduce((n, r) => n + (r.type === 'read' ? r.numbers.length : 0), 0);
 
   return (
     <Collapsible open={open} onOpenChange={setOpen} className="mb-3">
@@ -308,26 +388,52 @@ export function Steps({
           className="group/steps -ml-1.5 h-8 max-w-full justify-start gap-1.5 px-1.5 text-sm font-normal text-muted-foreground has-[>svg]:px-1.5"
         >
           <ChevronRight className="size-3.5 transition-transform group-data-[state=open]/steps:rotate-90" />
-          <span className="truncate">{doing ? toolDoing(doing?.function?.name ?? null) : whatWasDone(names)}</span>
+          <span className="truncate">{doing ?? whatWasDone(names, pages)}</span>
           {time && <span className="shrink-0 text-xs tabular-nums opacity-70">{time}</span>}
         </Button>
       </CollapsibleTrigger>
       <CollapsibleContent className="pt-2 pb-1">
-        <ol>
-          {events.map((e) =>
-            e.type === 'thought' ? (
-              <ThoughtStep key={e.id} content={e.content} live={e.live} />
-            ) : e.type === 'tool_result' ? (
-              <ToolStep key={e.id} call={{ function: { name: e.name } }} result={e} />
-            ) : (
-              e.calls.map((c, i) => (
-                <ToolStep key={c?.id ?? `${e.id}-${i}`} call={c} result={e.results.find((r) => r.tool_call_id === c?.id) ?? (c?.id ? undefined : e.results[i])} />
-              ))
-            ),
-          )}
+        <StepList rows={rows} newest={newest}>
           {!working && children && <Step sign={Check}>{children}</Step>}
-        </ol>
+        </StepList>
       </CollapsibleContent>
     </Collapsible>
+  );
+}
+
+/** `newest`: the thought that is shown in full. */
+export function StepList({ rows, newest, children }: { rows: Row[]; newest?: string; children?: ReactNode }) {
+  return (
+    <ol>
+      {rows.map((r) => {
+        switch (r.type) {
+          case 'thought':
+            return r.id === newest ? <ThoughtStep key={r.id} content={r.content} live={r.live} /> : <Step key={r.id}><ShortThought content={r.content} /></Step>;
+          case 'read':
+            return <ReadStep key={r.id} row={r} />;
+          case 'tool':
+            return <ToolStep key={r.id} row={r} />;
+          case 'skipped':
+            return (
+              <Step key={r.id}>
+                <p className="truncate py-0.5 text-sm text-muted-foreground">{r.text}</p>
+              </Step>
+            );
+          case 'noted':
+            return (
+              <Step key={r.id} sign={ListPlus}>
+                <Line did={r.notes.length === 1 ? 'Noted 1 finding' : `Noted ${r.notes.length} findings`}>
+                  <ul className="list-disc space-y-1 pl-4 text-xs leading-relaxed text-muted-foreground">
+                    {r.notes.map((n, i) => (
+                      <li key={i}>{n}</li>
+                    ))}
+                  </ul>
+                </Line>
+              </Step>
+            );
+        }
+      })}
+      {children}
+    </ol>
   );
 }

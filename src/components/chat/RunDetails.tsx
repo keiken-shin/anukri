@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'sonner';
 import { ChevronRight, MemoryIcon, Scissors } from '@/components/icons';
 import type { Note } from '@/services/learn';
+import type { RunStatus } from '@/stores/runStore';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Button } from '@/components/ui/button';
 import { toolDid } from '@/utils/toolWords';
@@ -14,7 +15,7 @@ export interface RunRow {
   id: string;
   session_id: string;
   model_id: string;
-  status: 'running' | 'done' | 'cancelled' | 'failed' | 'capped';
+  status: RunStatus;
   step_cap: number;
   steps_used: number;
   error: string | null;
@@ -88,19 +89,23 @@ function seconds(from: string, to: string | null): number | null {
   return Number.isFinite(ms) ? ms / 1000 : null;
 }
 
-function showSeconds(s: number | null): string {
+export function showSeconds(s: number | null): string {
   if (s === null) return '';
-  return s < 10 ? `${s.toFixed(1)} s` : `${Math.round(s)} s`;
+  if (s < 10 && !Number.isInteger(s)) return `${s.toFixed(1)} s`;
+  const all = Math.round(s);
+  const rest = all % 60;
+  if (all < 60) return `${all} s`;
+  return `${Math.floor(all / 60)} min${rest && all < 600 ? ` ${rest} s` : ''}`;
 }
 
 /**
  * Why a run stopped, in words.
  *
- * `capped` and `length` are the two that matter and the two a person cannot
- * work out for themselves. The Phase 0 gate proved a cut-off answer looks
- * exactly like a short one, so it is never left to the reader to guess.
+ * The Phase 0 gate proved a cut-off answer looks exactly like a short one, so
+ * it is never left to the reader to guess. The card above it (`RunNotice`) says
+ * what to do; this is the record.
  */
-function summarise(run: RunRow): { line: string; warn: boolean } {
+export function summarise(run: RunRow): { line: string; warn: boolean } {
   const steps = run.steps_used === 1 ? '1 step' : `${run.steps_used} steps`;
   switch (run.status) {
     case 'done':
@@ -108,8 +113,12 @@ function summarise(run: RunRow): { line: string; warn: boolean } {
     case 'capped':
       return {
         line: `Stopped at the limit of ${run.step_cap} steps, so the answer may be unfinished.`,
-        warn: true,
+        warn: false,
       };
+    case 'stuck':
+      return { line: `Stopped after ${steps}, because nothing new came in.`, warn: false };
+    case 'closed':
+      return { line: `Anukri was closed after ${steps}.`, warn: false };
     case 'cancelled':
       return { line: `You stopped this after ${steps}.`, warn: false };
     case 'failed':

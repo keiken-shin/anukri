@@ -33,6 +33,7 @@ The screen is React (`src/`). Everything else is Rust in the same program (`src-
 |---|---|
 | The loop: one question becomes many model calls and tool calls. It goes on when the page changes. | `run.rs`, `events.rs`, `ledger.rs` |
 | The prompt builder | `context.rs`, `calibration.rs`, `recap.rs` |
+| Long work: making room, the work notes, and seeing that a model is stuck | `room.rs`, `work.rs`, `stuck.rs`, `tools/work.rs` |
 | Tools the model can use | `tools/` |
 | Documents: reading, search, sources | `docs.rs`, `cite.rs`, `proofread.rs`, `docx.rs` |
 | Notes and the graph | `blocks.rs`, `learn.rs`, `graph.rs` |
@@ -67,6 +68,22 @@ llama.cpp and Whisper need three files of Microsoft's C++ that a new Windows may
 **The prompt.** The window is 32,768 tokens, and a quarter of it is kept for the answer.
 A section goes in whole, or it stays out and is named. Only the conversation is shortened, one whole message at a time, and the start of it is then given as a summary.
 The order of the sections is the order of `Kind` in `context.rs`.
+
+**Long work.** One question can need hundreds of pages, and a run has no real limit of steps (2,000 is only for a fault).
+Before each model call the loop looks at the room. When the conversation takes more than 70% of it, the older steps go, and what they say is written down first.
+`room.rs` gives the pages to the same model one page at a time, whole, and asks for notes. The notes are saved, and only then the steps leave the prompt. They stay in the chat for the person.
+The app puts the document and the page in front of each note. It knows them from the source number, and a model that does not see them guesses.
+It also mends a source number that is clearly of another page, and takes out a name such as R-01 that does not stand on the page.
+When a model copies the page and does not take notes, Anukri keeps one of its lines and adds the two sentences that are least like the others on the page.
+The notes may take up to half of the prompt. When not all fit, those go in that say what few others say, and words of the question count more. No model is asked for this.
+`read_work_notes` opens all of them.
+A read without a last page brings one page, or the next four when the page before was read. The result also names the pages that were passed over, and those that were asked for and did not fit.
+Which pages were read is a list that the app writes itself, from the results of the tools. No model is asked.
+The notes belong to a run, so "Answer again" and a copy of a chat see only the notes above them. Another chat of the workspace opens them with `read_work_notes`.
+Only the thought of the newest step goes back to the model. This is done in the loop, so it is the same for every provider.
+When a server says that a question is too long, the loop takes half of the window and asks again.
+A run ends early when the same call brings the same result for the third time, or when 15 calls in a row bring nothing new. The model gets one hint first, and then it has to answer.
+`node scripts/e2e/long-work-ends.mjs` tests this with a pretend model, and `long-work.mjs` with a real one.
 
 **Documents.** A document is cut into pieces of 1,800 characters.
 Before each answer, the pieces closest to the question go into the prompt, each with its file, its page and a number.

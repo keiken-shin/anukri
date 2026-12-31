@@ -341,14 +341,14 @@ pub async fn fork_session(input: ForkSessionInput, db: State<'_, Database>) -> R
     // citations under a forked answer would disappear.
     let mut select_stmt = conn.prepare(
         "SELECT role, content, model_id, created_at, sort_order, parent_id,
-                attachments, tool_calls, tool_call_id, sources, run_id
+                attachments, tool_calls, tool_call_id, sources, run_id, noted
          FROM messages WHERE id = ?1"
     ).map_err(|e| e.to_string())?;
 
     let mut insert_stmt = conn.prepare(
         "INSERT INTO messages (id, session_id, role, content, model_id, created_at, sort_order,
-                               parent_id, attachments, tool_calls, tool_call_id, sources, run_id)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)"
+                               parent_id, attachments, tool_calls, tool_call_id, sources, run_id, noted)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)"
     ).map_err(|e| e.to_string())?;
 
     for old_id in input.message_ids {
@@ -366,12 +366,13 @@ pub async fn fork_session(input: ForkSessionInput, db: State<'_, Database>) -> R
             let tool_call_id: Option<String> = row.get(8).unwrap();
             let sources: Option<String> = row.get(9).unwrap();
             let run_id: Option<String> = row.get(10).unwrap();
+            let noted: bool = row.get(11).unwrap();
 
             let new_parent_id = old_parent_id.and_then(|p| id_map.get(&p).cloned());
 
             insert_stmt.execute(params![
                 new_msg_id, new_session_id, role, content, model_id, created_at, sort_order,
-                new_parent_id, attachments, tool_calls, tool_call_id, sources, run_id
+                new_parent_id, attachments, tool_calls, tool_call_id, sources, run_id, noted
             ]).map_err(|e| e.to_string())?;
 
             id_map.insert(old_id, new_msg_id);
@@ -381,6 +382,8 @@ pub async fn fork_session(input: ForkSessionInput, db: State<'_, Database>) -> R
     // 4. The fork uses the same drafts. Their cards in the copied answers
     // must still open, and the model in the fork must see them.
     crate::core::drafts::copy_links(&conn, &input.session_id, &new_session_id)?;
+    // And what it found out: the steps that say so are not sent again.
+    crate::core::work::copy(&conn, &input.session_id, &new_session_id)?;
 
     Ok(Session {
         id: new_session_id,
@@ -420,6 +423,7 @@ const FORKED_COLUMNS: &[&str] = &[
     "tool_call_id",
     "sources",
     "run_id",
+    "noted",
 ];
 
 #[cfg(test)]

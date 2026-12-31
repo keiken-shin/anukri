@@ -151,23 +151,22 @@ pub fn set_message_sources(db: &Database, message_id: &str, json: &str) -> Ledge
     Ok(())
 }
 
-/// How many citations or quotations in a run's answer could not be found.
-/// What the answers above a message were given, the newest answer first: only
-/// the ones in its own thread, because another version of an answer can use the
-/// same number for something else (T9.66).
-pub fn sources_above(db: &Database, message_id: &str) -> Vec<Vec<crate::core::docs::Hit>> {
-    let Ok(conn) = db.conn.lock() else { return vec![] };
-    // Messages from before branches existed have no parent: the one before.
-    let Ok(mut stmt) = conn.prepare(
-        "WITH RECURSIVE up(id, up_id, sources, depth) AS (
+/// `up`: a message (?1) and those above it in its own thread. Messages from
+/// before branches existed have no parent: then it is the one before.
+pub const THREAD_ABOVE: &str = "WITH RECURSIVE up(id, up_id, sources, depth) AS (
              SELECT id, COALESCE(parent_id, (SELECT p.id FROM messages p WHERE p.session_id = m.session_id AND p.sort_order < m.sort_order ORDER BY p.sort_order DESC LIMIT 1)), sources, 0
              FROM messages m WHERE id = ?1
              UNION ALL
              SELECT m.id, COALESCE(m.parent_id, (SELECT p.id FROM messages p WHERE p.session_id = m.session_id AND p.sort_order < m.sort_order ORDER BY p.sort_order DESC LIMIT 1)), m.sources, up.depth + 1
              FROM messages m JOIN up ON m.id = up.up_id
-         )
-         SELECT sources FROM up WHERE sources IS NOT NULL ORDER BY depth",
-    ) else {
+         )";
+
+/// What the answers above a message were given, the newest answer first: only
+/// the ones in its own thread, because another version of an answer can use the
+/// same number for something else (T9.66).
+pub fn sources_above(db: &Database, message_id: &str) -> Vec<Vec<crate::core::docs::Hit>> {
+    let Ok(conn) = db.conn.lock() else { return vec![] };
+    let Ok(mut stmt) = conn.prepare(&format!("{THREAD_ABOVE} SELECT sources FROM up WHERE sources IS NOT NULL ORDER BY depth")) else {
         return vec![];
     };
     stmt.query_map(params![message_id], |r| r.get::<_, String>(0))

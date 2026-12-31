@@ -51,6 +51,9 @@ pub struct ChatMessage {
     pub images: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_calls: Option<Value>,
+    /// The message in our database. For us only: no server gets it.
+    #[serde(default, skip_serializing)]
+    pub id: Option<String>,
 }
 
 impl ChatMessage {

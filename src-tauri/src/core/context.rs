@@ -32,6 +32,11 @@ use serde::{Deserialize, Serialize};
 /// is enough for a long answer with reasoning in front of it.
 pub const OUTPUT_RESERVE: f64 = 0.25;
 
+/// What the prompt may take of a window.
+pub fn budget_of(num_ctx: usize) -> usize {
+    (num_ctx as f64 * (1.0 - OUTPUT_RESERVE)) as usize
+}
+
 /// What a section is, in the order it is offered the budget.
 ///
 /// Order is priority. The list is deliberately short, and the reasoning for
@@ -55,6 +60,9 @@ pub enum Kind {
     /// every step. Near the front on purpose: a plan the model cannot see is
     /// the same as no plan, so it is never the section that gets cut.
     Tasks,
+    /// What this chat found out, and which pages it has read. After the plan,
+    /// because the pages themselves are gone.
+    WorkNotes,
     /// The drafts linked to this chat, and the whole text of the open one.
     /// Right after the plan: a draft the model is asked to change but cannot
     /// see is a draft it will rewrite from memory.
@@ -83,6 +91,7 @@ impl Kind {
             Kind::Memory => "your notes",
             Kind::Recap => "summary of the older messages",
             Kind::Tasks => "task list",
+            Kind::WorkNotes => "work notes",
             Kind::Drafts => "drafts",
             Kind::ProjectInstructions => "workspace instructions",
             Kind::ProjectChecks => "checks for this workspace",
@@ -148,6 +157,8 @@ pub struct Inputs {
     /// The plan for this chat, already rendered. Short by construction: at
     /// most twenty lines of at most two hundred characters.
     pub tasks: Option<String>,
+    /// The work notes and the reading list, already rendered to their share.
+    pub work: Option<String>,
     /// The drafts linked to this chat and the open one's latest version.
     /// Rendered inside the assembler, to the room that is left, like the map.
     pub drafts: Option<crate::core::drafts::ChatDrafts>,
@@ -186,8 +197,10 @@ pub struct Assembled {
     /// The room a drafts section may take on a later step: what it took
     /// here, plus what was left free.
     drafts_room: usize,
-    /// The room the conversation has, in tokens, for `fit_tool_results`.
+    /// The room the conversation has, in tokens, at the first step.
     pub chat_room: usize,
+    /// What the tool definitions take.
+    tool_tokens: usize,
     pub messages: Vec<ChatMessage>,
     pub report: ContextReport,
     /// How many of the document passages made it into the prompt: the first
@@ -207,15 +220,18 @@ impl Assembled {
     /// ponytail: a task list that grows mid-run is not re-budgeted; it is
     /// twenty short lines at most. The drafts section is rendered to the room
     /// it had, and says so when its text no longer fits.
-    pub fn system_with(&self, tasks: Option<&str>, drafts: Option<&crate::core::drafts::ChatDrafts>) -> Option<String> {
+    pub fn system_with(&self, tasks: Option<&str>, work: Option<&str>, drafts: Option<&crate::core::drafts::ChatDrafts>) -> Option<String> {
         let mut parts: Vec<Section> =
-            self.parts.iter().filter(|s| !matches!(s.kind, Kind::Tasks | Kind::Drafts)).cloned().collect();
+            self.parts.iter().filter(|s| !matches!(s.kind, Kind::Tasks | Kind::WorkNotes | Kind::Drafts)).cloned().collect();
         let mut put = |kind: Kind, text: String| {
             let at = parts.iter().position(|p| p.kind > kind).unwrap_or(parts.len());
             parts.insert(at, Section { kind, text });
         };
         if let Some(t) = tasks.map(str::trim).filter(|t| !t.is_empty()) {
             put(Kind::Tasks, t.to_string());
+        }
+        if let Some(w) = work {
+            put(Kind::WorkNotes, w.to_string());
         }
         if let Some(text) = drafts.and_then(|(linked, open)| crate::core::drafts::render(linked, open.as_ref(), self.drafts_room)) {
             put(Kind::Drafts, text);
@@ -225,6 +241,31 @@ impl Assembled {
         } else {
             Some(parts.iter().map(|s| s.text.as_str()).collect::<Vec<_>>().join("\n\n"))
         }
+    }
+
+    /// The room the conversation has next to this system text, in a window of
+    /// this size.
+    pub fn room_beside(&self, system: Option<&str>, num_ctx: usize) -> usize {
+        let r = &self.report;
+        budget_of(num_ctx).saturating_sub(self.tool_tokens + system.map_or(0, |s| tokens_for(s, r.chars_per_token)))
+    }
+
+    /// The report as it is at a later step, so the page meter moves with the
+    /// work and does not show the first step for an hour.
+    pub fn report_now(&self, system: Option<&str>, work: Option<&str>, history: &[ChatMessage]) -> ContextReport {
+        let mut r = self.report.clone();
+        let cpt = r.chars_per_token;
+        let mut set = |kind: Kind, tokens: usize| match r.sections.iter_mut().find(|s| s.kind == kind) {
+            Some(s) => s.tokens = tokens,
+            None if tokens > 0 => r.sections.push(SectionReport { kind, label: kind.label().into(), included: true, tokens, dropped_reason: None }),
+            None => {}
+        };
+        let chat = chat_tokens(history, cpt);
+        set(Kind::Conversation, chat);
+        set(Kind::WorkNotes, work.map_or(0, |w| tokens_for(w, cpt)));
+        r.used_tokens = self.tool_tokens + system.map_or(0, |s| tokens_for(s, cpt)) + chat;
+        r.free_tokens = r.budget_tokens.saturating_sub(r.used_tokens);
+        r
     }
 }
 
@@ -269,37 +310,15 @@ fn image_size(b: &[u8]) -> Option<(usize, usize)> {
     }
 }
 
-fn message_tokens(m: &ChatMessage, chars_per_token: f64) -> usize {
+pub fn message_tokens(m: &ChatMessage, chars_per_token: f64) -> usize {
     let pictures = m.images.iter().flatten().map(|i| image_tokens(i)).sum::<usize>();
-    tokens_for(&m.content, chars_per_token) + pictures
+    // The words of a call are in the prompt too, and a call can hold a draft.
+    let calls = m.tool_calls.as_ref().map_or(0, |c| tokens_for(&c.to_string(), chars_per_token));
+    tokens_for(&m.content, chars_per_token) + pictures + calls
 }
 
-/// What stands in for a tool result that was taken out.
-const RESULT_LEFT_OUT: &str =
-    r#"{"note":"This earlier result was left out to make room. Call the tool again if you still need it."}"#;
-
-/// Make a run's growing history fit again (T2.15).
-///
-/// Each tool result is capped, but thirty of them are not, and past the window
-/// Ollama silently cuts from the front, where the question is. So the oldest
-/// results give way first. Those of the last batch stay: the model has not
-/// read them yet.
-pub fn fit_tool_results(history: &mut [ChatMessage], room: usize, chars_per_token: f64) -> usize {
-    let mut total: usize = history.iter().map(|m| message_tokens(m, chars_per_token)).sum();
-    let last_batch = history.iter().rposition(|m| m.role == "assistant").unwrap_or(0);
-    let mut taken = 0;
-    for m in history[..last_batch].iter_mut().filter(|m| m.role == "tool") {
-        if total <= room {
-            break;
-        }
-        let saved = message_tokens(m, chars_per_token).saturating_sub(tokens_for(RESULT_LEFT_OUT, chars_per_token));
-        if saved > 0 {
-            m.content = RESULT_LEFT_OUT.into();
-            total -= saved;
-            taken += 1;
-        }
-    }
-    taken
+pub fn chat_tokens(messages: &[ChatMessage], chars_per_token: f64) -> usize {
+    messages.iter().map(|m| message_tokens(m, chars_per_token)).sum()
 }
 
 /// The project files section, with each page numbered as a source.
@@ -323,7 +342,7 @@ fn render_files(files: &[docs::Hit]) -> String {
 /// Build the prompt.
 pub fn assemble(db: &Database, input: Inputs) -> Assembled {
     let cpt = calibration::chars_per_token(db, &input.model_id);
-    let budget = ((input.num_ctx as f64) * (1.0 - OUTPUT_RESERVE)) as usize;
+    let budget = budget_of(input.num_ctx);
 
     // Gather the candidates, in priority order.
     let mut candidates: Vec<Section> = Vec::new();
@@ -347,6 +366,10 @@ pub fn assemble(db: &Database, input: Inputs) -> Assembled {
 
     if let Some(t) = input.tasks.as_ref().filter(|t| !t.trim().is_empty()) {
         candidates.push(Section { kind: Kind::Tasks, text: t.trim().to_string() });
+    }
+
+    if let Some(text) = input.work {
+        candidates.push(Section { kind: Kind::WorkNotes, text });
     }
 
     let drafts = input.drafts.filter(|(linked, _)| !linked.is_empty());
@@ -602,7 +625,7 @@ pub fn assemble(db: &Database, input: Inputs) -> Assembled {
         }
     }
     let (messages, dropped) = trim_messages(chat, room_for_chat, cpt);
-    let chat_tokens: usize = messages.iter().map(|m| message_tokens(m, cpt)).sum();
+    let chat_tokens = chat_tokens(&messages, cpt);
     used += chat_tokens;
 
     reports.push(SectionReport {
@@ -621,6 +644,7 @@ pub fn assemble(db: &Database, input: Inputs) -> Assembled {
         system,
         parts,
         chat_room: room_for_chat,
+        tool_tokens: if input.tools.is_empty() { 0 } else { tokens_for(&input.tools, crate::core::TOOL_CHARS_PER_TOKEN) },
         drafts_room: drafts_chars + (budget.saturating_sub(used) as f64 * cpt) as usize,
         messages,
         documents_kept,
@@ -726,12 +750,7 @@ mod tests {
     }
 
     fn msg(role: &str, content: &str) -> ChatMessage {
-        ChatMessage {
-            role: role.into(),
-            content: content.into(),
-            images: None,
-            tool_calls: None,
-        }
+        ChatMessage::new(role, content)
     }
 
     fn pf(name: &str, text: String) -> docs::Hit {
@@ -749,6 +768,7 @@ mod tests {
             recap: None,
             graph: None,
             tasks: None,
+            work: None,
             drafts: None,
             project_instructions: None,
             project_checks: None,
@@ -764,23 +784,25 @@ mod tests {
     }
 
     #[test]
-    fn the_oldest_tool_results_give_way_and_the_last_batch_stays() {
-        let big = "x".repeat(4000);
-        let mut h = vec![
-            msg("user", "Question"),
-            msg("assistant", ""),
-            msg("tool", &big),
-            msg("assistant", ""),
-            msg("tool", &big),
-            msg("assistant", ""),
-            msg("tool", &big),
-        ];
-        assert_eq!(fit_tool_results(&mut h, 10_000, 4.0), 0, "it all fits");
-        assert_eq!(fit_tool_results(&mut h, 2_200, 4.0), 1);
-        assert!(h[2].content.contains("left out") && h[4].content == big);
-        assert_eq!(fit_tool_results(&mut h, 10, 4.0), 1);
-        assert_eq!(h[0].content, "Question");
-        assert_eq!(h[6].content, big, "the model has not read this one yet");
+    fn the_arguments_of_a_call_take_room_too() {
+        let mut m = msg("assistant", "");
+        assert_eq!(message_tokens(&m, 4.0), 0);
+        m.tool_calls = Some(serde_json::json!([{ "function": { "name": "write_draft", "arguments": { "text": "x".repeat(4000) } } }]));
+        assert!(message_tokens(&m, 4.0) > 1000);
+    }
+
+    #[test]
+    fn work_notes_stand_after_the_plan_and_take_room_from_the_chat() {
+        let mut i = base(32768);
+        i.tasks = Some("[ ] Read it".into());
+        i.work = Some("# Work notes of this chat\n- One [1]".into());
+        i.project_instructions = Some("Be short.".into());
+        let out = assemble(&db(), i);
+        let now = out.system_with(Some("[x] Read it"), Some(&"- note ".repeat(1000)), None).unwrap();
+        assert!(now.find("[x] Read it") < now.find("- note") && now.find("- note") < now.find("Be short."), "{now}");
+        assert!(out.room_beside(Some(&now), 32768) + 1500 < out.room_beside(out.system.as_deref(), 32768));
+        let r = out.report_now(Some(&now), Some("- note"), &[msg("user", &"x".repeat(4000))]);
+        assert!(r.used_tokens > 2500 && r.free_tokens + r.used_tokens == r.budget_tokens);
     }
 
     #[test]
@@ -913,7 +935,7 @@ mod tests {
         let (draft, _) = crate::core::drafts::create(&d, "s", "document", "Plan", None, nv("Three steps.")).unwrap();
         let v2 = crate::core::drafts::add_version(&d, &draft.id, nv("Four steps.")).unwrap();
         let linked = crate::core::drafts::linked(&d, "s").unwrap();
-        let now = out.system_with(Some("[x] Write it"), Some(&(linked, Some(v2)))).unwrap();
+        let now = out.system_with(Some("[x] Write it"), None, Some(&(linked, Some(v2)))).unwrap();
 
         assert!(now.contains("Four steps."), "{}", now);
         assert!(!now.contains("Three steps."), "{}", now);
@@ -922,7 +944,7 @@ mod tests {
         assert!(t < dr && dr < h, "plan, then drafts, then instructions: {}", now);
 
         // Nothing new: the text is what the assembler made.
-        assert_eq!(out.system_with(Some("[ ] Write it"), None), out.system);
+        assert_eq!(out.system_with(Some("[ ] Write it"), None, None), out.system);
     }
 
     #[test]

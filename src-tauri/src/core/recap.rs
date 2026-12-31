@@ -4,6 +4,10 @@
 //! messages, and the model used to forget them without a word (T8.6). Now they
 //! are put in a short summary first. It is kept, so it is written once for a
 //! stretch of the chat and not again at every question.
+//!
+//! Only what the person and Anukri said to each other goes in. What the tools
+//! brought is in the work notes (`core/work.rs`): a summary saw only the start
+//! of each page, and called what it had not seen "not found" (T11.32).
 
 use crate::core::context;
 use crate::core::jobs;
@@ -14,7 +18,8 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Recap {
-    /// How many messages, from the start, it stands for.
+    /// How many messages, from the start, it stands for. Steps with tools do
+    /// not count: they give way to work notes by themselves.
     pub covers: usize,
     pub text: String,
 }
@@ -32,7 +37,20 @@ Keep: what the person wants and asked for, what was decided and why, facts, name
 exactly, and what is still open. Leave out greetings, repeats and long explanations.\n\
 Write short lines that start with \"- \". At most 350 words. Reply with the summary only.";
 
-fn hash(messages: &[ChatMessage]) -> String {
+fn is_said(m: &ChatMessage) -> bool {
+    m.role != "tool" && !crate::core::room::calls_tools(m)
+}
+
+fn said(history: &[ChatMessage]) -> Vec<&ChatMessage> {
+    history.iter().filter(|m| is_said(m)).collect()
+}
+
+/// Where the history goes on behind a summary of the first `covers` messages.
+pub fn behind(history: &[ChatMessage], covers: usize) -> usize {
+    history.iter().enumerate().filter(|(_, m)| is_said(m)).nth(covers).map_or(history.len(), |(i, _)| i)
+}
+
+fn hash(messages: &[&ChatMessage]) -> String {
     let mut h = DefaultHasher::new();
     for m in messages {
         (&m.role, &m.content).hash(&mut h);
@@ -42,6 +60,7 @@ fn hash(messages: &[ChatMessage]) -> String {
 
 /// The longest saved summary that stands for the start of this very history.
 pub fn load(db: &Database, session_id: &str, history: &[ChatMessage]) -> Option<Recap> {
+    let history = said(history);
     let conn = db.conn.lock().ok()?;
     let mut stmt = conn
         .prepare("SELECT covers, hash, content FROM chat_recaps WHERE session_id = ?1 ORDER BY covers DESC")
@@ -56,7 +75,7 @@ pub fn load(db: &Database, session_id: &str, history: &[ChatMessage]) -> Option<
         .map(|(covers, _, text)| Recap { covers, text })
 }
 
-fn save(db: &Database, session_id: &str, history: &[ChatMessage], r: &Recap) -> Result<(), String> {
+fn save(db: &Database, session_id: &str, history: &[&ChatMessage], r: &Recap) -> Result<(), String> {
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
     conn.execute(
         "INSERT OR REPLACE INTO chat_recaps (session_id, covers, hash, content, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
@@ -79,7 +98,8 @@ pub async fn extend(
     history: &[ChatMessage],
     before: Option<Recap>,
 ) -> Result<Recap, String> {
-    let covers = context::first_that_fits(history, (room as f64 * KEEP) as usize, chars_per_token);
+    let from = context::first_that_fits(history, (room as f64 * KEEP) as usize, chars_per_token);
+    let (covers, history) = (said(&history[..from]).len(), said(history));
     let mut so_far = before.unwrap_or(Recap { covers: 0, text: String::new() });
     if covers <= so_far.covers {
         return Err("There is nothing more to summarize.".into());
@@ -100,25 +120,21 @@ pub async fn extend(
         }
     }
     so_far.covers = covers;
-    save(db, session_id, history, &so_far)?;
+    save(db, session_id, &history, &so_far)?;
     Ok(so_far)
 }
 
 /// The messages as text, in pieces of at most `size` characters.
-fn parts(messages: &[ChatMessage], size: usize) -> Vec<String> {
+fn parts(messages: &[&ChatMessage], size: usize) -> Vec<String> {
     let mut out = vec![String::new()];
     for m in messages {
         let said = crate::core::learn::visible_text(&m.content);
         if said.is_empty() {
             continue;
         }
-        let who = match m.role.as_str() {
-            "user" => "Person",
-            "tool" => "Tool result",
-            _ => "Assistant",
-        };
+        let who = if m.role == "user" { "Person" } else { "Assistant" };
         // One long message, such as a pasted file, must not be all there is.
-        let most = if m.role == "tool" { size / 8 } else { size / 3 };
+        let most = size / 3;
         let line = format!("{}: {}\n\n", who, said.chars().take(most).collect::<String>());
         let last = out.last_mut().expect("never empty");
         if !last.is_empty() && last.chars().count() + line.chars().count() > size {
@@ -148,7 +164,7 @@ mod tests {
     use super::*;
 
     fn msg(role: &str, content: &str) -> ChatMessage {
-        ChatMessage { role: role.into(), content: content.into(), images: None, tool_calls: None }
+        ChatMessage::new(role, content)
     }
 
     #[test]
@@ -161,7 +177,7 @@ mod tests {
             .unwrap();
         let chat = [msg("user", "one"), msg("assistant", "two"), msg("user", "three"), msg("assistant", "four")];
         for covers in [1, 2] {
-            save(&d, "s", &chat, &Recap { covers, text: format!("up to {covers}") }).unwrap();
+            save(&d, "s", &said(&chat), &Recap { covers, text: format!("up to {covers}") }).unwrap();
         }
         assert_eq!(load(&d, "s", &chat).unwrap().covers, 2, "the longest one");
         assert_eq!(load(&d, "s", &chat[..2]).unwrap().covers, 1, "it never stands for the whole chat");
@@ -174,9 +190,17 @@ mod tests {
     }
 
     #[test]
+    fn steps_with_tools_do_not_count() {
+        let call = ChatMessage { tool_calls: Some(serde_json::json!([{}])), ..msg("assistant", "") };
+        let chat = [msg("user", "one"), call, msg("tool", "page"), msg("assistant", "two"), msg("user", "three")];
+        assert_eq!(parts(&said(&chat), 300), ["Person: one\n\nAssistant: two\n\nPerson: three\n\n"]);
+        assert_eq!((behind(&chat, 1), behind(&chat, 2), behind(&chat, 9)), (3, 4, 5));
+    }
+
+    #[test]
     fn a_long_chat_is_read_in_parts_and_loses_no_message() {
         let chat: Vec<_> = (0..20).map(|i| msg("user", &format!("message {i} {}", "x".repeat(50)))).collect();
-        let got = parts(&chat, 300);
+        let got = parts(&said(&chat), 300);
         assert!(got.len() > 1 && got.iter().all(|p| p.chars().count() <= 300), "{got:?}");
         assert!((0..20).all(|i| got.iter().any(|p| p.contains(&format!("message {i} ")))));
     }

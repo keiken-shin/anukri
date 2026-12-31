@@ -613,6 +613,8 @@ struct Numbered {
     /// What this answer was given on top of that.
     new: Vec<Hit>,
     last: usize,
+    /// Up to which number they are in the database already.
+    saved: usize,
 }
 
 impl Sources {
@@ -648,8 +650,13 @@ impl Sources {
 
     /// Forget a passage that was cut from the prompt for room, so a number the
     /// model never saw cannot pass the check.
+    ///
+    /// The numbers above the highest one left are free again. Two long files
+    /// used to burn hundreds at every question, and marks end at [999].
     pub fn forget(&self, n: usize) {
-        self.list().new.retain(|h| h.n != n);
+        let mut v = self.list();
+        v.new.retain(|h| h.n != n);
+        v.last = v.new.iter().chain(&v.earlier).map(|h| h.n).max().unwrap_or(0);
     }
 
     /// Forget each attachment whose line did not go into the prompt.
@@ -659,6 +666,11 @@ impl Sources {
         }
     }
 
+    pub fn len(&self) -> usize {
+        let v = self.list();
+        v.new.len() + v.earlier.len()
+    }
+
     pub fn all(&self) -> Vec<Hit> {
         let v = self.list();
         v.new.iter().chain(&v.earlier).cloned().collect()
@@ -666,10 +678,18 @@ impl Sources {
 
     /// What to save with `text`: all it was given, and the earlier passages it
     /// points to.
-    pub fn to_json(&self, text: &str) -> Option<String> {
+    ///
+    /// A step in the middle of an answer (`last` is false) saves only what no
+    /// step before it has saved. Each one used to save it all, and an answer
+    /// about 240 pages would have had them in the database a hundred times.
+    pub fn to_json(&self, text: &str, last: bool) -> Option<String> {
         let cited = crate::core::cite::numbers(text);
-        let v = self.list();
-        let kept: Vec<&Hit> = v.earlier.iter().filter(|h| cited.contains(&h.n)).chain(&v.new).collect();
+        let mut v = self.list();
+        let from = if last { 0 } else { v.saved };
+        if !last {
+            v.saved = v.last;
+        }
+        let kept: Vec<&Hit> = v.earlier.iter().filter(|h| cited.contains(&h.n)).chain(v.new.iter().filter(|h| h.n > from || cited.contains(&h.n))).collect();
         (!kept.is_empty()).then(|| serde_json::to_string(&kept).unwrap_or_default())
     }
 }
@@ -1724,7 +1744,7 @@ mod tests {
             mark_reading(&d, id, "s", name).unwrap();
             store(&d, id, &pages, &[], &[], "m").unwrap();
         }
-        let msg = |c: &str| crate::core::run::ChatMessage { role: "user".into(), content: c.into(), images: None, tool_calls: None };
+        let msg = |c: &str| crate::core::run::ChatMessage::new("user", c);
         let mut h = vec![
             msg("Who?\n\n--- Attachment: talk.mp4 ---\n[[source:o1]]\n\n--- Attachment: rent.pdf ---\n[[source:o2]]"),
             msg("I typed [[source:x]] and [[source:"),
@@ -2084,9 +2104,32 @@ mod tests {
         assert_eq!(s.add(hit("a", "a.pdf", 1, None, "x")), 1, "the same passage keeps its number");
         assert_eq!(s.add(hit("b", "b.pdf", 1, None, "z")), 3);
         s.forget(3);
-        let saved: Vec<Hit> = serde_json::from_str(&s.to_json("").unwrap()).unwrap();
+        let saved: Vec<Hit> = serde_json::from_str(&s.to_json("", true).unwrap()).unwrap();
         assert_eq!(saved.iter().map(|h| (h.n, h.page)).collect::<Vec<_>>(), [(1, 1), (2, 2)]);
-        assert!(Sources::default().to_json("See [1].").is_none());
+        assert!(Sources::default().to_json("See [1].", true).is_none());
+    }
+
+    #[test]
+    fn a_number_nobody_saw_is_used_again() {
+        let s = Sources::default();
+        for n in 1..=5 {
+            s.add(hit("a", "a.pdf", n, None, &format!("page {n}")));
+        }
+        (3..=5).for_each(|n| s.forget(n));
+        assert_eq!(s.add(hit("b", "b.pdf", 1, None, "z")), 3, "two long files must not burn a number for each page");
+    }
+
+    #[test]
+    fn a_step_in_the_middle_saves_only_what_is_new() {
+        let s = Sources::default();
+        let pages = |json: Option<String>| serde_json::from_str::<Vec<Hit>>(&json.unwrap_or("[]".into())).unwrap().iter().map(|h| h.n).collect::<Vec<_>>();
+        s.add(hit("a", "a.pdf", 1, None, "x"));
+        assert_eq!(pages(s.to_json("", false)), [1]);
+        s.add(hit("a", "a.pdf", 2, None, "y"));
+        s.add(hit("a", "a.pdf", 3, None, "z"));
+        assert_eq!(pages(s.to_json("As [1] says", false)), [1, 2, 3], "and the ones it points to");
+        assert_eq!(pages(s.to_json("", false)), [0; 0]);
+        assert_eq!(pages(s.to_json("The answer", true)), [1, 2, 3], "the answer has them all");
     }
 
     #[test]
@@ -2095,8 +2138,8 @@ mod tests {
         let s = Sources::default();
         // The newest answer first; the older one used 1 for something else.
         s.go_on_from(vec![vec![numbered(1, "new one"), numbered(2, "two")], vec![numbered(1, "old one")]]);
-        assert!(s.to_json("No mark.").is_none(), "an answer keeps only what it points to");
-        let saved: Vec<Hit> = serde_json::from_str(&s.to_json("It is so [1].").unwrap()).unwrap();
+        assert!(s.to_json("No mark.", true).is_none(), "an answer keeps only what it points to");
+        let saved: Vec<Hit> = serde_json::from_str(&s.to_json("It is so [1].", true).unwrap()).unwrap();
         assert_eq!((saved.len(), saved[0].text.as_str()), (1, "new one"));
         assert_eq!(s.add(hit("a", "a.pdf", 2, None, "two")), 2, "found again, it keeps its number");
         assert_eq!(s.add(hit("a", "a.pdf", 9, None, "three")), 3, "a new one never takes a number that was used");

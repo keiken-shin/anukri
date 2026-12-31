@@ -24,7 +24,8 @@ import { toolDoing } from '@/utils/toolWords';
 
 export const RUN_EVENT_CHANNEL = 'run://event';
 
-export type RunStatus = 'running' | 'done' | 'cancelled' | 'failed' | 'capped';
+/** `closed`: Anukri was shut while it worked. `stuck`: nothing new came in. */
+export type RunStatus = 'running' | 'done' | 'cancelled' | 'failed' | 'capped' | 'stuck' | 'closed';
 
 export interface ToolActivity {
   idx: number;
@@ -90,6 +91,8 @@ export interface RunState {
   text: string;
   /** What the loop is doing right now, for the status line. */
   activity: string | null;
+  /** Goes up each time findings were written down, so what shows them reads them again. */
+  noted: number;
   toolActivity: ToolActivity[];
   /** What went into the prompt and what was left out. */
   context: ContextReport | null;
@@ -129,6 +132,7 @@ type RunEvent =
     }
   | { kind: 'run_finished'; run_id: string; status: RunStatus; steps_used: number; error: string | null }
   | { kind: 'learned'; run_id: string; session_id: string; notes: Note[]; ideas: number; links: number }
+  | { kind: 'noted'; run_id: string; session_id: string; count: number }
   | { kind: 'named'; run_id: string; session_id: string; title: string };
 
 /** The `runs` row as Rust returns it. */
@@ -154,6 +158,8 @@ interface RunStore {
   /** Attach the single event listener. Safe to call repeatedly. */
   start: () => Promise<UnlistenFn | undefined>;
   handleEvent: (event: RunEvent) => void;
+  /** Put the words that wait on the page. */
+  flush: () => void;
   runForSession: (sessionId: string) => RunState | undefined;
   /** Allow or refuse the tool call a run has stopped on. */
   answerPermission: (runId: string, requestId: string, allow: boolean) => Promise<void>;
@@ -161,6 +167,14 @@ interface RunStore {
   /** Re-attach to runs that are still going, after a reload. */
   resume: () => Promise<void>;
 }
+
+/**
+ * Words that came in and are not on the page yet. Drawing the page again for
+ * each word froze it: a thought of a minute is drawn whole, 40 times a second.
+ */
+const waiting = new Map<string, string>();
+let flushing: ReturnType<typeof setTimeout> | undefined;
+const FLUSH_MS = 80;
 
 function emptyRun(e: Extract<RunEvent, { kind: 'run_started' }>): RunState {
   return {
@@ -173,6 +187,7 @@ function emptyRun(e: Extract<RunEvent, { kind: 'run_started' }>): RunState {
     tools: e.tools,
     text: '',
     activity: 'Thinking',
+    noted: 0,
     toolActivity: [],
     context: null,
     error: null,
@@ -201,7 +216,21 @@ export const useRunStore = create<RunStore>((set, get) => ({
     }
   },
 
+  flush: () => {
+    clearTimeout(flushing);
+    flushing = undefined;
+    if (waiting.size === 0) return;
+    set((s) => {
+      const runs = { ...s.runs };
+      for (const [id, text] of waiting) if (runs[id]) runs[id] = { ...runs[id], text: runs[id].text + text };
+      return { runs };
+    });
+    waiting.clear();
+  },
+
   handleEvent: (event) => {
+    // Everything else counts on the words before it being there.
+    if (event.kind !== 'token') get().flush();
     switch (event.kind) {
       case 'run_started': {
         const run = emptyRun(event);
@@ -213,10 +242,8 @@ export const useRunStore = create<RunStore>((set, get) => ({
       }
 
       case 'token': {
-        set((s) => {
-          const run = s.runs[event.run_id];
-          return run ? { runs: { ...s.runs, [event.run_id]: { ...run, text: run.text + event.text } } } : s;
-        });
+        waiting.set(event.run_id, (waiting.get(event.run_id) ?? '') + event.text);
+        flushing ??= setTimeout(() => get().flush(), FLUSH_MS);
         break;
       }
 
@@ -235,7 +262,9 @@ export const useRunStore = create<RunStore>((set, get) => ({
                     ? toolDoing(event.tool_name)
                     : event.step_kind === 'recap'
                       ? 'Summarizing the start of this chat'
-                      : 'Thinking',
+                      : event.step_kind === 'notes'
+                        ? 'Writing down what it found'
+                        : 'Thinking',
               },
             },
           };
@@ -265,14 +294,14 @@ export const useRunStore = create<RunStore>((set, get) => ({
 
       case 'tool_result': {
         // A draft was written: tell whatever shows it to read it again, and
-        // open it beside the chat if that chat is the one on screen. A run
-        // left going in another chat must not put its draft over this one.
+        // put it in a tab of its chat. It waits there with a dot: what the
+        // person looks at stays.
         if (event.ok && DRAFT_TOOLS.includes(event.tool_name)) {
           const id = draftIdIn(event.preview);
           if (id) {
             useDraftStore.getState().bump(id);
             const chat = get().runs[event.run_id]?.sessionId;
-            if (chat && window.location.pathname === `/chat/${chat}`) useUiStore.getState().openDraft({ id });
+            if (chat) useUiStore.getState().draftWritten(id, `/chat/${chat === useSessionStore.getState().incognito?.id ? 'incognito' : chat}`);
           }
         }
         set((s) => {
@@ -389,6 +418,14 @@ export const useRunStore = create<RunStore>((set, get) => ({
         break;
       }
 
+      case 'noted': {
+        set((s) => {
+          const run = s.runs[event.run_id];
+          return run ? { runs: { ...s.runs, [event.run_id]: { ...run, noted: run.noted + 1, activity: 'Thinking' } } } : s;
+        });
+        break;
+      }
+
       case 'named': {
         // Rust has written it already.
         useSessionStore.setState((s) => ({
@@ -458,6 +495,7 @@ export const useRunStore = create<RunStore>((set, get) => ({
               tools: [],
               text: '',
               activity: 'Working',
+              noted: 0,
               toolActivity: [],
               // Set just after, from `pending_permissions`.
               pending: null,

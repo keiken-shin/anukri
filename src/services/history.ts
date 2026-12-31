@@ -59,6 +59,7 @@ export async function buildHistory(all: Message[], leafId: string): Promise<Chat
         console.error('Failed to parse or load attachments for message', m.id, e);
       }
       return {
+        id: m.id,
         role: m.role,
         content,
         images: images.length > 0 ? images : undefined,

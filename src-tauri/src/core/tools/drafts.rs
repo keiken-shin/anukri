@@ -153,7 +153,7 @@ fn named(content: &str, kind: &str, ctx: &ToolContext) -> String {
 /// The passages behind the marks in `content`. `before` is the version that it
 /// replaces: a mark from there still stands for the passage it had there.
 fn sources_for(content: &str, before: Option<&drafts::Version>, ctx: &ToolContext) -> Option<String> {
-    let mut kept: Vec<Hit> = ctx.sources.to_json(content).and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default();
+    let mut kept: Vec<Hit> = ctx.sources.to_json(content, true).and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default();
     if let Some(before) = before {
         let (now, then) = (cite::numbers(content), cite::numbers(&before.content));
         for old in before.passages().into_iter().filter(|h| now.contains(&h.n) && then.contains(&h.n)) {

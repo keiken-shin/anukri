@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { AlertCircle, Copy, RotateCcw, Check, GitBranch } from '@/components/icons';
-import { parseThinking } from '@/utils';
+import { AlertCircle, Copy, Play, RotateCcw, Check, GitBranch } from '@/components/icons';
+import { answerOf } from '@/utils/answer';
 import { isError } from '@/services/history';
 import { useUiStore } from '@/stores/uiStore';
 import type { Message } from '@/types';
@@ -14,24 +14,30 @@ import { draftWrites } from '@/components/drafts/writes';
 import { parseSources, withSourceList } from './Citations';
 import { SourceCheck, useSourceCheck } from './SourceCheck';
 import { RunDetails, RunNotes, needsLook, runTime, type RunRow } from './RunDetails';
-import { Steps, type StepEvent } from './Steps';
+import { Steps } from './Steps';
 import { Working } from './Working';
+import { RunNotice } from './RunNotice';
+import type { Work } from '@/services/work';
 
-/** An answer that failed: what to do, then the reason for whoever needs it. */
-function ErrorNote({ text, onRetry }: { text: string; onRetry?: () => void }) {
+/**
+ * An answer that failed: what to do, then the reason for whoever needs it. With
+ * work done before it, the button goes on from there and does not start again.
+ */
+function ErrorNote({ text, onRetry, onKeepGoing }: { text: string; onRetry?: () => void; onKeepGoing?: () => void }) {
   const offline = /could not reach|connection|error sending request|timed out/i.test(text);
   return (
     <Alert variant="destructive" className="mb-6">
       <AlertCircle />
       <AlertTitle>{offline ? 'Anukri cannot reach your models' : 'The answer could not be made'}</AlertTitle>
       <AlertDescription>
-        {offline && <p>Start the program that runs them, such as Ollama or LM Studio, then ask again.</p>}
+        {offline && <p>Start the program that runs them, such as Ollama or LM Studio, then {onKeepGoing ? 'go on' : 'ask again'}.</p>}
+        {onKeepGoing && <p>What Anukri did so far is saved.</p>}
         <p className={offline ? 'font-mono text-xs break-all' : 'break-words'}>{text}</p>
         <div className="mt-1 flex gap-2">
-          {onRetry && (
-            <Button size="sm" variant="outline" onClick={onRetry}>
-              <RotateCcw />
-              Ask again
+          {(onKeepGoing ?? onRetry) && (
+            <Button size="sm" variant="outline" onClick={onKeepGoing ?? onRetry}>
+              {onKeepGoing ? <Play /> : <RotateCcw />}
+              {onKeepGoing ? 'Keep going' : 'Ask again'}
             </Button>
           )}
           {offline && (
@@ -60,6 +66,9 @@ interface AssistantMessageGroupProps {
   messageIndex?: number;
   /** The run that wrote these messages, when the chat knows it. */
   run?: RunRow;
+  /** What the chat found out and read. */
+  work?: Work;
+  onKeepGoing?: () => void;
 }
 
 export function AssistantMessageGroup({
@@ -75,64 +84,23 @@ export function AssistantMessageGroup({
   onSwitchVariant,
   messageIndex,
   run,
+  work,
+  onKeepGoing,
 }: AssistantMessageGroupProps) {
   const [copied, setCopied] = useState(false);
 
-  // The steps before the answer: thoughts, tool calls and their results.
-  const events: StepEvent[] = [];
-  let finalContent = '';
-  let finalMessage: Message | null = null;
+  const { events, finalContent, finalMessage, isStreamThinking, isWriting } = answerOf(messages ?? [], streamingContent);
 
-  (messages ?? []).forEach((msg) => {
-    if (msg.role === 'tool') {
-      const anyMsg = msg as any;
-      // The newest one: a server without ids for its calls leaves both empty.
-      const parentCall = [...events].reverse().find((e): e is Extract<StepEvent, { type: 'tool_call' }> => e.type === 'tool_call' && e.calls.some((tc: any) => (tc.id ?? null) === (msg.tool_call_id ?? null)));
-      if (parentCall) {
-        parentCall.results.push({ content: msg.content, tool_call_id: msg.tool_call_id, name: anyMsg.name });
-      } else {
-        events.push({ type: 'tool_result', content: msg.content, id: msg.id, name: anyMsg.name || msg.tool_call_id });
-      }
-    } else if (msg.role === 'assistant') {
-      const { thinking, content } = parseThinking(msg.content);
-      if (thinking) events.push({ type: 'thought', content: thinking, id: msg.id + '-think' });
-      let toolCalls = [];
-      try {
-        if (msg.tool_calls) toolCalls = JSON.parse(msg.tool_calls);
-      } catch {
-        toolCalls = [];
-      }
-      if (toolCalls.length > 0) events.push({ type: 'tool_call', calls: toolCalls, id: msg.id + '-calls', results: [] });
-      if (content) {
-        finalContent = content;
-        finalMessage = msg;
-      }
-    }
-  });
-
-  let isStreamThinking = false;
-  let isWriting = false;
-  if (streamingContent !== undefined) {
-    const { thinking: streamThink, content: streamContent, isThinking } = parseThinking(streamingContent);
-    isStreamThinking = isThinking;
-    if (streamThink) {
-      events.push({ type: 'thought', content: streamThink, id: 'stream-think', live: isThinking });
-    }
-    if (streamContent) finalContent = streamContent;
-    isWriting = !!streamContent;
-  }
-
-  // Each saved step carries every source so far, so the last one has them all.
+  // A step carries what is new and what it points to. The answer, which is the
+  // last one, has them all.
   const sourcesJson = [...(messages ?? [])].reverse().find((m) => m.sources)?.sources;
   const check = useSourceCheck(streamingContent === undefined ? finalContent : '', sourcesJson);
 
   if ((!messages || messages.length === 0) && streamingContent === undefined) return null;
 
-  if (finalMessage && isError(finalContent)) {
-    return <ErrorNote text={finalContent.slice('Error: '.length)} onRetry={isLast ? onRegenerate : undefined} />;
-  }
-
   const working = streamingContent !== undefined;
+  const runId = messages?.find((m) => m.run_id)?.run_id;
+  const notes = work?.notes.filter((n) => runId && n.run_id === runId).map((n) => n.text);
   const runInView = !!run && (events.length === 0 || needsLook(run));
   const handleCopy = async () => {
     await navigator.clipboard.writeText(finalContent);
@@ -146,24 +114,43 @@ export function AssistantMessageGroup({
   const writes = draftWrites(events);
   const sources = parseSources(sourcesJson);
 
+  const failed = !!finalMessage && isError(finalContent);
+  const steps = events.length > 0 && (
+    <Steps
+      events={events}
+      working={working}
+      thinking={isStreamThinking}
+      writing={isWriting}
+      notes={notes}
+      time={run && run.status !== 'running' ? runTime(run) : undefined}
+    >
+      {run && (failed || !runInView) && <RunDetails run={run} inSteps />}
+    </Steps>
+  );
+
+  if (failed) {
+    const worked = events.some((e) => e.type === 'tool_call');
+    return (
+      <>
+        {steps && <div className="mb-3">{steps}</div>}
+        <ErrorNote
+          text={finalContent.slice('Error: '.length)}
+          onRetry={isLast ? onRegenerate : undefined}
+          onKeepGoing={isLast && worked ? onKeepGoing : undefined}
+        />
+      </>
+    );
+  }
+
   return (
     <div role="article" aria-label="Anukri" className="group mb-6">
-      {events.length > 0 && (
-        <Steps
-          events={events}
-          working={working}
-          thinking={isStreamThinking}
-          time={run && run.status !== 'running' ? runTime(run) : undefined}
-        >
-          {run && !runInView && <RunDetails run={run} inSteps />}
-        </Steps>
-      )}
+      {steps}
 
       {finalContent ? (
         <div className="prose prose-sm mt-2 max-w-none text-foreground">
           <MarkdownRenderer
             content={finalContent}
-            messageId={finalMessage ? (finalMessage as Message).id : `stream-idx-${messageIndex}`}
+            messageId={finalMessage ? finalMessage.id : `stream-idx-${messageIndex}`}
             sources={streamingContent === undefined ? sources : null}
             doubts={check?.doubts}
           />
@@ -191,6 +178,7 @@ export function AssistantMessageGroup({
       {/* A run that went as it should is the last of the steps. One that did
           not stays under its answer: "stopped at the step limit" changes how
           the answer should be read, so nobody has to go looking for it. */}
+      {run && isLast && work && onKeepGoing && <RunNotice key={run.id} run={run} work={work} onKeepGoing={onKeepGoing} />}
       {run && runInView && <RunDetails run={run} />}
       {run && <RunNotes run={run} />}
 
@@ -203,7 +191,7 @@ export function AssistantMessageGroup({
               {copied ? <Check /> : <Copy />}
             </ActionButton>
             <SaveAnswerMenu markdown={withSourceList(finalContent, sources)} />
-            <RememberButton messageId={(finalMessage as Message).id} />
+            <RememberButton messageId={finalMessage.id} />
             {isLast && onRegenerate && (
               <ActionButton label="Answer again" onClick={onRegenerate}>
                 <RotateCcw />
@@ -212,7 +200,7 @@ export function AssistantMessageGroup({
             {onFork && (
               // Up to the last message of the answer: the first one is only a
               // call to a tool when a tool was used, and the answer was lost.
-              <ActionButton label="Fork from here" onClick={() => onFork((finalMessage as Message).id)}>
+              <ActionButton label="Fork from here" onClick={() => onFork(finalMessage.id)}>
                 <GitBranch />
               </ActionButton>
             )}
@@ -221,7 +209,7 @@ export function AssistantMessageGroup({
             )}
           </div>
           <span className="text-[11px] text-muted-foreground tabular-nums select-none">
-            {timeOf((finalMessage as Message).created_at)}
+            {timeOf(finalMessage.created_at)}
           </span>
         </div>
       )}

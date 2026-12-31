@@ -38,7 +38,7 @@ impl Database {
 }
 
 /// How the database grows, in this order. Only add to the end.
-const STEPS: [&str; 21] = [
+const STEPS: [&str; 22] = [
     include_str!("../migrations/001_initial.sql"),
     include_str!("../migrations/002_projects.sql"),
     include_str!("../migrations/003_message_parent.sql"),
@@ -60,6 +60,7 @@ const STEPS: [&str; 21] = [
     include_str!("../migrations/019_workspaces.sql"),
     include_str!("../migrations/020_archive.sql"),
     include_str!("../migrations/021_incognito.sql"),
+    include_str!("../migrations/022_work_notes.sql"),
 ];
 
 /// Verdant had a branch (`feat/workspace-rag-kg`) whose steps 10 and 11 were

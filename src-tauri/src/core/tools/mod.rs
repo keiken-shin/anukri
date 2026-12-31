@@ -28,6 +28,7 @@ pub mod files;
 pub mod memory;
 pub mod tasks;
 pub mod web;
+pub mod work;
 
 use crate::db::Database;
 use serde_json::{json, Value};
@@ -65,6 +66,8 @@ pub struct ToolContext {
     pub documents: Vec<String>,
     /// The numbered passages this run has shown the model.
     pub sources: crate::core::docs::Sources,
+    /// The runs whose work notes count for this answer.
+    pub work_runs: std::collections::HashSet<String>,
     /// The answer whose tool calls are running, so a draft version can say
     /// which answer wrote it.
     pub message_id: Option<String>,
@@ -210,6 +213,7 @@ pub fn definitions(ctx: &ToolContext) -> Vec<Value> {
     // Always offered. A plan is what keeps a weak model on course, and a run
     // with no project folder needs one just as much as a run with one.
     defs.push(tasks::definition());
+    defs.push(work::definition());
     if !ctx.documents.is_empty() {
         defs.extend(documents::definitions(ctx));
     }
@@ -232,6 +236,7 @@ pub fn all_names() -> Vec<&'static str> {
     names.extend(documents::NAMES);
     names.extend(memory::NAMES);
     names.extend(tasks::NAMES);
+    names.extend(work::NAMES);
     names.extend(files::NAMES);
     names.extend(edit::NAMES);
     names
@@ -256,6 +261,7 @@ pub async fn execute(name: &str, args: &Value, ctx: &ToolContext, db: &Database)
         n if documents::NAMES.contains(&n) => documents::run(n, args, ctx, db).await,
         n if memory::NAMES.contains(&n) => memory::run(n, args, ctx, db).await,
         n if tasks::NAMES.contains(&n) => tasks::run(args, ctx, db),
+        work::NAME => work::run(args, ctx, db),
         n if files::NAMES.contains(&n) => files::run(n, args, ctx),
         n if edit::NAMES.contains(&n) => {
             // Belt and braces. The loop refuses a write tool before it gets

@@ -172,6 +172,8 @@ export interface ChatMessage {
   content: string;
   images?: string[];
   tool_calls?: ToolCall[];
+  /** The message in our database, so Rust knows which steps are in the work notes. */
+  id?: string;
 }
 
 // ─── UI State Types ───────────────────────────────────────────────────────────

@@ -62,22 +62,6 @@ fn rename_legacy_db(dir: &std::path::Path) -> std::io::Result<()> {
     std::fs::rename(old, new)
 }
 
-/// The window, in its own color from the first moment. Else it is white until
-/// the page is drawn, and a dark app begins with a flash.
-fn open_window(app: &tauri::App) -> tauri::Result<()> {
-    let config = &app.config().app.windows[0];
-    let window = tauri::WebviewWindowBuilder::from_config(app.handle(), config)?.visible(false).build()?;
-    let dark = match core::ledger::setting(&app.state::<Database>(), "theme").as_deref() {
-        Some("dark") => true,
-        Some("light") => false,
-        _ => window.theme()? == tauri::Theme::Dark,
-    };
-    // `--background` in index.css.
-    let desk = if dark { tauri::window::Color(10, 12, 17, 255) } else { tauri::window::Color(237, 236, 232, 255) };
-    window.set_background_color(Some(desk))?;
-    window.show()
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     core::start::watch();
@@ -112,6 +96,10 @@ pub fn run() {
             if let Err(e) = commands::sessions::erase_incognito(&db, &app_dir.join("objects")) {
                 eprintln!("[incognito] a chat could not be deleted: {}", e);
             }
+            // An answer that was being written when the app stopped.
+            if let Err(e) = core::work::close_open_runs(&db) {
+                eprintln!("[work] the open answers were not closed: {}", e);
+            }
             core::start::note("the database is open");
             app.manage(db);
             // Tracks the cancel flag of every run in flight.
@@ -137,7 +125,7 @@ pub fn run() {
             core::engine::begin(&app_dir, (set("ollama_host") == core::engine::AT).then(|| set("default_model")));
             // Files added to a linked folder while the app was closed.
             core::docs::sync_all_folders(app.handle());
-            open_window(app)?;
+            core::window::open_main(app.handle())?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -229,6 +217,9 @@ pub fn run() {
             core::map::get_code_map,
             core::tasks::get_tasks,
             core::tasks::set_tasks,
+            core::work::get_work,
+            core::work::set_work_note,
+            core::work::delete_work_note,
             core::drafts::list_drafts,
             core::drafts::get_draft,
             core::drafts::get_draft_versions,
@@ -273,6 +264,10 @@ pub fn run() {
             core::docx::print_to_pdf,
             core::docx::download_path,
             core::docx::open_saved_file,
+            core::window::open_tabs_window,
+            core::window::focus_tabs_window,
+            core::window::focus_main_window,
+            core::window::close_tabs_window,
             core::open::open_link,
             core::open::show_in_folder,
             core::open::open_data_folder,
@@ -291,6 +286,9 @@ pub fn run() {
         .run(|app, event| {
             if let tauri::RunEvent::Ready = event {
                 core::start::done();
+            }
+            if let tauri::RunEvent::WindowEvent { label, event, .. } = &event {
+                core::window::on_event(app, label, event);
             }
             if let tauri::RunEvent::Exit = event {
                 if let Ok(objects) = commands::objects::get_objects_dir(app) {

@@ -19,17 +19,16 @@
 //! with the answer, so `done_reason: "length"` can look exactly like a normal
 //! empty reply. Here it is always a failure, never an answer.
 //!
-//! What this loop does *not* do yet: assemble context. The webview still builds
-//! the message history, exactly as it did before. The context assembler is
-//! Phase 2, and pulling it forward would have meant moving the project, persona
-//! and attachment logic at the same time as the loop.
+//! It goes on until the work is done (T11.31). When the conversation gets too
+//! long for the model, older steps give way to work notes (`room.rs`), and a
+//! model that goes round in circles is stopped by `stuck.rs`, not by a count.
 
 use crate::core::events::{self, RunEvent};
 use crate::core::{calibration, context};
 use crate::core::ledger;
 pub use crate::core::provider::ChatMessage;
 use crate::core::provider::{Ask, Piece, Server};
-use crate::core::{approval, permission, worktree};
+use crate::core::{approval, permission, work, worktree};
 use crate::core::tools::{self, ToolContext};
 use crate::db::Database;
 use rusqlite::params;
@@ -42,18 +41,19 @@ use tauri::{AppHandle, Manager, State};
 
 /// How many model calls plus tool calls one run may make before it is stopped.
 ///
-/// The gate's grounded run used 14 tool calls to answer one question, so a
-/// small cap would cut off legitimate work. This is a runaway guard, not a
-/// budget.
-pub const DEFAULT_STEP_CAP: usize = 32;
+/// This is for a fault that nobody thought of, and not a budget: it was 32,
+/// and stopped every question about a long document (T11.31). A question about
+/// 240 pages took 87 steps, and a small model that reads page by page needs two
+/// for each. What ends a run that gets nowhere is `stuck.rs`.
+pub const DEFAULT_STEP_CAP: usize = 2000;
 
-/// The gate's grounded run made 14 tool calls to answer one question, with a
-/// model call between batches. A default below that would cut off legitimate
-/// work, so the floor is checked when this file is compiled rather than left to
-/// a test that could be deleted.
-const _: () = assert!(DEFAULT_STEP_CAP > 14 * 2);
+/// A default below that would cut off real work, so the floor is checked when
+/// this file is compiled rather than left to a test that could be deleted.
+const _: () = assert!(DEFAULT_STEP_CAP > 240 * 2 * 2);
 
 const DEFAULT_NUM_CTX: usize = 32_768;
+/// Below this there is no room for the tools and one page.
+const SMALLEST_WINDOW: usize = 4096;
 const TOOL_PREVIEW_CHARS: usize = 600;
 
 // ── wire types ────────────────────────────────────────────────────────────────
@@ -322,6 +322,37 @@ enum AfterReply {
     RunTools,
 }
 
+/// An answer that a step gave, and not a remark such as "Now the next pages".
+const TOLD: usize = 400;
+
+/// The text of a step that calls nothing but the plan or the memory. Any other
+/// tool means that the work goes on, and then nothing was told yet.
+fn told_beside(display: &str, calls: &[Value], before: Option<String>) -> Option<String> {
+    let keeps_books = |c: &Value| {
+        let name = c["function"]["name"].as_str().unwrap_or_default();
+        tools::tasks::NAMES.contains(&name) || tools::memory::NAMES.contains(&name)
+    };
+    if !calls.iter().all(keeps_books) {
+        return None;
+    }
+    let text = crate::core::learn::visible_text(display);
+    if text.chars().count() >= TOLD { Some(text.to_string()) } else { before }
+}
+
+/// The last reply with that text in front of it. The page shows only the last
+/// one, and "I gave the full answer above" stood there with nothing above it. A
+/// reply that is as long says it all again, so it stays as it is.
+fn with_told(display: &str, told: Option<String>) -> String {
+    let last = crate::core::learn::visible_text(display);
+    match told {
+        Some(told) if last.chars().count() * 2 < told.chars().count() => {
+            let thought = &display[..display.rfind("</think>").map_or(0, |i| i + "</think>".len())];
+            [thought, &told, last].into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join("\n\n")
+        }
+        _ => display.to_string(),
+    }
+}
+
 fn after_reply(cancelled: bool, truncated: bool, has_tool_calls: bool) -> AfterReply {
     if cancelled {
         // Partial output has already been saved by this point.
@@ -344,11 +375,31 @@ fn cap_message(step_cap: usize) -> String {
     )
 }
 
+const STUCK: &str = "Stopped because the model went round in circles: its calls brought nothing new.";
+
 /// Goes with the last step of a run. Without it, a model that looks for
 /// something that is not there searches until the limit and never says so.
-const ANSWER_NOW: &str = "You have used all your steps for this question, so you cannot use a tool any more. \
-     Answer now, in the language of the question, with what you found. \
-     If you did not find it, say so plainly, and say where you looked.";
+fn answer_now(stuck: bool, reading: &str) -> String {
+    let why = if stuck { "Your last calls brought nothing new" } else { "You have used all your steps for this question" };
+    let read = if reading.is_empty() { String::new() } else { format!(" You have read: {reading} If the question needs pages that you did not read, say which ones.") };
+    format!(
+        "{why}, so you cannot use a tool any more. Answer now, in the language of the question, with what you found. \
+         If you did not find it, say so plainly, and say where you looked.{read}"
+    )
+}
+
+/// Goes with the results of calls that brought nothing new, once.
+const GO_ANOTHER_WAY: &str = "Your last calls brought nothing new. Do not make them again. Go on with what is still open in \
+     another way, or answer now with what you have.";
+
+/// Does this error say that the question was longer than the server allows? A
+/// server that does not tell us its window lets us find out like this.
+fn is_too_long(error: &str) -> bool {
+    let e = error.to_lowercase();
+    ["context length", "context size", "context window", "maximum context", "exceed_context", "n_ctx", "prompt is too long", "too many tokens"]
+        .iter()
+        .any(|w| e.contains(w))
+}
 
 /// Emit an event to the webview and store it if it is durable.
 ///
@@ -393,14 +444,24 @@ async fn drive(
     step_cap: usize,
     num_ctx: usize,
     mut ctx: ToolContext,
-    tool_defs: Vec<Value>,
+    mut tool_defs: Vec<Value>,
     cancel: Arc<AtomicBool>,
 ) -> RunOutcome {
     let db = app.state::<Database>();
     let db: &Database = &db;
     let mut history = std::mem::take(&mut input.messages);
+    let mut input_tools = input.tool_names.clone();
+    let input = input;
+    let ctx_documents = ctx.documents.clone();
     let mut parent = input.parent_message_id.clone();
     let mut steps = 0usize;
+    // What earlier answers read and noted is not sent again, and what they
+    // thought is nobody's business any more.
+    crate::core::room::drop_noted(&mut history, &work::noted(db, &input.session_id));
+    crate::core::room::without_thoughts(&mut history, false);
+    let asked = crate::core::room::asked(&history);
+    let runs = work::thread_runs(db, parent.as_deref(), &run_id);
+    ctx.work_runs = runs.clone();
 
     // Build the prompt on purpose, once, before the first model call. The
     // system message is kept apart from `history` so that trimming the
@@ -473,9 +534,19 @@ async fn drive(
     let attached = crate::core::docs::number_attachments(db, &ctx.sources, &mut history);
     // The start of a long chat may already be in a summary (T8.6). `whole` is
     // kept, because a summary is found again by the messages it stands for.
-    let whole = history;
+    let mut whole = history;
     let recap = crate::core::recap::load(db, &input.session_id, &whole);
+    let cpt = calibration::chars_per_token(db, &input.model_id);
+    let reading = |db: &Database| work::reading_list(&work::reads(db, &input.session_id, &runs), &ctx_documents);
+    // Read fresh on every step, so a note that the person changed counts at
+    // once. The reading list is renewed only when room is made: it changes at
+    // each read, and the server would read the whole prompt again each time.
+    let work_text = |db: &Database, reading: &str, num_ctx: usize| {
+        work::render(&work::notes(db, &input.session_id, &runs), reading, crate::core::room::most_notes(num_ctx, cpt), &asked)
+    };
+    let mut read_so_far = reading(db);
     let incognito = ledger::is_incognito(db, &input.session_id);
+    let start = |r: &Option<crate::core::recap::Recap>, whole: &[ChatMessage]| r.as_ref().map_or(0, |r| crate::core::recap::behind(whole, r.covers));
     let mut inputs = context::Inputs {
             num_ctx,
             model_id: input.model_id.clone(),
@@ -493,6 +564,7 @@ async fn drive(
             tasks: crate::core::tasks::list(db, &input.session_id)
                 .ok()
                 .and_then(|t| crate::core::tasks::render(&t)),
+            work: work_text(db, &read_so_far, num_ctx),
             // Read fresh every step too: a draft written in the step before
             // is the one the model must see now.
             drafts: open_drafts(db, &input),
@@ -537,11 +609,29 @@ async fn drive(
             documents_no_match: documents_no_match && documents_error.is_none(),
             documents_error,
             files: project_files,
-            earlier_sessions: ledger::sibling_summaries(db, &input.session_id),
-            messages: whole[recap.as_ref().map_or(0, |r| r.covers)..].to_vec(),
+            earlier_sessions: earlier_chats(db, &input.session_id),
+            messages: whole[start(&recap, &whole)..].to_vec(),
             recap: recap.as_ref().map(|r| r.text.clone()),
     };
     let mut assembled = context::assemble(db, inputs.clone());
+    let given_out = |ctx: &ToolContext| ctx.sources.all().into_iter().map(|h| (h.n, crate::core::docs::place(&crate::core::docs::Hit { heading: None, ..h }))).collect();
+    let job = |given, num_ctx| crate::core::room::Job { db, session_id: &input.session_id, endpoint: &input.endpoint, model: &input.model_id, num_ctx, cpt, asked: asked.clone(), given };
+    // The pages that an earlier answer read, before what was said: they are the
+    // most, and a summary would lose what is on them.
+    if whole.iter().any(crate::core::room::calls_tools) && crate::core::room::full(&whole, assembled.chat_room, cpt) {
+        writing_notes(&app, &run_id, 0);
+        match or_cancelled(&cancel, job(given_out(&ctx), num_ctx).make(&mut whole, assembled.chat_room, false)).await {
+            Some(Ok(Some(count))) => {
+                noted(&app, db, &run_id, &input.session_id, count);
+                read_so_far = reading(db);
+                inputs.messages = whole[start(&recap, &whole)..].to_vec();
+                inputs.work = work_text(db, &read_so_far, num_ctx);
+                assembled = context::assemble(db, inputs.clone());
+            }
+            Some(Err(e)) => eprintln!("[room] the older steps were not noted: {}", e),
+            _ => {}
+        }
+    }
     if assembled.report.messages_dropped > 0 {
         events::emit(
             &app,
@@ -561,7 +651,7 @@ async fn drive(
         );
         match or_cancelled(&cancel, wait).await {
             Some(Ok(r)) => {
-                inputs.messages = whole[r.covers..].to_vec();
+                inputs.messages = whole[crate::core::recap::behind(&whole, r.covers)..].to_vec();
                 inputs.recap = Some(r.text);
                 assembled = context::assemble(db, inputs);
             }
@@ -588,6 +678,14 @@ async fn drive(
         },
     );
 
+    let mut stuck = crate::core::stuck::Stuck::default();
+    // The next model call is for the answer: nothing new comes in any more.
+    let mut must_answer = false;
+    // What is used of the window. Smaller after a server said "too long": one
+    // that does not tell us its size lets us find out like this.
+    let mut window = num_ctx;
+    // What it said in full beside a call that only keeps its plan or its notes.
+    let mut told: Option<String> = None;
     loop {
         match gate(steps, step_cap, cancel.load(Ordering::SeqCst)) {
             Gate::Cancelled => {
@@ -606,9 +704,62 @@ async fn drive(
             }
             Gate::Last | Gate::Proceed => {}
         }
-        let last = steps + 1 == step_cap;
+        let last = must_answer || steps + 1 == step_cap;
+        let given_up = || match must_answer {
+            true => ("stuck", STUCK.to_string()),
+            false => ("capped", cap_message(step_cap)),
+        };
         if last && steps > 0 {
-            history.push(ChatMessage { role: "user".into(), content: ANSWER_NOW.into(), images: None, tool_calls: None });
+            history.push(ChatMessage::new("user", answer_now(must_answer, &reading(db))));
+        }
+
+        // The plan and the drafts as they are now: the step before may have
+        // changed either, and the model must see its own change.
+        let system_now = |assembled: &context::Assembled, work: Option<&str>| {
+            assembled.system_with(
+                crate::core::tasks::list(db, &input.session_id)
+                    .ok()
+                    .and_then(|t| crate::core::tasks::render(&t))
+                    .as_deref(),
+                work,
+                open_drafts(db, &input).as_ref(),
+            )
+        };
+        let mut notes = work_text(db, &read_so_far, window);
+        let mut system = if steps == 0 { assembled.system.clone() } else { system_now(&assembled, notes.as_deref()) };
+        let room = |system: &Option<String>| assembled.room_beside(system.as_deref(), window);
+
+        // ── room for the next answer ─────────────────────────────────────────
+        if crate::core::room::full(&history, room(&system), cpt) {
+            writing_notes(&app, &run_id, steps);
+            match or_cancelled(&cancel, job(given_out(&ctx), window).make(&mut history, room(&system), true)).await {
+                None => return RunOutcome { status: "cancelled", steps_used: steps, error: None },
+                Some(Ok(Some(count))) => {
+                    noted(&app, db, &run_id, &input.session_id, count);
+                    read_so_far = reading(db);
+                    notes = work_text(db, &read_so_far, window);
+                    system = system_now(&assembled, notes.as_deref());
+                    // Not all notes fit any more, so it gets the tool for them.
+                    if notes.as_ref().is_some_and(|n| n.contains(tools::work::NAME)) && !input_tools.iter().any(|n| n == tools::work::NAME) {
+                        input_tools.push(tools::work::NAME.into());
+                        tool_defs.push(tools::work::definition());
+                    }
+                }
+                Some(Ok(None)) => {}
+                Some(Err(e)) => eprintln!("[room] the older steps were not noted: {}", e),
+            }
+            // Only what was said is left, and it is still too long for this
+            // server: the oldest of it goes.
+            if window < num_ctx && context::chat_tokens(&history, cpt) > room(&system) {
+                let from = context::first_that_fits(&history, room(&system), cpt);
+                history.drain(..from);
+            }
+        }
+        let report = assembled.report_now(system.as_deref(), notes.as_deref(), &history);
+        if steps > 0 {
+            // Not stored as an event: there is one for each step.
+            events::emit(&app, &RunEvent::ContextReady { run_id: run_id.clone(), report: report.clone() });
+            let _ = context::save_report(db, &run_id, &report);
         }
 
         // ── the model call ───────────────────────────────────────────────────
@@ -625,22 +776,6 @@ async fn drive(
             },
         );
         let step_id = ledger::start_step(db, &run_id, idx, "model", None).unwrap_or_default();
-
-        // The plan and the drafts as they are now: the step before may have
-        // changed either, and the model must see its own change.
-        let system = if steps == 1 {
-            assembled.system.clone()
-        } else {
-            assembled.system_with(
-                crate::core::tasks::list(db, &input.session_id)
-                    .ok()
-                    .and_then(|t| crate::core::tasks::render(&t))
-                    .as_deref(),
-                open_drafts(db, &input).as_ref(),
-            )
-        };
-
-        context::fit_tool_results(&mut history, assembled.chat_room, assembled.report.chars_per_token);
 
         let reply = stream_model_call(
             &app,
@@ -672,8 +807,13 @@ async fn drive(
                         done_reason: None,
                     },
                 );
+                // Again with less, before the person hears of it.
+                if window > SMALLEST_WINDOW && is_too_long(&e) {
+                    window /= 2;
+                    continue;
+                }
                 // Keep the error where the user will see it, in the chat.
-                save_assistant(&app, db, &run_id, &input, &format!("Error: {}", e), None, parent.as_deref(), &ctx.sources);
+                save_assistant(&app, db, &run_id, &input, &format!("Error: {}", e), None, parent.as_deref(), &ctx.sources, true);
                 return RunOutcome {
                     status: "failed",
                     steps_used: steps,
@@ -687,6 +827,13 @@ async fn drive(
         reply.display = crate::core::cite::name_sources(&reply.display, &given);
         if let Ok(linked) = crate::core::drafts::linked(db, &input.session_id) {
             reply.display = crate::core::drafts::without_ids(&reply.display, &linked);
+        }
+
+        // It gave its answer while it ticked off its plan: that is the answer.
+        if reply.tool_calls.is_empty() {
+            reply.display = with_told(&reply.display, told.take());
+        } else {
+            told = told_beside(&reply.display, &reply.tool_calls, told.take());
         }
 
         let truncated = reply.done_reason.as_deref() == Some("length");
@@ -709,6 +856,7 @@ async fn drive(
                 tool_calls_json.as_deref(),
                 parent.as_deref(),
                 &ctx.sources,
+                tool_calls_json.is_none(),
             ) {
                 // The tools below run for this answer; a draft version
                 // records it as the answer that wrote it.
@@ -777,7 +925,8 @@ async fn drive(
             AfterReply::Stop(status) => {
                 if last && status == "done" && steps > 1 {
                     // It answered, but it might have wanted to look further.
-                    return RunOutcome { status: "capped", steps_used: steps, error: Some(cap_message(step_cap)) };
+                    let (status, why) = given_up();
+                    return RunOutcome { status, steps_used: steps, error: Some(why) };
                 }
                 return RunOutcome {
                     status,
@@ -787,16 +936,21 @@ async fn drive(
                     error: if status == "failed" { detail } else { None },
                 }
             }
+            // It asked for a tool although it was given none.
+            AfterReply::RunTools if last && steps > 1 => {
+                let (status, why) = given_up();
+                return RunOutcome { status, steps_used: steps, error: Some(why) };
+            }
             AfterReply::RunTools => {}
         }
 
         // ── the tool calls ───────────────────────────────────────────────────
         history.push(ChatMessage {
-            role: "assistant".into(),
-            content: reply.display.clone(),
-            images: None,
             tool_calls: Some(json!(reply.tool_calls)),
+            id: ctx.message_id.clone(),
+            ..ChatMessage::new("assistant", reply.display.clone())
         });
+        let mut now = crate::core::stuck::Now::Fine;
 
         for (n, call) in reply.tool_calls.iter().enumerate() {
             // The same guard applies inside the tool batch. A model can ask
@@ -819,12 +973,7 @@ async fn drive(
                 Gate::Last => {
                     // Each call needs its result, or the model waits for it.
                     for _ in &reply.tool_calls[n..] {
-                        history.push(ChatMessage {
-                            role: "tool".into(),
-                            content: json!({ "error": "Not done: there are no steps left." }).to_string(),
-                            images: None,
-                            tool_calls: None,
-                        });
+                        history.push(ChatMessage::new("tool", json!({ "error": "Not done: there are no steps left." }).to_string()));
                     }
                     break;
                 }
@@ -862,12 +1011,13 @@ async fn drive(
 
             // A tool the user did not switch on is refused here rather than
             // run. The model is told why, which is something it can act on.
-            let result = if !input.tool_names.iter().any(|n| n == &name) {
+            let sources_before = ctx.sources.len();
+            let result = if !input_tools.iter().any(|n| n == &name) {
                 json!({
                     "error": format!(
                         "The tool \"{}\" is not enabled for this chat. Enabled: {}.",
                         name,
-                        if input.tool_names.is_empty() { "none".to_string() } else { input.tool_names.join(", ") }
+                        if input_tools.is_empty() { "none".to_string() } else { input_tools.join(", ") }
                     )
                 })
             } else {
@@ -941,7 +1091,10 @@ async fn drive(
             let ok = result.get("error").is_none();
             if ok {
                 crate::core::learn::noted(db, &run_id, &name, &args);
+                work::add_read(db, &input.session_id, &run_id, &name, &args, &result);
             }
+            // A page that it has read before is nothing new.
+            let brought = ok && (!tools::documents::NAMES.contains(&name.as_str()) || ctx.sources.len() > sources_before);
             let payload = serde_json::to_string(&result).unwrap_or_else(|_| "{}".into());
 
             let _ = ledger::finish_step(
@@ -974,7 +1127,10 @@ async fn drive(
                 },
             );
 
+            now = now.max(stuck.saw(&format!("{name} {args}"), &payload, brought));
+
             let call_id = call.get("id").and_then(|i| i.as_str());
+            let mut saved = None;
             if let Ok(id) = ledger::append_message(
                 db,
                 &input.session_id,
@@ -995,15 +1151,16 @@ async fn drive(
                         role: "tool".into(),
                     },
                 );
+                saved = Some(id.clone());
                 parent = Some(id);
             }
 
-            history.push(ChatMessage {
-                role: "tool".into(),
-                content: payload,
-                images: None,
-                tool_calls: None,
-            });
+            history.push(ChatMessage { id: saved, ..ChatMessage::new("tool", payload) });
+        }
+        match now {
+            crate::core::stuck::Now::Fine => {}
+            crate::core::stuck::Now::Hint => history.push(ChatMessage::new("user", GO_ANOTHER_WAY)),
+            crate::core::stuck::Now::Answer => must_answer = true,
         }
     }
 }
@@ -1014,6 +1171,23 @@ async fn run_tool(cancel: &AtomicBool, name: &str, args: &Value, ctx: &ToolConte
     or_cancelled(cancel, tools::execute(name, args, ctx, db))
         .await
         .unwrap_or_else(|| json!({ "error": "Stopped by the person before it finished." }))
+}
+
+/// Tell the page that older pages give way to notes now: it takes a while.
+fn writing_notes(app: &AppHandle, run_id: &str, idx: usize) {
+    events::emit(app, &RunEvent::StepStarted { run_id: run_id.into(), idx, step_kind: "notes".into(), tool_name: None });
+}
+
+fn noted(app: &AppHandle, db: &Database, run_id: &str, session_id: &str, count: usize) {
+    publish(app, db, RunEvent::Noted { run_id: run_id.into(), session_id: session_id.into(), count });
+}
+
+/// The other chats of the workspace, those with work notes first.
+fn earlier_chats(db: &Database, session_id: &str) -> Vec<(String, String)> {
+    let mut out = tools::work::index(db, session_id);
+    let with_notes: Vec<String> = out.iter().map(|(title, _)| title.clone()).collect();
+    out.extend(ledger::sibling_summaries(db, session_id).into_iter().filter(|(title, _)| !with_notes.contains(title)));
+    out
 }
 
 /// The chat's drafts and the one to show whole: the draft open beside the
@@ -1040,6 +1214,8 @@ fn save_assistant(
     tool_calls: Option<&str>,
     parent: Option<&str>,
     sources: &crate::core::docs::Sources,
+    // Whether this is the answer, or a step on the way to it.
+    is_answer: bool,
 ) -> Option<String> {
     match ledger::append_message(
         db,
@@ -1055,7 +1231,7 @@ fn save_assistant(
         Ok(id) => {
             // Saved before the event, so the chat that reloads on it already
             // has the sources to check the answer's [n] against.
-            if let Some(json) = sources.to_json(content) {
+            if let Some(json) = sources.to_json(content, is_answer) {
                 let _ = ledger::set_message_sources(db, &id, &json);
             }
             publish(app, db,
@@ -1104,7 +1280,7 @@ no notes, no drafts. If you are asked to remember something, say that you can on
 ///
 /// An incognito chat gets none that would leave something behind: no notes and
 /// no drafts (T8.27).
-fn add_standing_tools(names: &mut Vec<String>, ctx: &ToolContext, remember: bool, incognito: bool) {
+fn add_standing_tools(names: &mut Vec<String>, ctx: &ToolContext, remember: bool, incognito: bool, other_notes: bool) {
     let mut standing: Vec<&str> = tools::drafts::NAMES.to_vec();
     // A plan changes nothing outside the chat, and keeps a weak model on course.
     standing.push(tools::tasks::NAME);
@@ -1129,6 +1305,9 @@ fn add_standing_tools(names: &mut Vec<String>, ctx: &ToolContext, remember: bool
         if !names.iter().any(|n| n == name) {
             names.push(name.to_string());
         }
+    }
+    if other_notes {
+        names.push(tools::work::NAME.into());
     }
     if incognito {
         names.retain(|n| !tools::drafts::NAMES.contains(&n.as_str()) && !tools::memory::NAMES.contains(&n.as_str()));
@@ -1198,7 +1377,8 @@ pub async fn start_run(app: AppHandle, input: StartRunInput) -> Result<String, S
     let remember =
         ledger::setting(&app.state::<Database>(), "auto_remember").as_deref() != Some("false");
     let incognito = ledger::is_incognito(&app.state::<Database>(), &input.session_id);
-    add_standing_tools(&mut input.tool_names, &ctx, remember, incognito);
+    let other_notes = !tools::work::siblings(&app.state::<Database>(), &input.session_id).is_empty();
+    add_standing_tools(&mut input.tool_names, &ctx, remember, incognito, other_notes);
 
     // If the person switched on a tool that writes, cut a scratch copy of the
     // project for this run. Everything the run reads and writes then happens
@@ -1619,22 +1799,49 @@ mod tests {
     use super::*;
 
     #[test]
+    fn an_answer_beside_a_tick_in_the_plan_is_not_lost() {
+        let call = |name: &str| vec![json!({ "function": { "name": name, "arguments": {} } })];
+        let table = "| R-01 | p. 7 |\n".repeat(40);
+        let told = told_beside(&format!("<think>so</think>\n\n{table}"), &call("set_tasks"), None);
+        assert_eq!(told.as_deref(), Some(table.trim()));
+        assert_eq!(told_beside("Done with the plan.", &call("set_tasks"), told.clone()), told, "a remark does not replace it");
+        assert_eq!(told_beside(&table, &call("read_document"), told.clone()), None, "the work goes on");
+        assert_eq!(with_told("<think>x</think>\n\nSee above.", told.clone()), format!("<think>x</think>\n\n{}\n\nSee above.", table.trim()));
+        assert_eq!(with_told("See above.", told.clone()), format!("{}\n\nSee above.", table.trim()));
+        assert_eq!(with_told(&table, told), table, "it said it all again");
+        assert_eq!(with_told("Hello", None), "Hello");
+    }
+
+    #[test]
+    fn too_long_is_known_in_the_words_of_each_server() {
+        for e in [
+            "the request exceeds the available context size, try increasing it",
+            "exceed_context_size_error",
+            "This model's maximum context length is 8192 tokens. However, you requested 9000 tokens",
+            "Trying to keep the first 9000 tokens when context the overflows. Load the model with a larger context length",
+        ] {
+            assert!(is_too_long(e), "{e}");
+        }
+        assert!(!is_too_long("error sending request for url") && !is_too_long("model not found"));
+    }
+
+    #[test]
     fn a_folder_brings_its_reading_tools_and_no_folder_drops_the_writing_ones() {
         let dir = std::env::temp_dir().to_string_lossy().into_owned();
         let has = |names: &[String], t: &str| names.iter().any(|n| n == t);
 
         let mut names = vec!["edit_file".to_string()];
-        add_standing_tools(&mut names, &ToolContext::with_root(Some(dir)), true, false);
+        add_standing_tools(&mut names, &ToolContext::with_root(Some(dir)), true, false, false);
         assert!(has(&names, "read_file") && has(&names, "edit_file") && has(&names, "memory_append"));
         assert!(!has(&names, "read_link"), "no web without the web switch");
 
         let mut names = vec!["edit_file".to_string(), "web_search".to_string()];
-        add_standing_tools(&mut names, &ToolContext::with_root(None), false, false);
+        add_standing_tools(&mut names, &ToolContext::with_root(None), false, false, false);
         assert!(!has(&names, "edit_file") && !has(&names, "read_file") && !has(&names, "memory_append"));
         assert!(has(&names, "web_search") && has(&names, "read_link") && has(&names, "write_draft"));
 
         let mut names = vec!["web_search".to_string(), "memory_append".to_string()];
-        add_standing_tools(&mut names, &ToolContext::with_root(None), true, true);
+        add_standing_tools(&mut names, &ToolContext::with_root(None), true, true, false);
         assert!(has(&names, "web_search") && !has(&names, "write_draft") && !has(&names, "memory_append"));
     }
 
@@ -1793,6 +2000,8 @@ mod tests {
         assert_eq!(gate(4, 4, false), Gate::Capped);
         assert_eq!(gate(99, 4, false), Gate::Capped);
         assert!(cap_message(4).contains("4 steps"));
+        assert!(answer_now(false, "").contains("used all your steps") && !answer_now(false, "").contains("You have read"));
+        assert!(answer_now(true, "\"M.pdf\": pages 1-4 of 9.").contains("pages 1-4 of 9. If the question needs"));
     }
 
     #[test]

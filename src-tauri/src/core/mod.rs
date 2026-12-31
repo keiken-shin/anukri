@@ -44,12 +44,16 @@ pub mod permission;
 pub mod proofread;
 pub mod provider;
 pub mod recap;
+pub mod room;
 pub mod run;
 pub mod sound;
 pub mod start;
+pub mod stuck;
 pub mod tasks;
 pub mod tools;
 pub mod voice;
+pub mod window;
+pub mod work;
 pub mod worktree;
 
 /// Characters per token, measured in the Phase 0 gate on `qwen3.8:27b` at both

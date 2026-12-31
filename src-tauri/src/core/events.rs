@@ -36,7 +36,7 @@ pub enum RunEvent {
     StepStarted {
         run_id: String,
         idx: usize,
-        /// "model", "tool" or "recap". Named `step_kind` and not `kind` because `kind`
+        /// "model", "tool", "recap" or "notes". Named `step_kind` and not `kind` because `kind`
         /// is already the tag that says which event this is.
         step_kind: String,
         tool_name: Option<String>,
@@ -104,7 +104,8 @@ pub enum RunEvent {
     },
     RunFinished {
         run_id: String,
-        /// "done", "cancelled", "failed" or "capped"
+        /// "done", "cancelled", "failed", "capped" or "stuck". A run that was open
+        /// when the app stopped gets "closed" at the next start.
         status: String,
         steps_used: usize,
         error: Option<String>,
@@ -117,6 +118,12 @@ pub enum RunEvent {
         /// How many ideas and links are new in the graph.
         ideas: usize,
         links: usize,
+    },
+    /// Older pages gave way to work notes.
+    Noted {
+        run_id: String,
+        session_id: String,
+        count: usize,
     },
     /// A chat got a name that says what it is about.
     Named {
@@ -142,6 +149,7 @@ impl RunEvent {
             RunEvent::StepFinished { .. } => "step_finished",
             RunEvent::RunFinished { .. } => "run_finished",
             RunEvent::Learned { .. } => "learned",
+            RunEvent::Noted { .. } => "noted",
             RunEvent::Named { .. } => "named",
         }
     }
@@ -165,6 +173,7 @@ impl RunEvent {
             | RunEvent::StepFinished { run_id, .. }
             | RunEvent::RunFinished { run_id, .. }
             | RunEvent::Learned { run_id, .. }
+            | RunEvent::Noted { run_id, .. }
             | RunEvent::Named { run_id, .. } => run_id,
         }
     }

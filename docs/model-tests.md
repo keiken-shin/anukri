@@ -53,9 +53,9 @@ The first number is what the model did alone, and the second is with the help of
 
 | Model | Numbers and quotations that name a source | Answers that name no source at all | Answers that name the clause of the lawyers | Right main answers |
 |---|---|---|---|---|
-| `qwen3.8:27b` | 737 of 965, then 819 of 967 | 3 of 200, then 2 | 140 of 149, then 141 | 197 of 200 |
-| `qwen3.5:9b` | 434 of 1,017, then 735 of 1,021 | 49 of 200, then 11 | 112 of 149, then 134 | 191 of 200 |
-| `qwen3.5:4b` | 449 of 1,099, then 804 of 1,102 | 37 of 200, then 3 | 107 of 149, then 133 | not graded |
+| `qwen3.8:27b` | 766 of 981, then 848 of 983 | 3 of 200, then 2 | 140 of 149, then 141 | 197 of 200 |
+| `qwen3.5:9b` | 434 of 1,013, then 735 of 1,017 | 49 of 200, then 11 | 112 of 149, then 134 | 191 of 200 |
+| `qwen3.5:4b` | 449 of 1,094, then 806 of 1,097 | 37 of 200, then 3 | 107 of 149, then 133 | not graded |
 
 - The search had found the clause of the lawyers in 144, 146 and 142 of the 149, in the order of the table.
 - **The larger model names its sources by itself.** With the small ones, the app does much of that work.
@@ -66,7 +66,7 @@ The first number is what the model did alone, and the second is with the help of
 
 - In 29 of the 45, Anukri could also say which source has it. The small models often write the number of a neighbour.
 - One was about a quotation in which the model had left out a condition, without a sign.
-- `qwen3.8:27b` got 32 warnings. 27 were right, and 5 were false alarms: it had put words in quotation marks to say that the contract does not have them.
+- `qwen3.8:27b` got 29 warnings, and 27 were right. The 2 false alarms are words in quotation marks that the contract does not have, and the model says so itself. The check knows the usual form, such as: there is no "warranty period". That took away 24 false alarms in the answers of all three models.
 - `qwen3.5:4b` got 72 warnings, in 42 answers. It also names sources that it was never given.
 - This is the count after we mended the false alarms that these answers showed us, so new documents can show more.
 - Of 50 marks that the app had added, chosen by chance, 48 led to the right place. One was weak and one was wrong, and we mended the reason of the wrong one.
@@ -217,6 +217,35 @@ DeepSeek-OCR-2 and Tesseract were not tried: the first is a download of several 
 So Anukri uses 32,768.
 The model finds a fact anywhere in that window: 12 of 12 (`scripts/gate/measure-recall.mjs`).
 One token is about 3.22 characters of text.
+
+## Long work
+
+One question about two invented PDF files, a rulebook of 112 pages and a manual of 128. The rulebook has 24 rules, and the manual misses 8 of them.
+The model must read every page without a search, and then name the 8 rules with their pages. A script checks the list, the subjects and the pages (`scripts/e2e/long-work.mjs`).
+
+Measured 2026-12-30 and 2026-12-31 with the usual window of 32,768 tokens. All 240 pages are more than five times that.
+
+| Version | Model | Messages from the person | Pages read | Rules | Time |
+|---|---|---|---|---|---|
+| Before | `qwen3.8:27b` | 3, it stopped twice at 32 steps | 240 | 8 of 8 after the third, with 2 wrong ones after the second | 18 min |
+| Now | `qwen3.8:27b` | 1 | 240 | 8 of 8, with the right subjects and pages, in three runs | 14.6, 19.0 and 24.6 min |
+| Now | `qwen3.5:9b` | 1 | 240 | No list. It says that it cannot give one | 22.2 min |
+
+The code still changed between the three runs of the large model. The last one, 24.6 minutes, is the code as it is now.
+
+The small model reads all pages now, and its notes had all 24 rules and 12 of the 16 things that the manual does have. But it cannot compare the two documents.
+In two earlier runs of the same day it gave wrong lists: all 24 rules, and then 8 of which 5 were wrong. Its notes had only 1 of the 16 things in the second one.
+So for a comparison of two long documents, use a larger model.
+
+What we learned while we built it:
+
+- **A model must not write what the app knows.** Half of the notes had no page, and the answer then had guessed pages. Now the app writes the document and the page in front of each note.
+- **An example in the question goes into the notes.** With "R-01 and so on" in the question, a model numbered the lines of page 1 as R-01 to R-19. Now such a name goes out when it is not on the page.
+- **A model cannot say well what is worth less.** We asked it to join its notes. The small one copied them, and the large one did it only sometimes. Counting which words are rare needs no model and takes no time.
+- **One page at a time, and say what to look for first.** With "at most 2 lines a page", `qwen3.5:9b` copied 121 lines from 11 pages and had 3 of the 11 facts. With "first find the sentence that is unlike the others" it wrote 19 lines and had 9 of 11, in a seventh of the time. From 2 pages at once it had 6. `qwen3.8:27b` had 11 of 11 in each way that we tried with the new sentence.
+- **Say what a call did not give.** `qwen3.5:9b` asked for pages 1 to 37, got 4, and went on at page 38. Now each read names the pages that did not fit or were passed over.
+- **Rare words find what a small model leaves out.** When it copies a page, Anukri adds the two sentences that are least like the others there. Without any model that finds all 40 facts of the two files. These files repeat themselves a lot, so it may find less in normal text.
+- **A test must look for wrong things too.** One answer had all 8 rules and passed our first check. Beside them it had 4 wrong rules and made-up subjects.
 
 ## What makes a local model reliable
 
